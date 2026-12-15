@@ -234,9 +234,21 @@ built the IPA too.
   waiting, a third cancels the older waiting one. If a release ends up without an IPA, start iOS
   for that tag by hand.
 - **iOS TestFlight** checks out the tag (or `main` at the `pubspec.yaml` version when the tag is
-  blank), archives with `xcodebuild` and exports an App Store IPA signed with automatic signing
-  and a cloud-managed Apple Distribution certificate (team `WTVU9PZ3SM`, bundle id
-  `com.maxkendall.skitracker`; no certificates or profiles are stored anywhere). With
+  blank) and archives with `xcodebuild` using automatic signing and the App Store Connect API key
+  (team `WTVU9PZ3SM`, bundle id `com.maxkendall.skitracker`). The export cannot use automatic
+  signing: the key (App Manager role) has no Cloud-signing permission, so xcodebuild cannot use a
+  cloud-managed distribution certificate. Instead `tool/asc_dist_signing.py setup` creates, through
+  the App Store Connect REST API, a distribution certificate (fresh key and CSR on the Mac) and an
+  App Store profile named `Fall Line CI <UTC time>`, imports them into a temporary keychain, and
+  the export re-signs the archive with them (manual signing). The always-run **Clean up signing**
+  step (`cleanup`) revokes that certificate, deletes the profile and the temporary keychain, and
+  also deletes the `Created via API` development certificates xcodebuild creates on every run. So
+  a distribution certificate exists only while a run is going; setup also deletes any
+  `Created via API` distribution certificate (and `Fall Line CI` profile) a failed cleanup left
+  behind. Certificates made in the developer portal or by Xcode on a Mac are never touched.
+  Because of the `ski-tracker-ios-testflight` concurrency group at most one run (and so one CI
+  distribution certificate) exists at a time; do not run the script by hand while a run is going.
+  No certificates, keys or profiles are stored in the repo or in secrets. With
   `upload=true` (default) it validates and uploads the IPA with `xcrun altool`; it appears in
   TestFlight once Apple has processed it. The IPA is also kept as a run artifact for 14 days.
   `CFBundleVersion` is `2000 + build_number`, the same as the Play versionCode (`v1.2.9` ->
