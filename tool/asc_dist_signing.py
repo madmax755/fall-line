@@ -565,6 +565,32 @@ def cleanup(args):
 # --------------------------------------------------------------------- main
 
 
+def build_status(args):
+    """Report App Store Connect's processing state of an uploaded build (never fails the job)."""
+    api = Api(args.key_id, args.issuer_id, args.key_path, args.openssl)
+    apps = [a for a in api.get_all("/v1/apps", {"filter[bundleId]": args.bundle_id})
+            if a["attributes"].get("bundleId") == args.bundle_id]
+    if not apps:
+        warn(f"No App Store Connect app with bundle id {args.bundle_id}")
+        return 0
+    app_id = apps[0]["id"]
+    deadline = time.time() + args.wait
+    while True:
+        builds = api.get_all("/v1/builds", {"filter[app]": app_id,
+                                            "filter[version]": args.build_number})
+        if builds:
+            a = builds[0]["attributes"]
+            log(f"App Store Connect build {args.build_number}: processingState={a.get('processingState')} "
+                f"expired={a.get('expired')} uploadedDate={a.get('uploadedDate')} (app id {app_id})")
+            if a.get("processingState") != "PROCESSING":
+                return 0
+        else:
+            log(f"App Store Connect does not list build {args.build_number} yet (app id {app_id})")
+        if time.time() >= deadline:
+            return 0
+        time.sleep(30)
+
+
 def main(argv=None):
     env = os.environ.get
 
@@ -572,7 +598,7 @@ def main(argv=None):
         return re.sub(r"\s+", "", v or "")
 
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("command", choices=["setup", "cleanup"])
+    p.add_argument("command", choices=["setup", "cleanup", "build-status"])
     p.add_argument("--key-id", default=env("APP_STORE_CONNECT_KEY_ID"))
     p.add_argument("--issuer-id", default=env("APP_STORE_CONNECT_ISSUER_ID"))
     p.add_argument("--key-path", default=env("KEY_PATH"))
@@ -585,6 +611,10 @@ def main(argv=None):
     p.add_argument("--profile-id", default=env("PROFILE_ID"),
                    help="cleanup: profile to delete (default: from the state file)")
     p.add_argument("--openssl", default=env("OPENSSL") or "openssl")
+    p.add_argument("--build-number", default=env("BUILD_NUMBER"),
+                   help="build-status: CFBundleVersion to look for")
+    p.add_argument("--wait", type=int, default=int(env("WAIT_SECONDS") or 0),
+                   help="build-status: keep polling this many seconds until processed")
     args = p.parse_args(argv)
     for name in ("key_id", "issuer_id", "bundle_id", "team_id", "certificate_id", "profile_id"):
         setattr(args, name, clean(getattr(args, name)))
@@ -596,6 +626,13 @@ def main(argv=None):
         except Exception as e:  # never fail the job
             warn(f"Clean up signing: {e}")
         return 0
+
+    if args.command == "build-status":
+        try:
+            return build_status(args)
+        except Failure as e:
+            warn(str(e))
+            return 0
 
     missing = [n for n in ("key_id", "issuer_id", "key_path", "bundle_id", "team_id")
                if not getattr(args, n)]
