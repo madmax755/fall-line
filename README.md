@@ -93,7 +93,7 @@ rest of this page is for developers and testers.
   types, names), over a base map drawn from OpenStreetMap data in three styles (Night, Snow, Classic) with relief shading.
   Your track is coloured by speed; tap a run, a lift or a piste for its card. Follow-me, "show
   everyone", and a "use saved maps only" switch for roaming.
-- **Offline maps for any resort:** frame an area, or find ski areas near the view, and save its
+- **Offline maps for resorts worldwide:** frame an area, or find ski areas near the view, and save its
   base map, relief, pistes and lifts. Tiles are also stored as you view them.
 - **The day, afterwards:** a hero with the day's numbers, an altitude profile with a timeline you
   can scrub (the map follows), run cards with speed and altitude profiles, a full-screen map that

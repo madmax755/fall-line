@@ -30,7 +30,7 @@ export default {
 <div class="wrap">
 <div>
 <h1>The <em>best</em> ski tracker.</h1>
-<p class="lede">Accurate automatic run and lift tracking. Offline piste maps for any resort. Directions by piste and lift. Your friends on the map.</p>
+<p class="lede">Accurate automatic run and lift tracking. Offline piste maps for resorts worldwide. Directions by piste and lift. Your friends on the map.</p>
 <p class="free-badge"><strong>And it's free.</strong> No ads, no account.</p>
 ${storeButtons()}
 </div>
