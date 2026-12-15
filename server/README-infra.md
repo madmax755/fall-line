@@ -1,6 +1,21 @@
 # ski-tracker-server infrastructure
 
-Public URL: `https://ski-tracker.maxkendall.com` (Cloudflare-proxied HTTPS).
+Public URL: `https://falllineapp.co.uk` (canonical, apex; `www.falllineapp.co.uk` redirects to it).
+The old host `https://ski-tracker.maxkendall.com` (Cloudflare-proxied HTTPS) stays up for good for
+installs of older app versions; see "Domains" below.
+
+## Domains
+
+| Host | Role |
+|------|------|
+| `falllineapp.co.uk` | Canonical. Website, privacy page, `/api/`, `/tiles/`, `/j/<code>`, `/health`, `/strava/`. Own nginx vhost `/etc/nginx/sites-available/falllineapp.co.uk`; TLS from Let's Encrypt (certbot, webroot). `www.falllineapp.co.uk` 301s to the apex. The app's default server since this move (`lib/core/server_hosts.dart`) |
+| `ski-tracker.maxkendall.com` | Kept for old installs, forever. `/api/`, `/tiles/`, `/j/<code>`, `/health`, `/privacy/`, `/ios/` (SideStore source) and `/strava/callback` keep working there, unredirected; only the website's HTML pages 301 to the same path on `falllineapp.co.uk`. Vhost `/etc/nginx/sites-available/ski-tracker.maxkendall.com`, Cloudflare Origin cert (below) |
+
+Both vhosts proxy to the same Node service on `127.0.0.1:3077`, so groups, accounts and invite
+codes are the same on either host. The app treats a stored server address equal to the old host as
+the default and moves to the new one by itself; a self-hosted address is left alone. The Strava
+Authorization Callback Domain stays `ski-tracker.maxkendall.com` (see "Strava" in
+[README.md](README.md)), so `/strava/callback` must keep working on the old host.
 
 `ski.maxkendall.com` is already the live ski-trip participant/organiser app (`ski-trip.service` on port 4317). Do not reuse that hostname.
 
@@ -16,9 +31,9 @@ Public URL: `https://ski-tracker.maxkendall.com` (Cloudflare-proxied HTTPS).
 | Piste tiles | `/var/lib/ski-tracker/pistes/9/<x>/<y>.json.gz`, created by the service itself (systemd `StateDirectory=ski-tracker` keeps the data directory writable under `ProtectSystem=strict`). Rebuilt from Overpass if lost, so not backed up. Deploys never write to the data directory, so they keep the tiles. `PISTE_SEED=0` / `PISTES=0` in `/etc/ski-tracker.env` stop seeding / switch tiles off (see `server/README.md`) |
 | Listen address | `127.0.0.1:3077` |
 | Node | `/usr/bin/node` (v20 on server1) |
-| nginx site | `/etc/nginx/sites-available/ski-tracker.maxkendall.com` |
+| nginx site | `/etc/nginx/sites-available/falllineapp.co.uk` (canonical) and `/etc/nginx/sites-available/ski-tracker.maxkendall.com` (old installs) |
 | Rate-limit zone | `/etc/nginx/conf.d/ski-tracker-limit.conf` (`ski_tracker`, 10r/s) |
-| TLS | Cloudflare Origin wildcard `/etc/ssl/cert-sterling.pem` (same as other `*.maxkendall.com` sites). No extra certbot cert. Auto-renew is not needed for the Origin cert (valid to 2040); Cloudflare Universal SSL covers the public hostname. |
+| TLS | `falllineapp.co.uk`: Let's Encrypt, certbot webroot. `ski-tracker.maxkendall.com`: Cloudflare Origin wildcard `/etc/ssl/cert-sterling.pem` (same as other `*.maxkendall.com` sites), no certbot cert. Auto-renew is not needed for the Origin cert (valid to 2040); Cloudflare Universal SSL covers the public hostname. |
 | DNS | CNAME `ski-tracker.maxkendall.com` → `ms.maxkendall.com`, proxied (orange cloud). `ms` is the A record updated by `cloudflare-ddns`. |
 | Health monitor | Uptime Kuma on `https://status.maxkendall.com`, monitor 59, `Public | ski-tracker /health` |
 | Map tiles | `/tiles/base/` and `/tiles/terrain/` served by nginx on server1 (cache `/var/cache/nginx/ski-tiles`, base 8g / terrain 4g). Base map rendered by tileserver-gl in Docker in Proxmox CT 110 "ski-tiles" (`192.168.0.209:3078`, firewalled to server1), data on the OMV NFS share `/export/ski-tiles` (`/srv/ski-tiles` in CT 110). See "Map tiles" below |
@@ -66,7 +81,7 @@ ssh server1 "sudo /usr/local/sbin/ski-tracker-deploy /tmp/ski-tracker-src \$(git
 
 Do not `chown -R max-kendall` `/opt/ski-tracker-server` — that breaks the service user. Keep ownership `ski-tracker:ski-tracker` and mode `2775` on the directory.
 
-`GET /health` must return JSON `{ok:true}` with HTTP 200, both at `http://127.0.0.1:3077/health` and `https://ski-tracker.maxkendall.com/health`.
+`GET /health` must return JSON `{ok:true}` with HTTP 200, at `http://127.0.0.1:3077/health`, `https://falllineapp.co.uk/health` and `https://ski-tracker.maxkendall.com/health`.
 
 A two-client smoke test (does not keep a leftover group unless you pass `--keep`):
 
@@ -274,8 +289,9 @@ use quotes so the whole command runs on `action-runner`:
 
 ## Privacy policy
 
-Public URL: `https://ski-tracker.maxkendall.com/privacy` (and `/privacy/`). Contact email
-`kendallmdk2005@gmail.com`.
+Public URL: `https://falllineapp.co.uk/privacy/` (and `/privacy`; the same page stays at
+`https://ski-tracker.maxkendall.com/privacy/`, unredirected). Contact email
+`support@falllineapp.co.uk`.
 
 | What | Where |
 |------|--------|
@@ -285,7 +301,8 @@ Public URL: `https://ski-tracker.maxkendall.com/privacy` (and `/privacy/`). Cont
 | nginx | `/privacy` 301s to `/privacy/`; `/privacy/` is an alias to that directory (headers re-stated, cache 300s) |
 
 `/privacy/` is static; it does not go through the Node friend server. After editing the HTML, run
-`tool/publish-privacy.sh`. The nginx location is in `sites-available/ski-tracker.maxkendall.com`.
+`tool/publish-privacy.sh`. The nginx location is in `sites-available/falllineapp.co.uk` and in
+`sites-available/ski-tracker.maxkendall.com` (both alias the same directory).
 A `<!--email_off-->` comment around the contact address stops Cloudflare email obfuscation.
 
 
@@ -303,8 +320,8 @@ would overwrite the live nginx files; it refuses when it detects the live setup.
 
 | What | Where |
 |------|--------|
-| Base map URL | `https://ski-tracker.maxkendall.com/tiles/base/{z}/{x}/{y}.png` (256 px, zoom 0-18) |
-| Relief URL | `https://ski-tracker.maxkendall.com/tiles/terrain/{z}/{x}/{y}.png` (zoom 0-12) |
+| Base map URL | `https://falllineapp.co.uk/tiles/base/{z}/{x}/{y}.png` (256 px, zoom 0-18; older app versions use the same path on `ski-tracker.maxkendall.com`) |
+| Relief URL | `https://falllineapp.co.uk/tiles/terrain/{z}/{x}/{y}.png` (zoom 0-12; likewise) |
 | Renderer | Proxmox CT 110 "ski-tiles" (192.168.0.209, Debian 12): Docker container `ski-tiles` (`maptiler/tileserver-gl:v5.7.0`, compose project `ski-tiles`, `tiles/docker-compose.yml`), published `3078:8080`; a `DOCKER-USER` rule in CT 110 admits only server1 (192.168.0.151). 2 CPUs, 1.5 GB, restarts by itself |
 | Map data | `/srv/ski-tiles/data` in CT 110 (read-only in the container): `basemap.pmtiles` (six regions, zoom 0-15, about 27 GB), `world.pmtiles` (0.2 GB), style, fonts, sprites, `config.json`. What it was built from: `/srv/ski-tiles/BUILD.txt`. `/srv/ski-tiles` is NFS from OMV (`/export/ski-tiles`), mounted on the Proxmox host at `/mnt/omv/ski-tiles` and passed into CT 110 as `mp0` |
 | Source of the data | Daily Protomaps planet build (`https://build.protomaps.com/<YYYYMMDD>.pmtiles`), cut by `pmtiles extract` with range requests. OpenStreetMap data, ODbL |
@@ -349,7 +366,7 @@ on server1. Then `tiles/verify.sh` from anywhere: every line must say ok.
 - **Outside the six regions** the base map is a soft world overview only; see "Coverage" in
   `tiles/README.md` for adding a region.
 - **Uptime.** Worth a second Uptime Kuma monitor on
-  `https://ski-tracker.maxkendall.com/tiles/base/0/0/0.png`.
+  `https://falllineapp.co.uk/tiles/base/0/0/0.png`.
 
 
 ## Website
@@ -410,12 +427,16 @@ and the privacy page stays where it is (`/var/www/ski-tracker-public/privacy/`, 
 Check afterwards:
 
 ```bash
-curl -sI https://ski-tracker.maxkendall.com/ | head -1                 # 200, text/html
-curl -s  https://ski-tracker.maxkendall.com/health                     # {"ok":true}, still from Node
-curl -sI https://ski-tracker.maxkendall.com/privacy/ | head -1         # 200, unchanged
-curl -s  https://ski-tracker.maxkendall.com/api/ | head -c 80          # JSON from Node
-curl -sI https://ski-tracker.maxkendall.com/j/4XXD-1VFT | head -1      # the invite page, from Node
-node server/tools/simulate.js https://ski-tracker.maxkendall.com       # friend API end to end
+curl -sI https://falllineapp.co.uk/ | head -1                          # 200, text/html
+curl -s  https://falllineapp.co.uk/health                              # {"ok":true}, still from Node
+curl -sI https://falllineapp.co.uk/privacy/ | head -1                  # 200, unchanged
+curl -s  https://falllineapp.co.uk/api/ | head -c 80                   # JSON from Node
+curl -sI https://falllineapp.co.uk/j/4XXD-1VFT | head -1               # the invite page, from Node
+node server/tools/simulate.js https://falllineapp.co.uk                # friend API end to end
+# The old host, for old installs:
+curl -sI https://ski-tracker.maxkendall.com/faq/ | head -3             # 301 to https://falllineapp.co.uk/faq/
+curl -s  https://ski-tracker.maxkendall.com/health                     # {"ok":true}, not redirected
+curl -s  https://ski-tracker.maxkendall.com/api/ | head -c 80          # JSON from Node, not redirected
 ```
 
 ### Notes on the nginx change

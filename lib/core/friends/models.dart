@@ -1,4 +1,5 @@
 import '../motion_classifier.dart';
+import '../server_hosts.dart';
 
 /// What a member is doing, as the server calls it (`state`): null, not
 /// known, is 'unknown' there.
@@ -415,7 +416,9 @@ class GroupCredentials {
     final id = s('memberId'), secret = s('memberSecret');
     if (url == null || code == null || token == null || id == null || secret == null) return null;
     return GroupCredentials(
-      serverUrl: url,
+      // A group made at the server's old address: the same server, now asked
+      // at its new one.
+      serverUrl: canonicalServerUrl(url),
       code: code,
       groupName: s('groupName') ?? '',
       groupToken: token,

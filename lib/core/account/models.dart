@@ -1,3 +1,5 @@
+import '../server_hosts.dart';
+
 /// An account this phone is signed in to, on one server. The token is what
 /// every request for the account is made with.
 class AccountCredentials {
@@ -15,7 +17,8 @@ class AccountCredentials {
     if (j is! Map) return null;
     final server = j['serverUrl'], id = j['accountId'], email = j['email'], token = j['token'];
     if (server is! String || server.isEmpty || id is! String || id.isEmpty || token is! String || token.isEmpty) return null;
-    return AccountCredentials(serverUrl: server, accountId: id, email: email is String ? email : '', token: token);
+    // Signed in at the server's old address: the same server, now asked at its new one.
+    return AccountCredentials(serverUrl: canonicalServerUrl(server), accountId: id, email: email is String ? email : '', token: token);
   }
 }
 

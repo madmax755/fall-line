@@ -207,7 +207,7 @@ existing `name` field.
 Errors: `400 bad_group_name`, `401`/`403` as for positions, `429 rate_limited`.
 
 ### `GET /j/{code}` – invite page (HTML)
-The page behind an invite link such as `https://ski-tracker.maxkendall.com/j/7KQ2-M4XD`: it shows the
+The page behind an invite link such as `https://falllineapp.co.uk/j/7KQ2-M4XD`: it shows the
 code large with a copy button and the three steps to join. No authentication.
 
 - The server does not look the group up, so the page is the same whether or not the code exists:
@@ -285,9 +285,13 @@ To switch it on:
 
 1. At https://www.strava.com/settings/api create an API application (name, website, and an icon of
    your own: it may not be a Strava logo). Set **Authorization Callback Domain** to this server's
-   host name, `ski-tracker.maxkendall.com` (no scheme, no path).
+   host name, `ski-tracker.maxkendall.com` (no scheme, no path). Keep it on that old host even
+   though the server's public address is now `falllineapp.co.uk`: Strava allows one callback domain,
+   older app versions send that host, and the present app sends Strava back there too when it uses
+   the default server (`stravaCallbackServer` in `lib/services/strava.dart`). Both hosts reach the
+   same Node process, so the hand-over completes either way.
 2. Add `STRAVA_CLIENT_ID=...` and `STRAVA_CLIENT_SECRET=...` to `/etc/ski-tracker.env` and restart.
-3. `curl -s https://ski-tracker.maxkendall.com/strava/config` shows the client id.
+3. `curl -s https://falllineapp.co.uk/strava/config` shows the client id.
 4. In the app: Settings, Strava, Connect with Strava.
 
 A new Strava application is in "Single Player Mode": only the account that created it can connect.
@@ -441,9 +445,9 @@ With an SMTP account for sending (any provider's submission server, or your own)
    smtp.example.com:465` and `accounts are on, 0 loaded`. Settings that cannot work (a sender that
    is no address, `SMTP_SECURE=plain` for a host that is not local) are logged and leave accounts
    off; they never stop the server from starting.
-3. `curl -s https://ski-tracker.maxkendall.com/api/account/config` shows the limits. Then ask for a
+3. `curl -s https://falllineapp.co.uk/api/account/config` shows the limits. Then ask for a
    code for your own address and see that the mail arrives:
-   `curl -s -X POST -H 'content-type: application/json' -d '{"email":"you@example.com"}' https://ski-tracker.maxkendall.com/api/account/code`
+   `curl -s -X POST -H 'content-type: application/json' -d '{"email":"you@example.com"}' https://falllineapp.co.uk/api/account/code`
    (`503 mail_failed` means it did not; `journalctl -u ski-tracker -n 5` has the SMTP server's answer).
 
 Without a mail account, for a server of your own or a first trial: `ACCOUNT_MAIL=log`. Each code is
@@ -527,7 +531,7 @@ Drives N fake phones through create → join → post → poll and asserts that 
 with the correct state, position and last-seen:
 
 ```sh
-node server/tools/simulate.js https://ski-tracker.maxkendall.com               # 2 clients
+node server/tools/simulate.js https://falllineapp.co.uk                        # 2 clients
 node server/tools/simulate.js http://127.0.0.1:3077 --clients 4 --rounds 10 --interval 5
 ```
 
@@ -539,7 +543,8 @@ it says which of those it skipped.
 ## Deploy
 
 The service runs as `ski-tracker.service` from `/opt/ski-tracker-server` with
-`EnvironmentFile=/etc/ski-tracker.env`, behind nginx at `https://ski-tracker.maxkendall.com`.
+`EnvironmentFile=/etc/ski-tracker.env`, behind nginx at `https://falllineapp.co.uk` (canonical) and `https://ski-tracker.maxkendall.com`
+(kept for older app versions).
 
 Update:
 
@@ -596,13 +601,13 @@ PrivateTmp=true
 WantedBy=multi-user.target
 ```
 
-nginx for `ski-tracker.maxkendall.com`: requests are limited to 10 per second per client IP with a
+nginx for `falllineapp.co.uk` and `ski-tracker.maxkendall.com` (the same block in each vhost): requests are limited to 10 per second per client IP with a
 burst of 20, and bodies to 1 MB.
 ```nginx
 # http block
 limit_req_zone $binary_remote_addr zone=skitracker:10m rate=10r/s;
 
-# server block for ski-tracker.maxkendall.com
+# server block for falllineapp.co.uk, and the same in ski-tracker.maxkendall.com
 location / {
     limit_req zone=skitracker burst=20 nodelay;
     limit_req_status 429;

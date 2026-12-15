@@ -6,7 +6,7 @@ Fall Line: Ski Tracker records your ski days on your phone. You do not need an a
 to make one, your recorded days are also backed up to the app's server. There is no advertising and no
 analytics. This page says what the app collects, where it is kept, and what leaves the phone.
 
-**Contact:** [kendallmdk2005@gmail.com](mailto:kendallmdk2005@gmail.com)
+**Contact:** [support@falllineapp.co.uk](mailto:support@falllineapp.co.uk)
 
 ## What stays on your phone
 
@@ -36,7 +36,7 @@ or back your days up with an account (both below).
 
 | What for | Sent to | What is sent | How to stop it |
 |---|---|---|---|
-| Map background | The Fall Line server (`ski-tracker.maxkendall.com`), which draws the map from OpenStreetMap data. Older versions of the app: OpenStreetMap tile servers | The map squares being looked at or downloaded | Use downloaded maps offline |
+| Map background | The Fall Line server (`falllineapp.co.uk`, formerly `ski-tracker.maxkendall.com`), which draws the map from OpenStreetMap data. Older versions of the app: OpenStreetMap tile servers | The map squares being looked at or downloaded | Use downloaded maps offline |
 | Piste and lift lines | The friend server set in the app | Which squares of about 50 km the map is looking at, and those of an area you save. Nothing else: no name, group or position | Switch off "Piste maps as you go" (saving an area still asks for its squares) |
 | Piste and lift lines, where the friend server has none | An OpenStreetMap Overpass server | The area a piste map is fetched for | Do not download piste maps; switch off "Piste maps as you go" |
 | Terrain relief and heights | The Fall Line server, which fetches the heights it does not have yet from the open Terrain Tiles data set (Mapzen, on AWS) without passing on anything about you. Older versions of the app: that data set on AWS directly | The map squares being looked at | — |

@@ -141,8 +141,8 @@ void main() {
       }
     }
     expect(tiles.fetched.length, wanted.values.fold<int>(0, (n, l) => n + l.length));
-    expect(tiles.fetched.where((u) => u.startsWith('https://ski-tracker.maxkendall.com/tiles/base/')).length, wanted[baseLayerName]!.length);
-    expect(tiles.fetched.where((u) => u.startsWith('https://ski-tracker.maxkendall.com/tiles/terrain/')).length, wanted[terrainLayerName]!.length);
+    expect(tiles.fetched.where((u) => u.startsWith('https://falllineapp.co.uk/tiles/base/')).length, wanted[baseLayerName]!.length);
+    expect(tiles.fetched.where((u) => u.startsWith('https://falllineapp.co.uk/tiles/terrain/')).length, wanted[terrainLayerName]!.length);
     // Low zooms come first, so a download that is stopped early is still a map.
     int zoomOf(String url) => int.parse(RegExp(r'/(\d+)/\d+/\d+\.png$').firstMatch(url)!.group(1)!);
     final zooms = tiles.fetched.map(zoomOf).toList();
@@ -272,7 +272,7 @@ void main() {
 
   test('the base map is saved from our server; from an OpenStreetMap address a region is pistes, lifts and relief',
       () async {
-    const ours = 'https://ski-tracker.maxkendall.com/tiles/base/{z}/{x}/{y}.png';
+    const ours = 'https://falllineapp.co.uk/tiles/base/{z}/{x}/{y}.png';
     expect(settings.baseTileUrl, ours);
     expect(allowsBulkBaseTiles(ours), isTrue);
     expect(allowsBulkBaseTiles('https://tiles.example.org/{z}/{x}/{y}.png'), isTrue);
@@ -356,7 +356,7 @@ void main() {
     expect(resumed.base, isTrue);
     expect(resumed.baseUrl, ours);
     expect(tiles.fetched.where((u) => u.contains('openstreetmap')), isEmpty);
-    expect(tiles.fetched.where((u) => u.startsWith('https://ski-tracker.maxkendall.com/tiles/base/')), isNotEmpty);
+    expect(tiles.fetched.where((u) => u.startsWith('https://falllineapp.co.uk/tiles/base/')), isNotEmpty);
     final reread = makeRegions();
     await reread.load();
     expect(reread.regions.firstWhere((r) => r.id == 'r1').baseUrl, ours);

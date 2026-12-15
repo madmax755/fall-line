@@ -8,7 +8,7 @@ still has them off when you submit, the cautious course is to give these answers
 published build can do all of it from the moment the server is switched on.
 
 ## App content → Privacy policy
-https://ski-tracker.maxkendall.com/privacy
+https://falllineapp.co.uk/privacy/
 
 ## App content → Ads
 No ads.
@@ -50,7 +50,7 @@ current form.
 OWNER: give the account deletion URL. Nothing in the repository is published for this yet. The
 privacy page now says how to delete an account, in the app or by writing to the contact address
 (section "Deleting your data", anchor `#deleting-your-data`), so
-`https://ski-tracker.maxkendall.com/privacy/#deleting-your-data` would do once the page is
+`https://falllineapp.co.uk/privacy/#deleting-your-data` would do once the page is
 republished, if you are willing to delete accounts on request by email as it says. A page of its own
 is the alternative. Google wants the page to name the app, give the steps, and say what is deleted
 and what is kept.

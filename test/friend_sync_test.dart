@@ -404,9 +404,9 @@ void main() {
   });
 
   test('server URL normalisation', () {
-    expect(normaliseServerUrl(' ski-tracker.maxkendall.com/ '), 'https://ski-tracker.maxkendall.com');
+    expect(normaliseServerUrl(' falllineapp.co.uk/ '), 'https://falllineapp.co.uk');
     expect(normaliseServerUrl('http://127.0.0.1:3077//'), 'http://127.0.0.1:3077');
-    expect(normaliseServerUrl('https://ski-tracker.maxkendall.com'), 'https://ski-tracker.maxkendall.com');
+    expect(normaliseServerUrl('https://falllineapp.co.uk'), 'https://falllineapp.co.uk');
   });
 
   test('request rate stays tiny: never two requests within 3 s, even flushing after an hour offline', () async {

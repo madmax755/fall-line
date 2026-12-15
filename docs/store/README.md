@@ -24,7 +24,7 @@ only you have.
   [`apple-app-store-forms.md`](apple-app-store-forms.md).
 - In the app, Settings → "What leaves this phone" lists every server and what it is told.
 
-- **Reviewer demo group.** Join code `4XXD-1VFT` (invite: https://ski-tracker.maxkendall.com/j/4XXD-1VFT),
+- **Reviewer demo group.** Join code `4XXD-1VFT` (invite: https://falllineapp.co.uk/j/4XXD-1VFT),
   group name "Review demo", members Max, Alex, Sam and Jules around Les Menuires. Positions go stale
   after 2 hours and the group itself after 14 days without activity; re-seed if a review is later.
 - **Store assets** (icon, feature graphic, screenshots): [`assets/`](assets/) and
@@ -33,8 +33,8 @@ only you have.
 
 ## Only you can do
 
-1. **Privacy policy.** Hosted at https://ski-tracker.maxkendall.com/privacy (contact:
-   kendallmdk2005@gmail.com). The Markdown source is [`../privacy-policy.md`](../privacy-policy.md);
+1. **Privacy policy.** Hosted at https://falllineapp.co.uk/privacy/ (contact:
+   support@falllineapp.co.uk). The Markdown source is [`../privacy-policy.md`](../privacy-policy.md);
    the public page is [`../privacy/index.html`](../privacy/index.html), published with
    `tool/publish-privacy.sh`.
 2. **Google Play:** create the developer account, create the app with package

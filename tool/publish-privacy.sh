@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Publish docs/privacy/index.html to https://ski-tracker.maxkendall.com/privacy
-# on server1. Nginx must already have the /privacy/ location (see
-# server/README-infra.md).
+# Publish docs/privacy/index.html to https://falllineapp.co.uk/privacy/ (and the
+# old host https://ski-tracker.maxkendall.com/privacy/, same folder) on server1.
+# Nginx must already have the /privacy/ location (see server/README-infra.md).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/docs/privacy/index.html"

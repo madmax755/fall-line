@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../data/settings.dart';
 import '../../services/piste_service.dart';
+import '../../services/strava.dart' show stravaCallbackServer;
 import '../../services/tile_cache.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -209,7 +210,9 @@ List<DataFlow> dataFlows(AppSettings s, {bool accounts = true}) => [
       DataFlow(
         icon: Icons.upload_outlined,
         purpose: 'Strava',
-        hosts: [stravaHost, _host(s.serverUrl)],
+        // Strava hands the skier back at the server's old address (the
+        // callback registered with Strava); the app asks the server itself.
+        hosts: {stravaHost, _host(stravaCallbackServer(s.serverUrl)), _host(s.serverUrl)}.toList(),
         tells: 'Only when you tap Upload on a day: that day\'s track, times, heights and heart rate go to Strava, '
             'as one activity in your account. Connecting goes through Strava\'s own page; the friends server '
             'passes the sign-in on to the app (Strava requires a secret an app cannot keep) and renews it now '

@@ -25,7 +25,7 @@ CACHE_ROOT=/var/cache/nginx/ski-tiles
 # Render checks run on the renderer's machine, so loopback works (the port is
 # published on all of the guest's interfaces, loopback included).
 TILESERVER_URL="${SKI_TILES_TILESERVER_URL:-http://127.0.0.1:3078}"
-PUBLIC_URL="${SKI_TILES_PUBLIC_URL:-https://ski-tracker.maxkendall.com}"
+PUBLIC_URL="${SKI_TILES_PUBLIC_URL:-https://falllineapp.co.uk}"
 
 # Emptying the base tile cache on server1 after a rebuild on CT 110: SSH to
 # server1 with a key whose authorized_keys entry there has a forced command

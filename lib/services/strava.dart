@@ -5,6 +5,7 @@ import 'dart:io' show gzip;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/server_hosts.dart' show canonicalServerUrl;
 import '../data/settings.dart';
 
 /// Strava's own pages: where a file is uploaded by hand, and an activity.
@@ -19,6 +20,14 @@ const _stravaAuthorize = 'https://www.strava.com/oauth/mobile/authorize';
 /// What the app may do with the account: upload, nothing else (no reading
 /// of activities, profile or anything private).
 const stravaScope = 'activity:write';
+
+/// The server Strava sends the skier back to after they answer. Strava only
+/// returns to the one "Authorization Callback Domain" set for the app, which
+/// is the server's old address ([legacyDefaultServerUrl]); it is the same
+/// server, so the hand-over still completes when the app asks
+/// [defaultServerUrl] for the rest. Any other server is its own callback.
+String stravaCallbackServer(String server) =>
+    canonicalServerUrl(server) == defaultServerUrl ? legacyDefaultServerUrl : server;
 
 /// A connected Strava account. The tokens are kept in the app's settings on
 /// this phone and sent to Strava only, and the refresh token also to the
@@ -178,7 +187,7 @@ class StravaApi {
   /// where it is installed, else the website.
   Uri authorizeUrl(String server, StravaPending p) => Uri.parse(_stravaAuthorize).replace(queryParameters: {
         'client_id': p.clientId,
-        'redirect_uri': _server(server, 'callback').toString(),
+        'redirect_uri': _server(stravaCallbackServer(server), 'callback').toString(),
         'response_type': 'code',
         'approval_prompt': 'auto',
         'scope': stravaScope,

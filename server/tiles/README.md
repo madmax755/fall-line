@@ -1,6 +1,6 @@
 # Map tiles
 
-Every map tile the app shows comes from `https://ski-tracker.maxkendall.com`:
+Every map tile the app shows comes from `https://falllineapp.co.uk` (older app versions: `https://ski-tracker.maxkendall.com`, same server):
 
 | Path | What | Where it comes from |
 |------|------|---------------------|
