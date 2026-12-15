@@ -66,7 +66,7 @@ export function rows(ctx) {
       'Yes, per press coverage of its November 2025 update; the run-by-run breakdown is for subscribers'],
     ['Piste maps',
       'Pistes and lifts from OpenStreetMap, for any ski area mapped there',
-      'Interactive trail maps at “over 200 resorts”, in the paid tiers, per the Play listing',
+      'Interactive 2D and 3D trail maps for “2000+ resorts”, in the paid tiers, per the App Store listing',
       'Resort runs and lifts, per the listing',
       'Not stated',
       'Your track on a map; resort piste maps not stated',
