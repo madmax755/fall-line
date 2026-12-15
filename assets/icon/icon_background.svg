@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- Fall Line launcher icon: Android adaptive background. Rendered to PNG by tool/make_icon.py. -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1024" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0A2E4E"/><stop offset="1" stop-color="#12C4C0"/></linearGradient>
+<radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(512 1000) scale(700 300)"><stop offset="0" stop-color="#7FF2E8" stop-opacity="0.30"/><stop offset="1" stop-color="#7FF2E8" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#sky)"/>
+<rect width="1024" height="1024" fill="url(#glow)"/>
+</svg>

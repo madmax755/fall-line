@@ -121,6 +121,20 @@ void main() {
     await _snap(tester, 'map_layers_sheet');
   }, skip: skipShots != null);
 
+  testWidgets('map: recording, framed for the store', (tester) async {
+    // The 'map_recording' scene with the camera panned south-east and out a
+    // little, so the Les Menuires network fills the screen down to the bar.
+    shotPhone(tester);
+    final s = await _app(tester);
+    await pumpShot(tester, const HomeShell());
+    await tester.tap(find.text('Map'));
+    startFakeRecording(s, syntheticDayAnalysis());
+    fakeFriends(s);
+    await settleShot(tester);
+    await frameMap(tester, const LatLng(45.2968, 6.5390), 13.3);
+    await _snap(tester, 'store_map');
+  }, skip: skipShots != null);
+
   for (final style in [MapStyle.snow, MapStyle.classic]) {
     testWidgets('map: recording with friends (${style.name})', (tester) async {
       shotPhone(tester);
