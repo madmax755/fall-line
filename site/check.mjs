@@ -28,6 +28,12 @@ const SLOPES_PAGES = ['/free-slopes-alternative/', '/slopes-free-version-and-pri
 const SLOPES_ALLOWED = [...SLOPES_PAGES, '/compare/', '/guides/'];
 const OWN_PAGES = ['/', '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/'];
 
+// Word limits for <main>, and phrases that hedge instead of saying something.
+const MAX_WORDS = 700;
+const MAX_WORDS_COMPARE = 900;
+const MAX_WORDS_HOME = 500;
+const BANNED = [/not stated/i, /who is writing/i, /as far as we (could|can) (find|tell)/i, /we (did|could) not (find|read)/i];
+
 const problems = [];
 const bad = (where, what) => problems.push(`${where}: ${what}`);
 
@@ -144,19 +150,33 @@ for (const f of htmlFiles) {
     const m = html.match(/.{0,50}slopes.{0,30}/i);
     if (m) bad(f, `mentions "Slopes", which only the Slopes guides, /compare/ and /guides/ may do: …${m[0].replace(/\s+/g, ' ')}…`);
   }
-  // The Slopes guides must be real pages: sourced, dated and not thin.
-  if (SLOPES_PAGES.includes(path)) {
-    const main = (html.match(/<main id="main">([\s\S]*?)<\/main>/) || [])[1] || '';
-    const words = main.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
-    if (words < 500) bad(f, `has ${words} words (a Slopes guide needs at least 500)`);
-    if (!/<h2 id="sources">/.test(html)) bad(f, 'no Sources section');
-    if (!new RegExp(`[Cc]hecked ${config.comparisonChecked}`).test(main)) bad(f, `does not say "checked ${config.comparisonChecked}"`);
-    if (!/not affiliated/.test(main)) bad(f, 'does not say that Fall Line is not affiliated with the other app');
-    for (const p of [...SLOPES_PAGES, '/compare/', '/guides/']) {
+  // Short pages: the site sells an app, it does not lecture. /compare/ is the
+  // one page allowed to be longer, because it is a table of six apps.
+  const main = (html.match(/<main id="main">([\s\S]*?)<\/main>/) || [])[1] || '';
+  const words = main.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+  if (words > (path === '/compare/' ? MAX_WORDS_COMPARE : MAX_WORDS)) bad(f, `main content has ${words} words (limit ${path === '/compare/' ? MAX_WORDS_COMPARE : MAX_WORDS})`);
+  if (path === '/' && words > MAX_WORDS_HOME) bad(f, `home page has ${words} words (limit ${MAX_WORDS_HOME})`);
+  for (const re of BANNED) {
+    const m = main.replace(/<[^>]+>/g, ' ').match(re);
+    if (m) bad(f, `says "${m[0]}": state it plainly or leave it out`);
+  }
+  // Exactly one call to action, the target of the header's "Get the app".
+  if ((html.match(/\sid="get"/g) || []).length !== 1) bad(f, 'needs exactly one call to action with id="get"');
+  if (!is404 && !/class="btn /.test(html)) bad(f, 'no store buttons');
+  // The pages about other apps: sourced, dated, linked to each other, and with
+  // the one trademark line in the footer.
+  if (SLOPES_PAGES.includes(path) || path === '/compare/') {
+    if (!/<p class="sources" id="sources">/.test(main)) bad(f, 'no sources footnote');
+    if (!/Sources, read \d+ \w+ \d{4}/.test(main)) bad(f, 'the sources footnote does not say when they were read');
+    if (!main.includes('id="get"')) bad(f, 'the call to action must be in the page, after the comparison');
+    if (!/<table class="cmp /.test(main)) bad(f, 'no comparison card');
+    for (const p of SLOPES_ALLOWED) {
       if (p !== path && !html.includes(`href="${p}`)) bad(f, `does not link ${p}`);
     }
-    if (!html.includes('<li><a href="/guides/">Guides</a></li>')) bad(f, 'no Guides breadcrumb');
   }
+  if (SLOPES_PAGES.includes(path) && !html.includes('<li><a href="/guides/">Guides</a></li>')) bad(f, 'no Guides breadcrumb');
+  const trademark = (html.match(/not affiliated/g) || []).length;
+  if (trademark !== (SLOPES_ALLOWED.includes(path) ? 1 : 0)) bad(f, `"not affiliated" appears ${trademark} times (one footer line on pages that name other apps, none elsewhere)`);
   if (path === '/') {
     const app = nodes.find((n) => n['@type'] === 'MobileApplication');
     if (!app) bad(f, 'no MobileApplication JSON-LD');

@@ -11,10 +11,9 @@ export const plain = (html) => String(html)
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
   .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
+// Nothing in this shared shell may name another app (check.mjs enforces it).
 export const NAV = [
   ['/#features', 'Features'],
-  ['/how-to-track-skiing-with-your-phone/', 'Tracking guide'],
-  ['/ski-with-friends-location-sharing/', 'Friends'],
   ['/guides/', 'Guides'],
   ['/faq/', 'FAQ'],
 ];
@@ -29,60 +28,101 @@ export const SHOTS = {
   history: 'Fall Line History screen: season totals, a chart against last season and days by month',
 };
 
-// Pages with `guide: true` get the breadcrumb Fall Line › Guides › page.
-// Pages with `slopesIntent` or `otherApps` are the only ones that may name
-// another app; nothing in this shared shell may do so.
+// Small line icons, drawn on a 24 px grid with the current text colour.
+const ICONS = {
+  play: '<path d="M6 3.5v17l14-8.5z" fill="currentColor" stroke="none"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  tag: '<path d="M3.5 12.5V4.5h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.3"/>',
+  noads: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  nouser: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.2 0 2.3.3 3.3.7M16 15l5 5M21 15l-5 5"/>',
+  chart: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.5 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  export: '<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 13v6.5h14V13"/>',
+  code: '<path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5"/>',
+};
+export const icon = (name, size = 24) =>
+  `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
 /** Builds the helpers every page gets. `asset` maps a source asset to its hashed URL. */
 export function makeCtx(config, asset) {
   const abs = (path) => config.siteUrl + path;
   const { ios, android } = config.stores;
 
-  const shot = (name, { eager = false, sizes = '(min-width: 52rem) 300px, 80vw', cls = 'phone' } = {}) => {
+  /** A real screenshot in a CSS phone frame. */
+  const shot = (name, { eager = false, sizes = '(min-width: 48rem) 280px, 64vw' } = {}) => {
     const a = asset(`img/${name}-360.webp`), b = asset(`img/${name}-720.webp`);
-    return `<span class="${cls}"><img src="${a}" srcset="${a} 360w, ${b} 720w" sizes="${sizes}" width="360" height="782" alt="${esc(SHOTS[name])}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></span>`;
+    return `<span class="phone"><img src="${a}" srcset="${a} 360w, ${b} 720w" sizes="${sizes}" width="360" height="782" alt="${esc(SHOTS[name])}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></span>`;
   };
 
-  const figure = (name, caption) =>
-    `<figure class="inline">${shot(name, { sizes: '280px' })}<figcaption>${caption}</figcaption></figure>`;
+  /** A screenshot on its gradient stage, for guides. */
+  const figure = (name) => `<figure class="stage">${shot(name)}</figure>`;
 
-  const iosButton = () => ios.state === 'live'
-    ? `<a class="btn btn-primary" href="${esc(ios.url)}" rel="noopener"><small>iPhone</small>Download on the App Store</a>`
-    : `<span class="btn btn-soon"><small>iPhone</small>Coming soon to the App Store</span>`;
+  const btn = (cls, href, glyph, small, big) => href
+    ? `<a class="btn ${cls}" href="${esc(href)}" rel="noopener">${icon(glyph, 22)}<span><small>${small}</small>${big}</span></a>`
+    : `<span class="btn ${cls}">${icon(glyph, 22)}<span><small>${small}</small>${big}</span></span>`;
   const androidButton = () => android.state === 'live'
-    ? `<a class="btn btn-primary" href="${esc(android.url)}" rel="noopener"><small>Android</small>Get it on Google Play</a>`
-    : `<a class="btn btn-primary" href="${esc(android.testingUrl)}" rel="noopener"><small>Android</small>Join the beta on Google Play</a>`;
+    ? btn('btn-store', android.url, 'play', 'Get it on', 'Google Play')
+    : btn('btn-store', android.testingUrl, 'play', 'Join the beta on', 'Google Play');
+  const iosButton = () => ios.state === 'live'
+    ? btn('btn-store', ios.url, 'phone', 'Download on the', 'App Store')
+    : btn('btn-soon', null, 'phone', 'Coming soon on the', 'App Store');
 
-  const storeNotes = () => {
+  /** One small line on where the stores stand; empty when both are live. */
+  const storeStatus = () => {
     const notes = [];
-    if (android.state !== 'live') {
-      notes.push(`<p><strong>Android:</strong> ${esc(android.note)} The beta is a closed test: if Google Play says it is not available for your account, <a href="mailto:${config.email}?subject=Fall%20Line%20Android%20beta">email to be added</a>.</p>`);
-    }
-    if (ios.state !== 'live') notes.push(`<p><strong>iPhone:</strong> ${esc(ios.note)}</p>`);
-    return notes.length ? `<div class="store-notes">${notes.join('')}</div>` : '';
+    if (android.state !== 'live') notes.push(`Android: ${esc(android.note)}, <a href="mailto:${config.email}?subject=Fall%20Line%20Android%20beta">ask to join</a>.`);
+    if (ios.state !== 'live') notes.push(`iPhone: ${esc(ios.note)}.`);
+    return notes.length ? `<p class="status">${notes.join(' ')}</p>` : '';
   };
 
   const storeButtons = () =>
-    `<ul class="stores" aria-label="Get the app"><li>${androidButton()}</li><li>${iosButton()}</li></ul>${storeNotes()}`;
+    `<ul class="stores" aria-label="Get the app"><li>${androidButton()}</li><li>${iosButton()}</li></ul>${storeStatus()}`;
 
-  /** One sentence on availability, for prose, llms.txt and FAQ answers. */
+  /** One sentence on availability, for llms.txt and FAQ answers. */
   const availabilityText = () => {
     const a = android.state === 'live'
       ? `On Android it is on Google Play (${android.url}).`
-      : `On Android it is in closed testing on Google Play, with the public release expected around early January 2027 (beta opt-in: ${android.testingUrl}).`;
+      : `On Android it is in closed beta on Google Play, with the public release expected in early January 2027 (beta: ${android.testingUrl}).`;
     const i = ios.state === 'live'
       ? `On iPhone it is on the App Store (${ios.url}).`
-      : `On iPhone it was submitted to the App Store on 15 December 2026 and is awaiting Apple's review; it is not yet available to download there.`;
+      : `On iPhone it is in App Store review and cannot be downloaded yet.`;
     return `${a} ${i}`;
   };
 
+  /** The call to action: one per page, the target of every "Get the app" link. */
   const cta = (heading = 'Get Fall Line') =>
-    `<aside class="cta" aria-label="Get the app"><h2>${heading}</h2><p>Free, with no adverts, no in-app purchases and no account.</p>${storeButtons()}</aside>`;
+    `<aside class="cta" id="get" aria-label="Get the app"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>100% free. No ads, no account, no subscription.</p>${storeButtons()}</aside>`;
 
   return { config, asset, abs, shot, figure, storeButtons, availabilityText, cta, esc, plain };
 }
 
-// ---- JSON-LD -------------------------------------------------------------
+// ---- Page parts ------------------------------------------------------------
+
+/** The coloured top of every page but the home page: breadcrumb, H1, quick answer. */
+export const pageHead = (page, lead, meta = '') => `<header class="page-head">
+<div class="narrow">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Fall Line</a></li>${page.guide ? '<li><a href="/guides/">Guides</a></li>' : ''}<li aria-current="page">${esc(page.crumb)}</li></ol></nav>
+<h1>${page.h1}</h1>
+<p class="lead">${lead}</p>${meta ? `\n<p class="meta">${meta}</p>` : ''}
+</div>
+</header>`;
+
+/**
+ * A comparison that is a table on wide screens and stacked cards on phones.
+ * `cols` are the column headings after the row label; a row is
+ * [label, ...cells], and an empty cell is left out on phones.
+ */
+export const cmpTable = (cols, rows, { cls = '', caption = '', corner = '' } = {}) => `<table class="cmp ${cls}">${caption ? `<caption>${caption}</caption>` : ''}
+<thead><tr><th scope="col">${corner}</th>${cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
+<tbody>
+${rows.map(([label, ...cells]) => `<tr><th scope="row">${label}</th>${cells.map((c, i) => `<td data-label="${esc(plain(cols[i]))}">${c || ''}</td>`).join('')}</tr>`).join('\n')}
+</tbody>
+</table>`;
+
+// ---- JSON-LD ---------------------------------------------------------------
 
 export function personNode(config) {
   return {
@@ -105,15 +145,15 @@ export function appNode(config, ctx) {
     ? 'https://schema.org/InStock'
     : (android.state === 'testing' ? 'https://schema.org/LimitedAvailability' : 'https://schema.org/PreOrder');
   const status = [];
-  if (android.state !== 'live') status.push('Android: closed testing on Google Play');
-  if (ios.state !== 'live') status.push('iOS: submitted to the App Store, awaiting review');
+  if (android.state !== 'live') status.push('Android: closed beta on Google Play');
+  if (ios.state !== 'live') status.push('iOS: in App Store review');
   const node = {
     '@type': 'MobileApplication',
     '@id': `${config.siteUrl}/#app`,
     name: config.name,
     alternateName: ['Fall Line', 'Fall Line Ski Tracker'],
     url: `${config.siteUrl}/`,
-    description: 'Free ski tracking app for Android and iPhone. Records ski days by GPS, detects runs and lifts automatically, shows offline OpenStreetMap piste maps with directions, and lets a group of friends see each other on the mountain. No adverts, no in-app purchases, no account.',
+    description: 'Free ski tracking app for Android and iPhone. Detects runs and lifts automatically, shows offline OpenStreetMap piste maps with directions by piste and lift, and puts your friends on the map. No ads, no account, no subscription.',
     applicationCategory: 'SportsApplication',
     applicationSubCategory: 'Ski tracker',
     operatingSystem: 'Android, iOS',
@@ -122,12 +162,14 @@ export function appNode(config, ctx) {
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP', availability },
     author: { '@id': `${config.siteUrl}/#max-kendall` },
     publisher: { '@id': `${config.siteUrl}/#max-kendall` },
+    license: 'https://www.gnu.org/licenses/gpl-3.0.html',
     sameAs: [config.github],
     image: `${config.siteUrl}/icon-512.png`,
     screenshot: ['track', 'lift', 'map', 'friends', 'day', 'directions', 'history'].map((n) => ({
       '@type': 'ImageObject', url: ctx.abs(ctx.asset(`img/${n}-720.webp`)), width: 720, height: 1564, caption: SHOTS[n],
     })),
     featureList: [
+      'Free: no ads, no account, no subscription, no in-app purchases',
       'Automatic run and lift detection from GPS and barometer',
       'Speed, vertical, distance and time for each run and the whole day',
       'Offline piste and lift maps from OpenStreetMap',
@@ -136,6 +178,7 @@ export function appNode(config, ctx) {
       'Season history and personal bests',
       'Apple Health and Health Connect (heart rate, workouts)',
       'GPX export and import',
+      'Open source (GPL-3.0)',
     ],
   };
   if (live.length) node.downloadUrl = live.length === 1 ? live[0] : live;
@@ -160,7 +203,7 @@ export function articleNode(page, config) {
   return {
     '@type': 'Article',
     '@id': `${url}#article`,
-    headline: page.h1 || page.title,
+    headline: plain(page.h1 || page.title),
     description: page.description,
     url,
     mainEntityOfPage: url,
@@ -174,7 +217,24 @@ export function articleNode(page, config) {
   };
 }
 
-// ---- Page shell ----------------------------------------------------------
+/** FAQPage for [question, answer-html] pairs shown on the page as H3s. */
+export function faqNode(ctx, page, items) {
+  const url = `${ctx.config.siteUrl}${page.path}`;
+  return {
+    '@type': 'FAQPage',
+    '@id': `${url}#faq`,
+    url,
+    inLanguage: 'en-GB',
+    dateModified: page.updated || ctx.config.updated,
+    mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: plain(a) } })),
+  };
+}
+
+/** Questions as cards (check.mjs wants each JSON-LD question visible as an H3). */
+export const qaList = (items) =>
+  `<div class="qa">\n${items.map(([q, a]) => `<div><h3>${q}</h3>\n${a}</div>`).join('\n')}\n</div>`;
+
+// ---- Page shell ------------------------------------------------------------
 
 export function renderPage(page, ctx, cssHref) {
   const { config, asset, abs } = ctx;
@@ -194,27 +254,31 @@ export function renderPage(page, ctx, cssHref) {
   const jsonld = graph.length
     ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`
     : '';
-  const icon = asset('img/icon-96.png');
-  const nav = NAV.map(([href, label]) =>
-    `<li><a href="${href}"${href === page.path || (href === '/guides/' && page.guide && !NAV.some(([h]) => h === page.path)) ? ' aria-current="page"' : ''}>${label}</a></li>`).join('');
-  const crumbs = (!isHome && !is404)
-    ? `<nav class="crumbs narrow" aria-label="Breadcrumb"><ol><li><a href="/">Fall Line</a></li>${page.guide ? '<li><a href="/guides/">Guides</a></li>' : ''}<li aria-current="page">${esc(page.crumb)}</li></ol></nav>`
-    : '';
+  const brandIcon = asset('img/icon-96.png');
+  const current = (href) => (href === page.path || (href === '/guides/' && page.guide)) ? ' aria-current="page"' : '';
+  const links = NAV.map(([href, label]) => `<li><a href="${href}"${current(href)}>${label}</a></li>`).join('');
   const preload = page.preloadShot
-    ? `<link rel="preload" as="image" type="image/webp" href="${asset(`img/${page.preloadShot}-360.webp`)}" imagesrcset="${asset(`img/${page.preloadShot}-360.webp`)} 360w, ${asset(`img/${page.preloadShot}-720.webp`)} 720w" imagesizes="(min-width: 52rem) 300px, 80vw" fetchpriority="high">`
+    ? `<link rel="preload" as="image" type="image/webp" href="${asset(`img/${page.preloadShot}-360.webp`)}" imagesrcset="${asset(`img/${page.preloadShot}-360.webp`)} 360w, ${asset(`img/${page.preloadShot}-720.webp`)} 720w" imagesizes="(min-width: 48rem) 280px, 64vw" fetchpriority="high">`
     : '';
   const ogType = isHome ? 'website' : 'article';
+  const body = page.body(ctx, page);
+  // Every page has exactly one call to action (id="get"); pages that do not
+  // place their own get it above the footer.
+  const closing = body.includes('id="get"') ? '' : `<div class="closing"><div class="narrow">${ctx.cta()}</div></div>`;
+  const trademark = page.slopesIntent || page.path === '/guides/'
+    ? ' Slopes is a trademark of its owner; Fall Line is not affiliated.'
+    : (page.otherApps ? ' App names are trademarks of their owners; Fall Line is not affiliated.' : '');
 
   return `<!doctype html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.description)}">
 ${is404 ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${canonical}">`}
 <meta name="author" content="${esc(config.author)}">
-<meta name="theme-color" content="#093458">
+<meta name="theme-color" content="#082c4c">
 <meta property="og:type" content="${ogType}">
 <meta property="og:site_name" content="${esc(config.name)}">
 <meta property="og:locale" content="en_GB">
@@ -224,7 +288,7 @@ ${is404 ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href
 <meta property="og:image" content="${config.siteUrl}/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Fall Line: Ski Tracker. Free ski tracking for Android and iPhone, shown on two phone screens.">
+<meta property="og:image:alt" content="Fall Line: Ski Tracker. 100% free ski tracking for Android and iPhone, shown on two phone screens.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(page.ogTitle || page.title)}">
 <meta name="twitter:description" content="${esc(page.description)}">
@@ -242,34 +306,30 @@ ${jsonld}
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="/"${isHome ? ' aria-current="page"' : ''}><img src="${icon}" width="32" height="32" alt=""> Fall Line</a>
-<nav class="site-nav" aria-label="Main"><ul>${nav}</ul></nav>
+<a class="brand" href="/"${isHome ? ' aria-current="page"' : ''}><img src="${brandIcon}" width="32" height="32" alt=""> Fall Line</a>
+<nav class="nav-wide" aria-label="Main"><ul>${links}</ul></nav>
+<a class="get" href="#get">Get the app</a>
+<details class="nav-menu"><summary aria-label="Menu">${icon('menu')}</summary><nav aria-label="Menu"><ul>${links}</ul></nav></details>
 </div>
 </header>
 <main id="main">
-${crumbs}
-${page.body(ctx)}
+${body}
 </main>
+${closing}
 <footer class="site-footer">
 <div class="wrap">
-<div class="cols">
-<div><h2>Fall Line</h2><ul>
+<ul class="foot-links">
 <li><a href="/">Home</a></li>
-<li><a href="/faq/">Questions and answers</a></li>
-<li><a href="/privacy/">Privacy policy</a></li>
-</ul></div>
-<div><h2>Guides</h2><ul>
-<li><a href="/how-to-track-skiing-with-your-phone/">How to track skiing with your phone</a></li>
-<li><a href="/ski-with-friends-location-sharing/">Sharing location with friends on the mountain</a></li>
-<li><a href="/compare/">Ski tracking apps compared</a></li>
+<li><a href="/how-to-track-skiing-with-your-phone/">Tracking guide</a></li>
+<li><a href="/ski-with-friends-location-sharing/">Friends guide</a></li>
+<li><a href="/compare/">Compare ski trackers</a></li>
 <li><a href="/guides/">All guides</a></li>
-</ul></div>
-<div><h2>Contact</h2><ul>
-<li><a href="${config.github}" rel="noopener">Source code on GitHub</a></li>
-<li><!--email_off--><a href="mailto:${config.email}">${config.email}</a><!--/email_off--></li>
-</ul></div>
-</div>
-<p class="legal">Made by ${esc(config.author)}, an independent developer in the UK. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.${page.slopesIntent || page.otherApps ? ' Other app names are trademarks of their owners; Fall Line is not affiliated with them.' : ''}</p>
+<li><a href="/faq/">FAQ</a></li>
+<li><a href="/privacy/">Privacy</a></li>
+<li><a href="${config.github}" rel="noopener">GitHub</a></li>
+<li><!--email_off--><a href="mailto:${config.email}">Contact</a><!--/email_off--></li>
+</ul>
+<p class="legal">Made by ${esc(config.author)} in the UK. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.${trademark}</p>
 </div>
 </footer>
 </body>
