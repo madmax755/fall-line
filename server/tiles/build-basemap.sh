@@ -1,9 +1,20 @@
 #!/bin/bash
-# Build (or refresh) the base map tileserver-gl renders, on server1.
+# Build (or refresh) the base map tileserver-gl renders. Runs where the
+# container runs: in the live setup that is CT 110, from the Proxmox host:
+#
+#   pct exec 110 -- /opt/ski-tracker-server/tiles/build-basemap.sh
+#   pct exec 110 -- /opt/ski-tracker-server/tiles/build-basemap.sh --style-only
+#
+# (CT 110's copy of these scripts is NOT updated by server deploys; see
+# README.md.) Modes:
 #
 #   sudo ./build-basemap.sh              full build: data, style, restart, purge
 #   sudo ./build-basemap.sh --style-only keep the data, redo style/fonts/config
 #        ./build-basemap.sh --dry-run    only say how big the extract would be
+#
+# The nginx cache of base tiles lives on server1; it is emptied over SSH
+# (CACHE_PURGE_SSH / CACHE_PURGE_KEY in common.sh). If that is not set up the
+# build still succeeds and says what to run on server1 by hand.
 #
 # Safe to run again at any time. The running map keeps being served from the
 # old data until the new extract is complete; if the server does not render
@@ -14,6 +25,8 @@
 #   MAXZOOM=15            deepest zoom of the regional extract
 #   WORLD_MAXZOOM=7       deepest zoom of the whole-world overview
 #   SKI_TILES_ROOT=/srv/ski-tiles
+#   SKI_TILES_PURGE_SSH=user@192.168.0.151   where to empty the base tile cache
+#   SKI_TILES_PURGE_KEY=/root/.ssh/ski-tiles-purge
 #   REGIONS_FILE=...      another area than regions.geojson (for trying things
 #                         out; set MIN_EXTRACT_MB=1 with a small one)
 set -euo pipefail
@@ -48,6 +61,8 @@ case "${1:-}" in
 esac
 
 need curl; need tar; need sha256sum
+# Every tar below also reads TAR_OPTIONS (common.sh exports --no-same-owner,
+# which the NFS share on CT 110 needs).
 [[ -f "$REGIONS" ]] || die "missing $REGIONS"
 
 if [[ "$MODE" == dry ]]; then
@@ -161,6 +176,9 @@ build_style() {
     cp "$assets/$SPRITE_SET$ext" "$stage/sprites/base$ext"
   done
 
+  # allowedHosts: nginx on server1 sends "Host: 127.0.0.1" (nginx-tiles.conf),
+  # and the render checks here use 127.0.0.1, so 192.168.0.209 is not needed.
+  # Add it only if nginx is ever changed to pass the upstream's own address.
   cat > "$stage/config.json" <<'JSON'
 {
   "options": {
@@ -225,10 +243,28 @@ restart_and_check() {
 purge_base_cache() {
   # Only the base map: relief tiles never change. nginx copes with files
   # vanishing from a cache directory; it fetches them again when asked.
+  # Never fails the build: the new map is already live, the cache only
+  # delays it (tiles are kept 30 days).
+  if [[ -n "$CACHE_PURGE_SSH" ]]; then
+    # The key's forced command on server1 runs ski-tiles-purge-base whatever
+    # is sent; the command is named here only for the log on the far side.
+    if ssh -i "$CACHE_PURGE_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+      -o ConnectTimeout=15 "$CACHE_PURGE_SSH" "$CACHE_PURGE_CMD" </dev/null; then
+      log "emptied the nginx cache of base map tiles on $CACHE_PURGE_SSH"
+      return 0
+    fi
+    log "WARNING: the cache purge over SSH ($CACHE_PURGE_SSH, key $CACHE_PURGE_KEY) failed;" \
+      "run sudo $CACHE_PURGE_CMD on server1 by hand"
+    return 0
+  fi
   if [[ -d "$CACHE_ROOT/base" ]]; then
+    # nginx on this machine (fresh single-host setup).
     find "$CACHE_ROOT/base" -mindepth 1 -type f -delete
     log "emptied the nginx cache of base map tiles"
+    return 0
   fi
+  log "WARNING: base tile cache NOT emptied: SKI_TILES_PURGE_SSH is not set and there is no" \
+    "$CACHE_ROOT/base here. Run sudo $CACHE_PURGE_CMD on server1, or old tiles stay up to 30 days"
 }
 
 # -----------------------------------------------------------------------------
