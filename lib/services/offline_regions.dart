@@ -10,13 +10,16 @@ import 'app.dart';
 import 'piste_service.dart';
 import 'tile_cache.dart';
 
-/// Whether "save an area" may fetch base map tiles from OpenStreetMap's own
-/// tile servers (tile.openstreetmap.org). Their usage policy rules out bulk
-/// and offline downloading whatever the pace, so this is the one switch to
-/// turn off to comply: a region then holds pistes, lifts and relief, and the
-/// base map is only what was looked at while online. Any other tile server
-/// set in the advanced settings is downloaded in full either way.
-const bool allowBulkBaseTilesFromOsm = true;
+/// Whether "save an area" may fetch base map tiles from [baseUrl].
+///
+/// The app's own server is made for it (it has a rate limit sized for these
+/// downloads), and any other server set in the advanced settings is the
+/// user's own business. The one exception is the OpenStreetMap Foundation's
+/// tile servers, should somebody type their address in: their usage policy
+/// rules out bulk and offline downloading whatever the pace. A region saved
+/// then holds pistes, lifts and relief, and the base map is only what was
+/// looked at while online.
+bool allowsBulkBaseTiles(String baseUrl) => !isOsmTileHost(baseUrl);
 
 /// How deep the base map is stored for a region. Pistes and lifts are drawn
 /// from vector data at any zoom, so the base only has to give context.
@@ -40,7 +43,7 @@ class OfflineRegion {
   final bool terrain;
 
   /// False when the base map was left out of the download (see
-  /// [allowBulkBaseTilesFromOsm]).
+  /// [allowsBulkBaseTiles]).
   final bool base;
   final int createdAt;
 
@@ -64,7 +67,7 @@ class OfflineRegion {
   /// The area downloaded by versions that only knew the Three Valleys.
   bool get isLegacy => id == PisteService.legacyRegionId;
 
-  OfflineRegion copyWith({String? name, bool? complete, int? maxZoom, bool? base}) => OfflineRegion(
+  OfflineRegion copyWith({String? name, bool? complete, int? maxZoom, bool? base, String? baseUrl}) => OfflineRegion(
         id: id,
         name: name ?? this.name,
         bounds: bounds,
@@ -74,7 +77,7 @@ class OfflineRegion {
         base: base ?? this.base,
         createdAt: createdAt,
         complete: complete ?? this.complete,
-        baseUrl: baseUrl,
+        baseUrl: baseUrl ?? this.baseUrl,
       );
 
   Map<String, dynamic> toJson() => {
@@ -167,16 +170,12 @@ class OfflineRegions extends ChangeNotifier {
   final AppSettings settings;
   final Directory dir;
 
-  /// See [allowBulkBaseTilesFromOsm].
-  final bool bulkBaseTilesFromOsm;
-
   OfflineRegions({
     required this.store,
     required this.downloader,
     required this.pistes,
     required this.settings,
     required this.dir,
-    this.bulkBaseTilesFromOsm = allowBulkBaseTilesFromOsm,
   }) {
     downloader.addListener(notifyListeners);
     pistes.addListener(notifyListeners);
@@ -204,7 +203,7 @@ class OfflineRegions extends ChangeNotifier {
   Future<void>? _loading;
 
   /// Whether a download fetches base map tiles from [baseUrl].
-  bool storesBaseFrom(String baseUrl) => bulkBaseTilesFromOsm || !isOsmTileHost(baseUrl);
+  bool storesBaseFrom(String baseUrl) => allowsBulkBaseTiles(baseUrl);
 
   /// The region being downloaded, if any, and what it is busy with.
   String? activeId;
@@ -288,7 +287,8 @@ class OfflineRegions extends ChangeNotifier {
   }
 
   /// Tiles fetched by the old "Download Three Valleys" have no region record.
-  /// That download always fetched the raster piste overlay too, so without
+  /// That download always fetched a raster piste overlay too (no longer
+  /// drawn or fetched; its folder goes when the download is deleted), so without
   /// its folder there was no such download (base tiles of the valley alone
   /// are just the map having been looked at); a sample of one zoom level
   /// then tells whether the tiles are there.
@@ -399,7 +399,16 @@ class OfflineRegions extends ChangeNotifier {
   void cancel() => downloader.cancel();
 
   Future<OfflineRegion> _run(OfflineRegion region) async {
-    // A region begun when the base map was still part of a download.
+    // A region begun when the base map still came from OpenStreetMap's own
+    // tile servers carries on from the server in use now; what it already
+    // holds is kept and replaced tile by tile (see [TileStore.staleBefore]).
+    if (isOsmTileHost(region.baseUrl) && !isOsmTileHost(settings.baseTileUrl)) {
+      region = region.copyWith(baseUrl: settings.baseTileUrl);
+      final i = _saved.indexWhere((r) => r.id == region.id);
+      if (i >= 0) _saved[i] = region;
+    }
+    // Still an OpenStreetMap address (typed into the advanced settings): the
+    // base map is not part of a download.
     if (region.base && !storesBaseFrom(region.baseUrl)) region = region.copyWith(base: false);
     activeId = region.id;
     lastError = null;
