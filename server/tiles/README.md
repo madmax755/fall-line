@@ -4,31 +4,36 @@ Every map tile the app shows comes from `https://ski-tracker.maxkendall.com`:
 
 | Path | What | Where it comes from |
 |------|------|---------------------|
-| `/tiles/base/{z}/{x}/{y}.png` | Base map, 256 px PNG, zoom 0 to 18 | Drawn on server1 by tileserver-gl from a Protomaps extract of OpenStreetMap data; kept by nginx |
-| `/tiles/terrain/{z}/{x}/{y}.png` | Elevation ("terrarium" PNG), zoom 0 to 12; the phone turns it into relief shading | Fetched once from the Terrain Tiles open data set on AWS; kept by nginx |
+| `/tiles/base/{z}/{x}/{y}.png` | Base map, 256 px PNG, zoom 0 to 18 | Drawn in Proxmox CT 110 by tileserver-gl from a Protomaps extract of OpenStreetMap data; kept by nginx on server1 |
+| `/tiles/terrain/{z}/{x}/{y}.png` | Elevation ("terrarium" PNG), zoom 0 to 12; the phone turns it into relief shading | Fetched once from the Terrain Tiles open data set on AWS; kept by nginx on server1 |
 | `/api/pistes/9/{x}/{y}` | Pistes and lifts as vector data | The friend server (`server.js`), not part of this directory |
 
 Nothing here asks OpenStreetMap's own tile servers for anything. The base map is drawn from
 OpenStreetMap *data* (the daily Protomaps build of the planet), which the Open Database Licence
 allows with credit.
 
-This directory is copied to `/opt/ski-tracker-server/tiles/` by the server deploy, with the rest
-of `server/`. The friend server does not load anything from it; the scripts are run by hand.
+The service is **live** (`verify.sh` passes). It is split over two machines; see "Live layout".
+The server deploy copies this directory to `/opt/ski-tracker-server/tiles/` on **server1** with the
+rest of `server/`, but the scripts that matter run in **CT 110**, whose copy in the same path is
+separate and is **not** updated by deploys. The friend server does not load anything from here.
+
+> **`install.sh` is for a fresh single-host setup only. Do NOT run it on server1 or CT 110**: it
+> would replace the live nginx files. It refuses when it finds the live setup.
 
 ## Files
 
 | File | For |
 |------|-----|
 | `regions.geojson` | The areas with a detailed base map |
-| `install.sh` | One-time setup: directories, nginx files, `nginx -t`. Never edits the site, never reloads |
-| `build-basemap.sh` | Build or refresh the base map data and style, restart the renderer, empty the base tile cache |
+| `build-basemap.sh` | Build or refresh the base map data and style, restart the renderer, empty the base tile cache (over SSH on server1). Run in CT 110 |
 | `gen-style.mjs` | Writes the map style (used by `build-basemap.sh`) |
-| `docker-compose.yml` | tileserver-gl, `127.0.0.1:3078` only |
-| `nginx-tiles-http.conf` | Cache and rate-limit zones → `/etc/nginx/conf.d/ski-tiles.conf` |
-| `nginx-tiles.conf` | The two locations → `/etc/nginx/snippets/ski-tiles.conf`, included in the server block |
+| `docker-compose.yml` | tileserver-gl, port 3078 on CT 110's interfaces (firewalled to server1). `build-basemap.sh` recreates the container from it |
+| `nginx-tiles-http.conf` | Cache and rate-limit zones; live as `/etc/nginx/conf.d/ski-tiles.conf` on server1 |
+| `nginx-tiles.conf` | The two locations; live as `/etc/nginx/snippets/ski-tiles.conf` on server1, included in the 443 server block |
 | `verify.sh` | Checks the whole thing from outside |
-| `ski-tiles-refresh.service`, `.timer` | Optional quarterly refresh, not enabled |
-| `common.sh` | Paths shared by the scripts |
+| `common.sh` | Paths and settings shared by the scripts (reads `/etc/ski-tiles.env` if present) |
+| `ski-tiles-refresh.service`, `.timer` | Optional quarterly refresh. **Not enabled** |
+| `install.sh` | Fresh single-host setup only (directories, nginx files, `nginx -t`). **Not for the live servers** |
 
 ## Coverage
 
@@ -68,34 +73,55 @@ Measured on 15 December 2026 with `pmtiles extract --dry-run` against the Protom
 | Whole world, zoom 0-7 | 0.2 GB |
 | The same regions at zoom 0-14 only | 14 GB |
 
-Disk on server1:
+Disk:
 
-- `/srv/ski-tiles/data`: about 27 GB, and **twice that while a refresh runs** (the new extract is
-  written next to the one in use). The build refuses to start with less than 40 GB free.
-- `/var/cache/nginx/ski-tiles/base`: rendered tiles, at most 20 GB (nginx removes the least
-  recently used beyond that, and anything not asked for in a year). A tile is 2 to 50 kB.
-- `/var/cache/nginx/ski-tiles/terrain`: at most 10 GB. A mountain tile at zoom 12 is about 130 kB.
+- `/srv/ski-tiles` in CT 110, which is the NFS share `/export/ski-tiles` on OMV: about 27 GB of
+  data, and **twice that while a refresh runs** (the new extract is written next to the one in
+  use). The build refuses to start with less than 40 GB free there.
+- server1, `/var/cache/nginx/ski-tiles/base`: rendered tiles, at most **8 GB** (nginx removes the
+  least recently used beyond that, and anything not asked for in a year). A tile is 2 to 50 kB.
+- server1, `/var/cache/nginx/ski-tiles/terrain`: at most **4 GB**. A mountain tile at zoom 12 is
+  about 130 kB.
 
-So allow about 60 GB steady, 90 GB during a refresh. If that is too much, `MAXZOOM=14` halves the
-data (zoom 15 to 18 are then drawn from zoom 14 data: buildings and paths a little coarser).
+So allow about 30 GB steady and 60 GB during a refresh on the share, and 12 GB on server1. If that
+is too much, `MAXZOOM=14` halves the data (zoom 15 to 18 are then drawn from zoom 14 data:
+buildings and paths a little coarser).
 
-CPU and memory: a tile takes 0.1 to 0.3 s of one core to draw the first time, and is then a file
-read by nginx. The container is limited to 2 CPUs and 1.5 GB (`docker-compose.yml`). The first
+CPU and memory: a tile takes 0.1 to 0.3 s of one core in CT 110 to draw the first time, and is
+then a file read by nginx on server1. The container is limited to 2 CPUs and 1.5 GB (`docker-compose.yml`). The first
 build downloads 29 GB by range requests; the planet (over 100 GB) is never downloaded.
 
-## How it fits together
+## Live layout
 
 ```
-app ──https──> Cloudflare ──> nginx (server1)
-                               ├─ /tiles/base/z/x/y.png    cache ski_tiles_base ──> 127.0.0.1:3078  tileserver-gl (Docker)
-                               │                                                      └─ /srv/ski-tiles/data (read-only)
-                               ├─ /tiles/terrain/z/x/y.png cache ski_tiles_terrain ─> https://s3.amazonaws.com/elevation-tiles-prod/terrarium/
+app ──https──> Cloudflare ──> nginx (server1, 192.168.0.151)
+                               ├─ /tiles/base/z/x/y.png    cache ski_tiles_base (8g) ──> 192.168.0.209:3078
+                               │                              Proxmox CT 110 "ski-tiles": tileserver-gl (Docker)
+                               │                                └─ /srv/ski-tiles/data (read-only) = NFS from OMV
+                               ├─ /tiles/terrain/z/x/y.png cache ski_tiles_terrain (4g) ─> https://s3.amazonaws.com/elevation-tiles-prod/terrarium/
                                ├─ /api/, /health, /j/...   friend server 127.0.0.1:3077 (unchanged)
                                └─ /, /privacy/, /ios/      static files (unchanged)
 ```
 
+| Machine | What is there |
+|---------|---------------|
+| **CT 110 "ski-tiles"** (192.168.0.209, Debian 12, Docker, on the Proxmox host) | Container `ski-tiles`, `maptiler/tileserver-gl:v5.7.0`, compose project `ski-tiles`, published as `3078:8080`. A `DOCKER-USER` iptables rule lets only server1 (192.168.0.151) reach 3078. Scripts in `/opt/ski-tracker-server/tiles/` (a one-off copy; the files it replaced are kept as `*.orig`). Build log `/root/build-basemap.log`, tmux session `ski-tiles-build` |
+| **OMV** | NFS export `/export/ski-tiles`: all the data. Mounted on the Proxmox host at `/mnt/omv/ski-tiles` and passed into CT 110 as `mp0` at `/srv/ski-tiles`. The share squashes ownership, so `common.sh` exports `TAR_OPTIONS=--no-same-owner` |
+| **server1** (192.168.0.151) | `/etc/nginx/conf.d/ski-tiles.conf` (= `nginx-tiles-http.conf`: base cache 8g, terrain 4g, rate limit), `/etc/nginx/snippets/ski-tiles.conf` (= `nginx-tiles.conf`: base → `http://192.168.0.209:3078/styles/base/...`, terrain → AWS), included by `include /etc/nginx/snippets/ski-tiles.conf;` in the 443 server block above `location /`. Caches in `/var/cache/nginx/ski-tiles/{base,terrain}`. `/usr/local/sbin/ski-tiles-purge-base` empties the base cache |
+
+The base cache is purged from CT 110 after a rebuild: `build-basemap.sh` runs
+`ssh -i $SKI_TILES_PURGE_KEY $SKI_TILES_PURGE_SSH`, and the key's line in `authorized_keys` on
+server1 has `command="/usr/local/sbin/ski-tiles-purge-base"` and `from="192.168.0.209"`, so the key
+can do nothing else. The repo does not name the account: set `SKI_TILES_PURGE_SSH=<user>@192.168.0.151`
+(and `SKI_TILES_PURGE_KEY` if the key is not `/root/.ssh/ski-tiles-purge`) in `/etc/ski-tiles.env`
+on CT 110. Without it the build still succeeds and logs a warning saying to run
+`sudo /usr/local/sbin/ski-tiles-purge-base` on server1 by hand. server1 must be in CT 110's
+`known_hosts` (the SSH call is non-interactive).
+
+Files on CT 110:
+
 ```
-/srv/ski-tiles/
+/srv/ski-tiles/          NFS (OMV /export/ski-tiles via the Proxmox host, mp0)
   data/                  mounted read-only at /data in the container
     config.json          tileserver-gl configuration
     basemap.pmtiles      the regions, zoom 0-15
@@ -105,9 +131,18 @@ app ──https──> Cloudflare ──> nginx (server1)
     sprites/base*.{json,png}
   build/                 pinned tools and downloads (pmtiles CLI, style package, assets); deletable
   BUILD.txt              what the data in use was built from
+/etc/ski-tiles.env       optional: SKI_TILES_PURGE_SSH=..., SKI_TILES_PURGE_KEY=...
+/opt/ski-tracker-server/tiles/   the scripts (copied by hand, see below)
+```
+
+Files on server1:
+
+```
 /var/cache/nginx/ski-tiles/{base,terrain}/
 /etc/nginx/conf.d/ski-tiles.conf        cache + rate-limit zones
 /etc/nginx/snippets/ski-tiles.conf      the two locations
+/usr/local/sbin/ski-tiles-purge-base    empties the base cache (run by the forced-command key)
+/opt/ski-tracker-server/tiles/          copy from the server deploy; not used to run anything
 ```
 
 Pinned: `maptiler/tileserver-gl:v5.7.0` (reads PMTiles archives directly), go-pmtiles 1.31.2 and
@@ -135,107 +170,118 @@ npm registry and imported by Node: no `npm install`, nothing added to the friend
   is passed to AWS.
 - The server block's own `add_header` lines are not inherited by these locations (they set their
   own); tiles need none of them.
+- The base location sends `Host: 127.0.0.1` to the renderer, which is in tileserver-gl's
+  `allowedHosts` (`config.json`, written by `build-basemap.sh`). If that header is ever changed
+  to `192.168.0.209`, add that to `allowedHosts` first.
+- nginx files are changed on server1 by hand (copy the repo file over the live one,
+  `sudo nginx -t && sudo systemctl reload nginx`); never with `install.sh`.
 
-## Deploy runbook (first time)
+## Rebuilding and refreshing
 
-Do this **before** an app build with the new default tile address reaches anyone: until it is
-done, that app shows pistes and lifts on an empty background.
+Everything below runs **in CT 110**, from the Proxmox host as root, with `pct exec 110 -- ...`
+(or `pct enter 110` and the same command without the prefix).
 
-1. Get the files onto server1. Merging to `main` deploys `server/` to `/opt/ski-tracker-server`,
-   so they are then at `/opt/ski-tracker-server/tiles/`. (Or copy this directory anywhere.)
+### 1. Bring CT 110's scripts up to date
 
-2. Check disk: `df -h /srv /var/cache` (about 90 GB wanted, see above), and that Docker works:
-   `docker compose version`.
-
-3. One-time setup:
-
-   ```bash
-   cd /opt/ski-tracker-server/tiles
-   sudo ./install.sh
-   ```
-
-   It creates `/srv/ski-tiles` and the cache directories, installs the two nginx files and runs
-   `nginx -t` (a file nginx refuses is taken out again). It does not touch the site.
-
-4. Add one line inside the `server { }` block of
-   `/etc/nginx/sites-available/ski-tracker.maxkendall.com`, beside the `/api/`, `/privacy/` and
-   `/ios/` locations (order does not matter):
-
-   ```nginx
-   include /etc/nginx/snippets/ski-tiles.conf;
-   ```
-
-   Then, and only if the test passes:
-
-   ```bash
-   sudo nginx -t && sudo systemctl reload nginx
-   ```
-
-   From now on `/tiles/terrain/` works, and `/tiles/base/` answers 502 until step 5 is done.
-
-5. Build the base map (an hour or more, mostly the 29 GB download; run it in `tmux`):
-
-   ```bash
-   ./build-basemap.sh --dry-run      # optional: what it would fetch
-   sudo ./build-basemap.sh
-   ```
-
-   It ends by starting the container and drawing a world tile and a Chamonix tile.
-
-6. Check from outside (any machine):
-
-   ```bash
-   ./verify.sh
-   ```
-
-   All lines must say `ok`: three base tiles, a relief tile, the refusals, and `/health`, `/api/`
-   and `/privacy/` as before.
-
-7. Only now run *Actions → Build* for the app.
-
-## Refreshing
-
-The map data is a snapshot. To take a newer one (roads and lifts change slowly; a few times a
-year is plenty):
+Server deploys only update server1. If a script, `gen-style.mjs`, `regions.geojson` or
+`docker-compose.yml` changed in the repo, copy it to CT 110 first. The build recreates the
+container from CT 110's `docker-compose.yml`, so that file must stay as in the repo (port
+`3078:8080`). Look at what is there before overwriting it (the deployed originals are `*.orig`):
 
 ```bash
-sudo /opt/ski-tracker-server/tiles/build-basemap.sh
+# on the Proxmox host, with the repo's server/tiles/ in /root/ski-tiles-src (e.g. scp'd from
+# server1:/opt/ski-tracker-server/tiles/ after a deploy)
+for f in common.sh build-basemap.sh verify.sh gen-style.mjs regions.geojson docker-compose.yml; do
+  pct exec 110 -- cat /opt/ski-tracker-server/tiles/$f | diff - /root/ski-tiles-src/$f
+done
+for f in common.sh build-basemap.sh verify.sh; do
+  pct push 110 /root/ski-tiles-src/$f /opt/ski-tracker-server/tiles/$f --perms 0755
+done
+for f in gen-style.mjs regions.geojson docker-compose.yml; do
+  pct push 110 /root/ski-tiles-src/$f /opt/ski-tracker-server/tiles/$f --perms 0644
+done
+```
+
+### 2. Run the build
+
+A full build is an hour or more (mostly the 29 GB download), so run it in the tmux session and
+keep the log:
+
+```bash
+pct exec 110 -- /opt/ski-tracker-server/tiles/build-basemap.sh --dry-run    # optional: sizes
+pct exec 110 -- tmux new-session -d -s ski-tiles-build \
+  'bash -o pipefail -c "/opt/ski-tracker-server/tiles/build-basemap.sh 2>&1 | tee /root/build-basemap.log"'
+pct exec 110 -- tail -f /root/build-basemap.log      # or: pct enter 110; tmux attach -t ski-tiles-build
+```
+
+Style, fonts or tileserver settings only (a minute; keeps the data):
+
+```bash
+pct exec 110 -- /opt/ski-tracker-server/tiles/build-basemap.sh --style-only
 ```
 
 The old map is served until the new extract is complete and verified; then the container is
-restarted (a few seconds of 502 or stale tiles), a render check is made, and the nginx cache of
-base tiles is emptied. If the render check fails the old data is put back. Cloudflare and phones
-may show the old tile for up to 30 days more; that is harmless (purge the Cloudflare cache for
-`/tiles/base/` by hand if it ever matters).
-
-To have it happen by itself four times a year:
+restarted (a few seconds of 502 or stale tiles), a render check is made, and the base tile cache
+on server1 is emptied over SSH (see "Live layout"). If the render check fails the old data is put
+back. If the log says the cache was **not** emptied, run on server1:
 
 ```bash
-sudo cp /opt/ski-tracker-server/tiles/ski-tiles-refresh.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now ski-tiles-refresh.timer
-systemctl list-timers ski-tiles-refresh.timer
-journalctl -u ski-tiles-refresh.service        # afterwards
+sudo /usr/local/sbin/ski-tiles-purge-base
 ```
 
-Other things:
+Cloudflare and phones may show the old tile for up to 30 days more; that is harmless (purge the
+Cloudflare cache for `/tiles/base/` by hand if it ever matters).
+
+### 3. Check
+
+From any machine: `./verify.sh`. All lines must say `ok`: three base tiles, a relief tile, the
+refusals, and `/health`, `/api/` and `/privacy/` as before.
+
+### Quarterly refresh
+
+The data is a snapshot; roads and lifts change slowly, so a few times a year is plenty. The
+timer in `ski-tiles-refresh.{service,timer}` is **not enabled** anywhere. If it ever is, it
+belongs in CT 110 (not server1), with `SKI_TILES_PURGE_SSH` in `/etc/ski-tiles.env` so the purge
+works unattended:
+
+```bash
+pct exec 110 -- cp /opt/ski-tracker-server/tiles/ski-tiles-refresh.service \
+  /opt/ski-tracker-server/tiles/ski-tiles-refresh.timer /etc/systemd/system/
+pct exec 110 -- systemctl daemon-reload
+pct exec 110 -- systemctl enable --now ski-tiles-refresh.timer
+```
+
+### Other things
 
 | To | Do |
 |----|-----|
-| Change the look, the fonts or the tileserver settings | edit `gen-style.mjs` / `build-basemap.sh`, then `sudo ./build-basemap.sh --style-only` |
-| Use a particular Protomaps build | `sudo BUILD_DATE=20261214 ./build-basemap.sh` |
-| See the renderer's log | `docker logs --tail 50 ski-tiles` |
-| Restart the renderer | `docker restart ski-tiles` |
-| Empty the base tile cache | `sudo find /var/cache/nginx/ski-tiles/base -type f -delete` |
-| See what is in use | `cat /srv/ski-tiles/BUILD.txt` |
-| Move to a newer tileserver-gl / pmtiles / style | change the pin (and checksum) in `docker-compose.yml` or `build-basemap.sh`, run a build, run `verify.sh` |
+| Change the look, the fonts or the tileserver settings | edit `gen-style.mjs` / `build-basemap.sh`, copy to CT 110 (step 1), then `--style-only` |
+| Use a particular Protomaps build | `pct exec 110 -- env BUILD_DATE=20261214 /opt/ski-tracker-server/tiles/build-basemap.sh` |
+| See the renderer's log | `pct exec 110 -- docker logs --tail 50 ski-tiles` |
+| Restart the renderer | `pct exec 110 -- docker restart ski-tiles` |
+| Empty the base tile cache | on server1: `sudo /usr/local/sbin/ski-tiles-purge-base` |
+| See what is in use | `pct exec 110 -- cat /srv/ski-tiles/BUILD.txt` |
+| Change an nginx file | edit it here, copy it over the live file on server1, `sudo nginx -t && sudo systemctl reload nginx` |
+| Move to a newer tileserver-gl / pmtiles / style | change the pin (and checksum) in `docker-compose.yml` or `build-basemap.sh`, copy to CT 110, run a build, run `verify.sh` |
+
+## A fresh single-host setup (not the live one)
+
+`install.sh` sets the service up on **one new machine** that runs both nginx and the container
+(directories, the two nginx files with the base map pointed at `127.0.0.1:3078`, `nginx -t`; it
+never edits the site and never reloads). It refuses to run where it finds the live setup (a
+snippet proxying to 192.168.0.209, or CT 110 itself) unless `FORCE_FRESH_INSTALL=1`; never set
+that on server1 or CT 110. On such a host, firewall port 3078 (it is published on every
+interface) or publish it as `127.0.0.1:3078:8080` there. Then: add the `include` line to the
+server block, `sudo nginx -t && sudo systemctl reload nginx`, `sudo ./build-basemap.sh`,
+`./verify.sh`.
 
 ## Taking it out again
 
-Remove the `include` line, `sudo nginx -t && sudo systemctl reload nginx`, then
-`docker compose -f docker-compose.yml -p ski-tiles down`, and delete `/srv/ski-tiles`,
-`/var/cache/nginx/ski-tiles`, `/etc/nginx/conf.d/ski-tiles.conf` and
-`/etc/nginx/snippets/ski-tiles.conf`. Apps then have no base map, so do not.
+On server1: remove the `include` line, `sudo nginx -t && sudo systemctl reload nginx`, delete
+`/var/cache/nginx/ski-tiles`, `/etc/nginx/conf.d/ski-tiles.conf`,
+`/etc/nginx/snippets/ski-tiles.conf`, `/usr/local/sbin/ski-tiles-purge-base` and the purge key's
+`authorized_keys` line. In CT 110: `docker compose -f docker-compose.yml -p ski-tiles down`; the
+data is on the OMV share `/export/ski-tiles`. Apps then have no base map, so do not.
 
 ## Credit
 
@@ -275,6 +321,6 @@ Tried on 15 December 2026, on a development machine without Docker:
   two PMTiles sources, the fonts and sprites, drawing at zoom 0 to 18. Also the failure path.
 - `verify.sh` against that.
 
-Not tried: the Docker image itself (same tileserver-gl version, but the container limits, the
-read-only mount and `--config /data/config.json` have only been read, not run), the full 27 GB
-extract, and anything on server1 or through Cloudflare.
+Not tried then: the Docker image itself, the full 27 GB extract, and anything on server1 or
+through Cloudflare. Since then the service has been deployed in the split layout above (CT 110 +
+server1) and `verify.sh` passes against the public URL.

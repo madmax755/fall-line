@@ -1,5 +1,6 @@
 # Optional: refresh the base map from a newer Protomaps build.
-# Not installed or enabled by anything; see README.md ("Refreshing").
+# Not installed or enabled anywhere; if ever, in CT 110 (the renderer), not on
+# server1. See README.md ("Quarterly refresh").
 [Unit]
 Description=Fall Line base map refresh (Protomaps extract for tileserver-gl)
 Wants=network-online.target
