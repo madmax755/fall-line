@@ -4,9 +4,9 @@ import { pageHead, plain, qaList } from '../layout.mjs';
 export default {
   path: '/faq/',
   crumb: 'FAQ',
-  title: 'Fall Line FAQ: price, offline use, battery, privacy, Strava',
+  title: 'Fall Line FAQ: tracking, offline maps, battery, privacy, price',
   h1: 'Questions and answers',
-  description: 'Short answers about the Fall Line ski tracker: what it costs (nothing), accounts, offline maps, battery, resort coverage, privacy, Strava and health apps.',
+  description: 'Short answers about the Fall Line ski tracker: tracking, offline maps, resort coverage, battery, privacy, Strava, health apps and what it costs (nothing).',
   jsonld: (ctx) => [{
     '@type': 'FAQPage',
     '@id': `${ctx.config.siteUrl}/faq/#faq`,
@@ -19,7 +19,7 @@ export default {
     })),
   }],
   body: (ctx, page) => `
-${pageHead(page, `The short version: Fall Line is free, needs no account and works offline.`)}
+${pageHead(page, `The short version: Fall Line tracks every run and lift, works offline and puts your friends on the map. And it's free.`)}
 <div class="narrow prose">
 ${qaList(faq(ctx).map((i) => [i.q, i.a]))}
 <p style="margin-top:1.5rem">Something else? <!--email_off--><a href="mailto:${ctx.config.email}">Email Max</a><!--/email_off-->.</p>

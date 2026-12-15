@@ -33,9 +33,9 @@ ${priceTable()}
 <li><strong>Explore:</strong> terrain overlays, a personal heatmap, a route planner and custom offline maps. iPhone only.</li>
 </ul>
 
-<h2>Or pay nothing</h2>
-<p>Fall Line includes offline piste maps, directions and stats for every run, free.</p>
-${ctx.cta('Ski for free')}
+<h2>The better pick</h2>
+<p>Fall Line includes offline piste maps, directions by piste and lift, stats for every run and friends on the map. No tiers. Free.</p>
+${ctx.cta('Get it all, free')}
 
 <h2>Quick answers</h2>
 ${qaList(QUESTIONS)}

@@ -11,7 +11,7 @@ const QUESTIONS = [
 
 // [app, price (UK App Store), account, best for]
 const APPS = [
-  ['Fall Line', 'Free. Nothing to buy', 'None', 'Free offline piste maps and directions'],
+  ['Fall Line', 'Free. Nothing to buy', 'None', 'Offline piste maps, directions and friends, all included'],
   ['Ski Tracks', 'Free download; premium £4.99 a week or £49.99 a year', 'Sign-in offered for backup', 'Apple Watch users'],
   ['Skiline', 'Free', 'Required', 'No GPS: it reads your ski pass at partner resorts'],
   ['Snow Tracker', 'Free with ads; purchases from £0.49', '', 'Simple statistics'],
@@ -25,19 +25,19 @@ export default {
   crumb: 'Apps like Slopes',
   title: 'Apps like Slopes: five ski tracking apps and who each one suits',
   h1: 'Apps like Slopes',
-  description: 'Five ski tracking apps like Slopes for the 2026/27 season: Fall Line, Ski Tracks, Skiline, Snow Tracker and Strava. What each costs and who it suits.',
+  description: 'Five ski tracking apps like Slopes for the 2026/27 season: Fall Line, Ski Tracks, Skiline, Snow Tracker and Strava. What each does best and what it costs.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config), faqNode(ctx, page, QUESTIONS)],
   body: (ctx, page) => `
-${pageHead(page, 'Five ski trackers worth a look. <strong>Fall Line is the only one with no ads, no account and nothing to buy.</strong>')}
+${pageHead(page, 'Five ski trackers worth a look. <strong>Fall Line is our pick: offline piste maps, directions by piste and lift and friends on the map, all included.</strong> It is also the only one with no ads, no account and nothing to buy.')}
 <article class="narrow prose">
 <h2>The five</h2>
 ${cmpTable(['Price', 'Account', 'Best for'], APPS, { cls: 'rows', corner: 'App' })}
-${ctx.cta('Start with the free one')}
+${ctx.cta('Start with our pick')}
 
 <h2>How to choose</h2>
 <ul class="ticks">
 <li><strong>You record from an Apple Watch:</strong> Slopes, Ski Tracks or Strava.</li>
-<li><strong>You want an offline piste map without paying:</strong> Fall Line.</li>
+<li><strong>You want offline piste maps and directions by piste and lift, included:</strong> Fall Line.</li>
 <li><strong>You want to find your friends:</strong> whichever app the whole group will install. Fall Line needs only a code.</li>
 </ul>
 

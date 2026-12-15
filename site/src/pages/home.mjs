@@ -1,10 +1,11 @@
 import { appNode, icon } from '../layout.mjs';
 import { faq } from '../data/faq.mjs';
 
-// What we sell, in this order: free, tracking, offline maps, directions, friends.
+// What we sell, in this order: tracking, offline maps, directions, friends.
+// Free comes after them, as the bonus.
 const FEATURES = [
   ['day', 'Tracking', 'Press start. Ski.',
-    'Fall Line records from your pocket and finds every run and lift by itself. No buttons on the chairlift.',
+    'Fall Line records from your pocket and finds every run and lift by itself, accurately. No buttons on the chairlift.',
     ['Speed', 'Vertical', 'Distance', 'Runs']],
   ['map', 'Offline maps', 'Piste maps that work with no signal',
     'Pistes and lifts for any resort mapped in OpenStreetMap, coloured by difficulty. Save your ski area on Wi-Fi and use it offline.'],
@@ -16,9 +17,9 @@ const FEATURES = [
 
 export default {
   path: '/',
-  title: 'Fall Line: Ski Tracker | 100% free ski tracking app',
-  ogTitle: 'Fall Line: the ski tracker that is 100% free',
-  description: 'Fall Line is a 100% free ski tracker for Android and iPhone: automatic run and lift tracking, offline piste maps, directions and friends. No ads, no account.',
+  title: 'Fall Line: Ski Tracker | The best ski tracker, and it\'s free',
+  ogTitle: 'Fall Line: the best ski tracker. And it\'s free.',
+  description: 'The best ski tracker for Android and iPhone: automatic run and lift tracking, offline piste maps, directions and friends on the map. And it\'s free. No ads.',
   preloadShot: 'track',
   jsonld: (ctx) => [appNode(ctx.config, ctx)],
   body: (ctx) => {
@@ -28,30 +29,16 @@ export default {
 <section class="hero">
 <div class="wrap">
 <div>
-<h1>The ski tracker that's <em>100% free.</em></h1>
-<p class="lede">Automatic run and lift tracking, offline piste maps, directions and your friends on the map. No ads. No account. No subscription.</p>
+<h1>The <em>best</em> ski tracker.</h1>
+<p class="lede">Accurate automatic run and lift tracking. Offline piste maps for any resort. Directions by piste and lift. Your friends on the map.</p>
+<p class="free-badge"><strong>And it's free.</strong> No ads, no account.</p>
 ${storeButtons()}
 </div>
 <div class="hero-shot">${shot('track', { eager: true })}</div>
 </div>
 </section>
 
-<section class="section" id="free">
-<div class="wrap">
-<div class="section-head">
-<p class="eyebrow">The price</p>
-<h2>Free. All of it.</h2>
-<p>Made by one skier, with nothing to sell you.</p>
-</div>
-<ul class="trio">
-<li>${icon('tag')}<h3>No subscription</h3><p>No paid tier and no in-app purchases.</p></li>
-<li>${icon('noads')}<h3>No ads</h3><p>No adverts and no analytics.</p></li>
-<li>${icon('nouser')}<h3>No account</h3><p>Install it and press start.</p></li>
-</ul>
-</div>
-</section>
-
-<section class="section band" id="features">
+<section class="section" id="features">
 <div class="wrap features">
 ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <div>
@@ -61,6 +48,21 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 </div>
 <div class="stage">${shot(img)}</div>
 </div>`).join('\n')}
+</div>
+</section>
+
+<section class="section band" id="free">
+<div class="wrap">
+<div class="section-head">
+<p class="eyebrow">The price</p>
+<h2>And it's free.</h2>
+<p>All of it. Nothing to sell you.</p>
+</div>
+<ul class="trio">
+<li>${icon('tag')}<h3>No subscription</h3><p>No paid tier and no in-app purchases.</p></li>
+<li>${icon('noads')}<h3>No ads</h3><p>No adverts and no analytics.</p></li>
+<li>${icon('nouser')}<h3>No account</h3><p>Install it and press start.</p></li>
+</ul>
 </div>
 </section>
 

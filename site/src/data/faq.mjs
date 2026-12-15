@@ -15,6 +15,8 @@ export function faq(ctx) {
   ].join(' ');
 
   return [
+    { q: 'What makes Fall Line the best ski tracker?',
+      a: `<p>It does the lot in one app: accurate automatic run and lift tracking, piste maps that work offline, directions by piste and lift, and your friends on the map. And every feature is free.</p>` },
     { home: true, q: 'Is Fall Line really free?',
       a: `<p>Yes. No subscription, no in-app purchases, no paid tier and no ads. Every feature is included, offline maps, directions and friend groups too.</p>` },
     { q: 'Where can I get it?', a: `<p>${where}</p>` },

@@ -94,7 +94,7 @@ export function makeCtx(config, asset) {
 
   /** The call to action: one per page, the target of every "Get the app" link. */
   const cta = (heading = 'Get Fall Line') =>
-    `<aside class="cta" id="get" aria-label="Get the app"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>100% free. No ads, no account, no subscription.</p>${storeButtons()}</aside>`;
+    `<aside class="cta" id="get" aria-label="Get the app"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>Tracking, offline piste maps, directions and friends. Free, with no ads and no account.</p>${storeButtons()}</aside>`;
 
   return { config, asset, abs, shot, figure, storeButtons, availabilityText, cta, esc, plain };
 }
@@ -153,7 +153,7 @@ export function appNode(config, ctx) {
     name: config.name,
     alternateName: ['Fall Line', 'Fall Line Ski Tracker'],
     url: `${config.siteUrl}/`,
-    description: 'Free ski tracking app for Android and iPhone. Detects runs and lifts automatically, shows offline OpenStreetMap piste maps with directions by piste and lift, and puts your friends on the map. No ads, no account, no subscription.',
+    description: 'The ski tracking app for Android and iPhone that does it all: detects runs and lifts automatically, shows offline OpenStreetMap piste maps with directions by piste and lift, and puts your friends on the map. Free, with no ads, no account and no subscription.',
     applicationCategory: 'SportsApplication',
     applicationSubCategory: 'Ski tracker',
     operatingSystem: 'Android, iOS',
@@ -169,12 +169,12 @@ export function appNode(config, ctx) {
       '@type': 'ImageObject', url: ctx.abs(ctx.asset(`img/${n}-720.webp`)), width: 720, height: 1564, caption: SHOTS[n],
     })),
     featureList: [
-      'Free: no ads, no account, no subscription, no in-app purchases',
       'Automatic run and lift detection from GPS and barometer',
       'Speed, vertical, distance and time for each run and the whole day',
       'Offline piste and lift maps from OpenStreetMap',
       'On-device directions by piste and lift',
       'Friend groups with live positions, meet-up points and statuses',
+      'Free: no ads, no account, no subscription, no in-app purchases',
       'Season history and personal bests',
       'Apple Health and Health Connect (heart rate, workouts)',
       'GPX export and import',
@@ -288,7 +288,7 @@ ${is404 ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href
 <meta property="og:image" content="${config.siteUrl}/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Fall Line: Ski Tracker. 100% free ski tracking for Android and iPhone, shown on two phone screens.">
+<meta property="og:image:alt" content="Fall Line: Ski Tracker. The best ski tracker for Android and iPhone, and it's free, shown on two phone screens.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(page.ogTitle || page.title)}">
 <meta name="twitter:description" content="${esc(page.description)}">

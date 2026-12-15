@@ -7,12 +7,12 @@ const GROUPS = [
   ['Using Fall Line', [
     ['/how-to-track-skiing-with-your-phone/', 'How to track skiing with your phone', 'Setup, battery, offline use.'],
     ['/ski-with-friends-location-sharing/', 'Find your friends on the mountain', 'Groups and meet-up points.'],
-    ['/faq/', 'Questions and answers', 'Price, privacy, coverage.'],
+    ['/faq/', 'Questions and answers', 'Coverage, privacy, price.'],
   ]],
   ['Choosing a ski tracker', [
     ['/compare/', 'Ski tracking apps compared', 'Six apps, one table.'],
     ['/apps-like-slopes/', 'Apps like Slopes', 'Five other trackers.'],
-    ['/free-slopes-alternative/', 'A free alternative to Slopes', 'What you stop paying for.'],
+    ['/free-slopes-alternative/', 'A better alternative to Slopes', 'More included, and free.'],
     ['/slopes-vs-fall-line/', 'Slopes vs Fall Line', 'Feature by feature.'],
   ]],
   ['About Slopes', [
@@ -28,7 +28,7 @@ export default {
   crumb: 'Guides',
   title: 'Guides: ski tracking, friends on the mountain and choosing an app',
   h1: 'Guides',
-  description: 'Short guides from the maker of Fall Line: tracking skiing with a phone, finding friends on the mountain, and how ski tracking apps compare on price.',
+  description: 'Short guides from the maker of Fall Line: tracking skiing with a phone, finding friends on the mountain, and how ski tracking apps compare.',
   jsonld: (ctx, page) => [{
     '@type': 'CollectionPage',
     '@id': `${ctx.config.siteUrl}${page.path}#page`,

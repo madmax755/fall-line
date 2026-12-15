@@ -34,6 +34,16 @@ const MAX_WORDS_COMPARE = 900;
 const MAX_WORDS_HOME = 500;
 const BANNED = [/not stated/i, /who is writing/i, /as far as we (could|can) (find|tell)/i, /we (did|could) not (find|read)/i];
 
+// "Best" is a headline claim. Rankings, ratings and awards would be invented
+// facts, so none may appear anywhere: pages (text, meta tags and JSON-LD), the
+// llms files or the manifest.
+const RATING_CLAIMS = [/#\s?1\b/, /\b(?:no\.|number)\s?(?:1|one)\b/i, /\bawards?\b|\baward-winning\b/i, /\b(?:top-|best-|highest-)?rated\b/i,
+  /\bstars?\b/i, /\b\d(?:\.\d)?\s?\/\s?5\b/, /\btestimonials?\b/i];
+const ratingClaim = (text) => {
+  for (const re of RATING_CLAIMS) { const m = text.match(re); if (m) return m[0]; }
+  return null;
+};
+
 const problems = [];
 const bad = (where, what) => problems.push(`${where}: ${what}`);
 
@@ -159,6 +169,14 @@ for (const f of htmlFiles) {
   for (const re of BANNED) {
     const m = main.replace(/<[^>]+>/g, ' ').match(re);
     if (m) bad(f, `says "${m[0]}": state it plainly or leave it out`);
+  }
+  const claim = ratingClaim(html.replace(/\s(?:href|src|srcset|imagesrcset)="[^"]*"/g, ' '));
+  if (claim) bad(f, `says "${claim}": no rankings, ratings, stars or awards`);
+  // The home page sells quality first: the features come before the price.
+  if (path === '/') {
+    const at = (id) => html.indexOf(`id="${id}"`);
+    if (at('features') < 0 || at('free') < 0 || at('features') > at('free')) bad(f, 'the features section must come before the free section');
+    if (/<h1>[^<]*(?:<em>[^<]*<\/em>[^<]*)*free/i.test(html)) bad(f, 'the H1 must lead with quality, not with free');
   }
   // Exactly one call to action, the target of the header's "Get the app".
   if ((html.match(/\sid="get"/g) || []).length !== 1) bad(f, 'needs exactly one call to action with id="get"');
@@ -287,6 +305,10 @@ if (fileSet.has('/llms.txt')) {
 for (const f of files.filter((x) => /\.(txt|css|webmanifest|svg|json)$/.test(x))) {
   const m = readFileSync(join(DIST, f), 'utf8').match(/.{0,50}slopes.{0,30}/i);
   if (m) bad(f, `mentions "Slopes": …${m[0]}…`);
+}
+for (const f of ['/llms.txt', '/llms-full.txt', '/site.webmanifest'].filter((x) => fileSet.has(x))) {
+  const claim = ratingClaim(readFileSync(join(DIST, f.slice(1)), 'utf8'));
+  if (claim) bad(f, `says "${claim}": no rankings, ratings, stars or awards`);
 }
 if (fileSet.has('/guides/index.html')) {
   const guides = readFileSync(join(DIST, 'guides/index.html'), 'utf8');

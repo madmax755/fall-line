@@ -12,12 +12,12 @@ export default {
   path: '/ski-with-friends-location-sharing/',
   guide: true,
   crumb: 'Friends guide',
-  title: 'Share your location with friends while skiing: free and no account',
+  title: 'Find your friends while skiing: live location on the piste map',
   h1: 'Find your friends on the mountain',
-  description: 'See where your friends are on the mountain with Fall Line: group codes, live positions, meet-up points, and what is shared and deleted after 2 hours.',
+  description: 'See where your friends are on the mountain with Fall Line: live positions on the piste map, meet-up points with directions, group codes. Free, no accounts.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx, page) => `
-${pageHead(page, 'Create a group, share the code, and everyone is on the piste map. Free, with no accounts, on Android and iPhone together.', 'Updated 15 December 2026')}
+${pageHead(page, 'Create a group, share the code, and everyone is on the piste map, Android and iPhone together. Free, with no accounts.', 'Updated 15 December 2026')}
 <article class="narrow prose">
 <h2>Three steps</h2>
 <ol class="steps">
