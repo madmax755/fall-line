@@ -1,0 +1,48 @@
+name: App Store Connect build status
+
+# Manual: shows how App Store Connect sees an uploaded build (processingState
+# VALID once Apple has finished processing it, so it is in TestFlight).
+# Runs on GitHub-hosted Linux; needs the App Store Connect API key secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "CFBundleVersion to look for (2000 + X*10000 + Y*100 + Z, e.g. 12209 for v1.2.9)."
+        required: true
+        type: string
+      wait_minutes:
+        description: "Keep polling up to this many minutes until the build is no longer PROCESSING."
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    name: Build status
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tool
+
+      - name: Query App Store Connect
+        env:
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          BUNDLE_ID: com.maxkendall.skitracker
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key_id="$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')"
+          export KEY_PATH="$RUNNER_TEMP/AuthKey_${key_id}.p8"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEY_PATH"
+          export WAIT_SECONDS="$((WAIT_MINUTES * 60))"
+          python3 tool/asc_dist_signing.py build-status

@@ -17,10 +17,24 @@ name: iOS TestFlight
 # build_number from tool/ci_version.sh, the same number as the Android
 # versionCode (v1.2.9 -> 12209), so it keeps increasing with every release.
 #
-# Signing is fully automatic: xcodebuild uses the App Store Connect API key
-# (-allowProvisioningUpdates) to fetch or create the provisioning profile, and
-# the export signs with a cloud-managed Apple Distribution certificate. No
-# certificate or profile is stored in the repo or in secrets. Secrets used:
+# Signing has two halves:
+#   Archive  automatic signing with the App Store Connect API key
+#            (-allowProvisioningUpdates): xcodebuild creates an "Apple
+#            Development: Created via API" certificate and uses the team
+#            provisioning profile.
+#   Export   manual signing. tool/asc_dist_signing.py creates a distribution
+#            certificate (new key + CSR) and an App Store profile
+#            ("Fall Line CI <time>") for com.maxkendall.skitracker through the
+#            App Store Connect REST API, puts them in a temporary keychain and
+#            the profile folder, and the export re-signs the archive with them.
+#            "Clean up signing" deletes that certificate and profile (and the
+#            development certificate xcodebuild made) at the end of every run.
+# Why not automatic export signing: the API key (App Manager role) has no
+# Cloud-signing permission, so xcodebuild -exportArchive cannot use
+# cloud-managed distribution certificates ("Cloud signing permission error /
+# No signing certificate "iOS Distribution" found"). The key can create
+# certificates through the REST API, which is what the script uses. No
+# certificate, key or profile is stored in the repo or in secrets. Secrets used:
 #   APP_STORE_CONNECT_API_KEY_BASE64  the AuthKey_<KEYID>.p8 file, base64
 #   APP_STORE_CONNECT_KEY_ID          its key id
 #   APP_STORE_CONNECT_ISSUER_ID       the issuer id (Users and Access → Integrations)
@@ -28,7 +42,9 @@ name: iOS TestFlight
 # The .p8 is written to the runner only for this job and deleted by the last step.
 #
 # It has its own concurrency group, so a TestFlight upload never waits for or
-# holds up "iOS release" or Build.
+# holds up "iOS release" or Build. The group also keeps runs one at a time,
+# which the signing relies on: setup deletes every "Created via API"
+# distribution certificate left over from earlier runs.
 on:
   workflow_dispatch:
     inputs:
@@ -73,6 +89,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || 'main' }}
+
+      # The signing script comes from the ref this workflow runs from (main),
+      # not from the tag being built, so old tags (which predate it) can be
+      # uploaded too.
+      - name: Check out the CI tools
+        uses: actions/checkout@v4
+        with:
+          path: .ci-tools
+          sparse-checkout: tool
 
       # build_number is X*10000 + Y*100 + Z; the iOS build number adds 2000 so
       # it equals the Play versionCode.
@@ -197,51 +222,63 @@ jobs:
           fi
           test -d build/ios/Runner.xcarchive
 
-      - name: Export signed IPA
+      # Creates this run's distribution certificate and App Store profile
+      # through the App Store Connect API and imports them (see the header).
+      # "Clean up signing" below deletes them again.
+      - name: Create distribution certificate and App Store profile
+        id: signing
         env:
           KEY_PATH: ${{ steps.key.outputs.key_path }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: com.maxkendall.skitracker
+        run: python3 .ci-tools/tool/asc_dist_signing.py setup
+
+      - name: Export signed IPA
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: com.maxkendall.skitracker
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.signing_identity }}
         run: |
           set -euo pipefail
-          team_id="$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')"
           options="$RUNNER_TEMP/ExportOptions.plist"
-          cat >"$options" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store-connect</string>
-            <key>teamID</key>
-            <string>${team_id}</string>
-            <key>signingStyle</key>
-            <string>automatic</string>
-            <key>destination</key>
-            <string>export</string>
-            <key>uploadSymbols</key>
-            <true/>
-            <key>manageAppVersionAndBuildNumber</key>
-            <false/>
-            <key>stripSwiftSymbols</key>
-            <true/>
-          </dict>
-          </plist>
-          EOF
+          # Written with plistlib so any characters in the names stay valid.
+          # signingCertificate is the exact identity name found in the keychain,
+          # e.g. "Apple Distribution: Name (TEAMID)" (an IOS_DISTRIBUTION
+          # certificate may instead be named "iPhone Distribution: ...").
+          python3 - "$options" <<'PY'
+          import os, plistlib, sys
+          options = {
+              "method": "app-store-connect",
+              "teamID": "".join(os.environ["APPLE_TEAM_ID"].split()),
+              "signingStyle": "manual",
+              "signingCertificate": os.environ.get("SIGNING_IDENTITY") or "Apple Distribution",
+              "provisioningProfiles": {os.environ["BUNDLE_ID"]: os.environ["PROFILE_NAME"]},
+              "destination": "export",
+              "uploadSymbols": True,
+              "manageAppVersionAndBuildNumber": False,
+              "stripSwiftSymbols": True,
+          }
+          with open(sys.argv[1], "wb") as f:
+              plistlib.dump(options, f)
+          PY
           plutil -lint "$options"
+          echo "::group::ExportOptions.plist"
+          plutil -p "$options"
+          echo "::endgroup::"
           mkdir -p build/xcode-logs
           log=build/xcode-logs/export.log
           rm -rf build/ios/ipa
           status=0
+          # Manual signing with the certificate and profile installed above:
+          # no -allowProvisioningUpdates and no API key, so xcodebuild does not
+          # try cloud signing.
           xcodebuild -exportArchive \
             -archivePath build/ios/Runner.xcarchive \
             -exportPath build/ios/ipa \
             -exportOptionsPlist "$options" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')" \
-            -authenticationKeyIssuerID "$(printf '%s' "$APP_STORE_CONNECT_ISSUER_ID" | tr -d '[:space:]')" \
             2>&1 | tee "$log" || status=$?
           # The distribution logs (IDEDistribution*.log) explain most export failures.
           { grep -oE '/[^ "]+\.xcdistributionlogs' "$log" || true; } | sort -u | while read -r dir; do
@@ -251,7 +288,7 @@ jobs:
             echo "::group::Last 60 lines of the export log"
             tail -n 60 "$log"
             echo "::endgroup::"
-            echo "::error::xcodebuild -exportArchive failed (exit $status). 'Cloud signing permission error' or 'No signing certificate \"iOS Distribution\" found' means the API key may not use cloud-managed distribution certificates: give the key the Admin role (or allow cloud-managed distribution certificates for it) in App Store Connect → Users and Access."
+            echo "::error::xcodebuild -exportArchive failed (exit $status). It signs manually with identity '${SIGNING_IDENTITY}' and profile '${PROFILE_NAME}' from the previous step. 'No signing certificate' or 'No profiles' means they were not found or do not match: check that step's output and the IDEDistribution logs in the ios-testflight-logs artifact. A profile/entitlements mismatch means a capability (e.g. HealthKit) differs between the archive and the App ID."
             exit "$status"
           fi
           shopt -s nullglob
@@ -301,6 +338,20 @@ jobs:
           echo "::endgroup::"
           echo "Uploaded $ipa. It shows up in TestFlight once Apple has processed it (usually 5-30 minutes)."
 
+      # Informational: lists the build as App Store Connect sees it (VALID once
+      # processed). Never fails the job.
+      - name: Check App Store Connect processing
+        if: inputs.upload
+        continue-on-error: true
+        env:
+          KEY_PATH: ${{ steps.key.outputs.key_path }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          BUNDLE_ID: com.maxkendall.skitracker
+          BUILD_NUMBER: ${{ steps.version.outputs.ios_build_number }}
+          WAIT_SECONDS: "900"
+        run: python3 .ci-tools/tool/asc_dist_signing.py build-status
+
       - name: Summary
         if: always()
         env:
@@ -330,6 +381,20 @@ jobs:
           path: build/xcode-logs/
           if-no-files-found: ignore
           retention-days: 14
+
+      # Before the key is removed: the cleanup needs it to delete this run's
+      # certificate and profile in App Store Connect. Never fails the job.
+      - name: Clean up signing
+        if: always()
+        env:
+          KEY_PATH: ${{ steps.key.outputs.key_path }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: com.maxkendall.skitracker
+          CERTIFICATE_ID: ${{ steps.signing.outputs.certificate_id }}
+          PROFILE_ID: ${{ steps.signing.outputs.profile_id }}
+        run: python3 .ci-tools/tool/asc_dist_signing.py cleanup || true
 
       - name: Remove App Store Connect API key
         if: always()
