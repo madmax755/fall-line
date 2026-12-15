@@ -520,8 +520,9 @@ void main() {
       file.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
       // The base map address changed yesterday.
       store.staleBefore[baseLayerName] = DateTime.now().subtract(const Duration(days: 1));
-      expect(await store.isStale(baseLayerName, file), isTrue);
-      expect(await store.isStale(terrainLayerName, file), isFalse);
+      // (File times are real I/O: outside the test's fake clock.)
+      expect(await tester.runAsync(() => store.isStale(baseLayerName, file)), isTrue);
+      expect(await tester.runAsync(() => store.isStale(terrainLayerName, file)), isFalse);
       final images = await load(
           tester, CachedTileImage(store: store, layer: baseLayerName, url: 'moved/13/10/20', z: 13, x: 10, y: 20),
           expectImages: 2);
@@ -534,9 +535,9 @@ void main() {
       expect(second, [0x10, 0x20, 0x30, 255]);
       expect(store.calls, ['moved/13/10/20']);
       // The file is this server's now: next time nothing is asked.
-      expect(await store.isStale(baseLayerName, file), isFalse);
+      expect(await tester.runAsync(() => store.isStale(baseLayerName, file)), isFalse);
       store.calls.clear();
-      await tester.runAsync(() async => PaintingBinding.instance.imageCache.clear());
+      PaintingBinding.instance.imageCache.clear();
       await load(tester, CachedTileImage(store: store, layer: baseLayerName, url: 'moved/13/10/20', z: 13, x: 10, y: 20));
       expect(store.calls, isEmpty);
     });
