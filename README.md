@@ -66,6 +66,10 @@ optional accounts in `server/`.
 - A first-run introduction (never shown to an existing install) and a background-recording
   checklist with steps for the phone in hand (OnePlus/Oppo/Realme, Xiaomi, Samsung, Huawei/Honor,
   generic Android, iPhone).
+- **Ratings:** after a day with at least 5 runs (never on the first day of use, at most once in 60
+  days and three times in all) the app lets the App Store or Google Play show its own review
+  prompt; the store decides whether it appears. Settings → About → *Rate Fall Line* opens the
+  store page. The app sends nothing for this itself.
 - Dark, high-contrast UI with big numbers. Everything except friends, the forecast, the optional
   backup and fetching new map data works with no signal at all.
 

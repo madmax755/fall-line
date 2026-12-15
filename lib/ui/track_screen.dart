@@ -234,6 +234,9 @@ class _TrackScreenState extends State<TrackScreen> with WidgetsBindingObserver, 
       } else {
         showSnack(context, 'Your day is saved. Share the recap?', action: 'Share', onAction: () => _shareDay(day));
       }
+      // After a good day, now that it is shown, the store may ask for a
+      // review (its own prompt, at most now and then). Not waited for.
+      app.reviews.recordingFinishedLater(runs: runs);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
