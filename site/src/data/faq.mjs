@@ -23,7 +23,7 @@ export function faq(ctx) {
     { q: 'Which phones does it work on?',
       a: `<p>Android 8.0 or later and iPhones with iOS 15 or later. There is no watch app.</p>` },
     { home: true, q: 'Do I need an account?',
-      a: `<p>No. Install it and press start. Friend groups are joined with a code, not an account.</p>` },
+      a: `<p>No. Install it and press start. An optional account backs up your finished days if you change phone. Friends join with a group code, not an account.</p>` },
     { home: true, q: 'Does it work without mobile signal?',
       a: `<p>Yes. Recording, statistics, saved maps and directions all work offline, in aeroplane mode too. Save your ski area on Wi-Fi first. Only friends' positions, weather and lift status need data.</p>` },
     { home: true, q: 'Which resorts are covered?',

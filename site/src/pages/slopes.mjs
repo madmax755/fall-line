@@ -7,7 +7,7 @@ const ROWS = [
   ['Piste maps', 'Free', 'Slopes Plus'],
   ['Offline maps', 'Free', 'Slopes Plus'],
   ['Directions by piste and lift', 'Free', ''],
-  ['Friends on the map', 'Free, no account', 'Free'],
+  ['Friends on the map', 'Free, no account needed', 'Free'],
   ['Ads', 'None', 'None'],
   ['Price a year (UK)', '£0', 'Plus £29.99, Explore £79.99'],
 ];
@@ -19,10 +19,10 @@ export default {
   crumb: 'Alternative to Slopes',
   title: 'A better alternative to Slopes, and free: Fall Line ski tracker',
   h1: 'A better alternative to Slopes. And it\'s free.',
-  description: 'Looking for a Slopes alternative? Fall Line includes offline piste maps, directions by piste and lift and friends on the map. And it is free, with no account.',
+  description: 'Looking for a Slopes alternative? Fall Line includes offline piste maps, directions by piste and lift and friends on the map. And it is free, no account needed.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx, page) => `
-${pageHead(page, '<strong>Fall Line includes offline piste maps, stats for every run, directions by piste and lift and friends on the map.</strong> Slopes charges for maps and run stats. Fall Line has no paid tier, no ads and no account.')}
+${pageHead(page, '<strong>Fall Line includes offline piste maps, stats for every run, directions by piste and lift and friends on the map.</strong> Slopes charges for maps and run stats. Fall Line has no paid tier, no ads and no account needed.')}
 <article class="narrow prose">
 <h2>More included</h2>
 ${vsTable(ROWS)}

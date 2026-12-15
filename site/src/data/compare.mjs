@@ -22,7 +22,7 @@ export const ROWS = [
     'Free with ads; purchases from £0.49',
     'Free account; subscription from £54.99 a year'],
   ['Ads', 'None', 'None', 'None listed', 'None listed', 'Yes, in the free version', ''],
-  ['Account', 'None', 'Optional', 'Sign-in offered for backup', 'Required', '', 'Required'],
+  ['Account', 'Optional', 'Optional', 'Sign-in offered for backup', 'Required', '', 'Required'],
   ['Runs on',
     'Android, iPhone',
     'iPhone, Android, Apple Watch',

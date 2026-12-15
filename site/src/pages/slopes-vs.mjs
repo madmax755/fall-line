@@ -15,7 +15,7 @@ const ROWS = [
   ['Directions by piste and lift', 'Free', ''],
   ['Friends on the map', 'Free, by group code', 'Free, at the same resort'],
   ['Price', 'Free', 'Free version; Plus £29.99 a year (UK)'],
-  ['Account', 'None', 'Optional'],
+  ['Account', 'Optional', 'Optional'],
   ['Apple Watch app', 'No', 'Yes'],
   ['3D replays', 'No', 'Plus'],
   ['Strava', 'By file upload', 'Direct connection'],

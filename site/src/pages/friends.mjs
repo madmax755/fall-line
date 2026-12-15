@@ -14,10 +14,10 @@ export default {
   crumb: 'Friends guide',
   title: 'Find your friends while skiing: live location on the piste map',
   h1: 'Find your friends on the mountain',
-  description: 'See where your friends are on the mountain with Fall Line: live positions on the piste map, meet-up points with directions, group codes. Free, no accounts.',
+  description: 'See where your friends are on the mountain with Fall Line: live positions on the piste map, meet-up directions, group codes. Free, no account needed.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx, page) => `
-${pageHead(page, 'Create a group, share the code, and everyone is on the piste map, Android and iPhone together. Free, with no accounts.', 'Updated 15 December 2026')}
+${pageHead(page, 'Create a group, share the code, and everyone is on the piste map, Android and iPhone together. Free, with no account needed.', 'Updated 15 December 2026')}
 <article class="narrow prose">
 <h2>Three steps</h2>
 <ol class="steps">
