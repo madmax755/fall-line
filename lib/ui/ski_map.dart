@@ -173,7 +173,6 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
   late final CachedTileProvider _baseTiles = CachedTileProvider(_store, baseLayerName);
   // Lazy: a preview never asks for relief.
   late final CachedTileProvider _reliefTiles = CachedTileProvider(_store, terrainLayerName, hillshade: true);
-  late final CachedTileProvider _pisteTiles = CachedTileProvider(_store, pisteLayerName);
   bool _ready = false;
   bool? _covered;
 
@@ -493,9 +492,13 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
           userAgentPackageName: 'com.maxkendall.skitracker',
           tileProvider: _baseTiles,
           reset: _reload.stream,
+          // Our server draws tiles down to zoom 18, but from data that ends
+          // at zoom 15: deeper tiles add nothing but sixteen times the tiles
+          // to draw, send and keep. Zoom 16 is also where a saved area ends,
+          // so the map looks the same with and without signal.
           maxNativeZoom: 16,
-          // Sharper tiles only from servers that offer them ({r} in the URL):
-          // faking it would quadruple the load on the free OSM servers.
+          // Sharper tiles only from servers that offer them ({r} in the URL,
+          // which ours does not): faking it would quadruple what is fetched.
           retinaMode: baseUrl.contains('{r}') && RetinaMode.isHighDensity(context),
           // A stand-in tile enlarged from a lower zoom is swapped for the
           // real one without a flash.
@@ -575,7 +578,6 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
               children: [
                 base,
                 ?relief,
-                if (settings.showPisteOverlay) _RasterPisteFallback(provider: _pisteTiles, reset: _reload.stream),
                 if (scene != null) PisteLayer(scene: scene, palette: palette, dim: _pisteDim, closed: closed),
                 TrackLayer(
                   analyses: widget.analyses,
@@ -643,7 +645,7 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
                   left: Space.sm + pad.left,
                   right: 6 + pad.right,
                   bottom: 1 + pad.bottom,
-                  child: _Attribution(darkMap: palette.dark, pistesShown: settings.showPisteOverlay, relief: !widget.preview),
+                  child: _Attribution(darkMap: palette.dark, baseTileUrl: settings.baseTileUrl, relief: !widget.preview),
                 ),
               ],
             ),
@@ -821,47 +823,27 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
   }
 }
 
-/// The OpenSnowMap raster overlay, only where the map has no piste and lift
-/// data of its own to draw.
-class _RasterPisteFallback extends StatelessWidget {
-  final CachedTileProvider provider;
-  final Stream<void> reset;
-  const _RasterPisteFallback({required this.provider, required this.reset});
+class _Attribution extends StatelessWidget {
+  final bool darkMap;
+  final String baseTileUrl;
+  final bool relief;
+  const _Attribution({required this.darkMap, required this.baseTileUrl, required this.relief});
 
   @override
   Widget build(BuildContext context) {
-    final camera = MapCamera.of(context);
-    if (camera.zoom < 9 || AppScope.of(context).pistes.covers(camera.center.latitude, camera.center.longitude)) {
-      return const SizedBox.shrink();
-    }
-    return TileLayer(
-      urlTemplate: pisteTileUrl,
-      userAgentPackageName: 'com.maxkendall.skitracker',
-      tileProvider: provider,
-      reset: reset,
-      maxNativeZoom: 16,
-      tileDisplay: const TileDisplay.fadeIn(duration: Duration(milliseconds: 120), reloadStartOpacity: 1),
+    return IgnorePointer(
+      child: MapAttribution(
+        darkMap: darkMap,
+        text: mapAttributionText(baseTileUrl: baseTileUrl, relief: relief),
+      ),
     );
   }
 }
 
-class _Attribution extends StatelessWidget {
-  final bool darkMap;
-  final bool pistesShown;
-  final bool relief;
-  const _Attribution({required this.darkMap, required this.pistesShown, required this.relief});
-
-  @override
-  Widget build(BuildContext context) {
-    final camera = MapCamera.of(context);
-    final raster = pistesShown &&
-        camera.zoom >= 9 &&
-        !AppScope.of(context).pistes.covers(camera.center.latitude, camera.center.longitude);
-    return IgnorePointer(
-      child: MapAttribution(
-        darkMap: darkMap,
-        text: '© OpenStreetMap contributors${raster ? ' · OpenSnowMap.org' : ''}${relief ? ' · relief: Mapzen terrain' : ''}',
-      ),
-    );
-  }
+/// The credit line in the corner of the map. Pistes and lifts are
+/// OpenStreetMap data too, so its contributors are named whatever the base
+/// map is.
+String mapAttributionText({required String baseTileUrl, required bool relief}) {
+  final base = baseTileUrl == defaultBaseTileUrl ? '© OpenStreetMap contributors · Protomaps' : '© OpenStreetMap contributors';
+  return '$base${relief ? ' · relief: Mapzen terrain' : ''}';
 }

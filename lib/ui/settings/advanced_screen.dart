@@ -62,7 +62,7 @@ class AdvancedSettingsScreen extends StatelessWidget {
 
   Future<void> _resetTiles(BuildContext context) async {
     await AppScope.of(context).settings.setBaseTileUrl('');
-    if (context.mounted) showSnack(context, 'Base map is back to OpenStreetMap.');
+    if (context.mounted) showSnack(context, 'Base map is back to the default.');
   }
 
   @override
@@ -106,7 +106,8 @@ class AdvancedSettingsScreen extends StatelessWidget {
                   value: s.baseTileUrl,
                   isDefault: s.baseTileUrl == defaultBaseTileUrl,
                   description: 'The address map tiles are fetched from, with {z}, {x} and {y} for the tile. '
-                      'Tiles already stored for offline use stay as they are.',
+                      'By default they are drawn by the app\'s own server from OpenStreetMap data. '
+                      'Tiles already on the phone are kept until the new source has replaced them.',
                   onChange: () => _changeTiles(context),
                   onReset: () => _resetTiles(context),
                 ),

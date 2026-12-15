@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/pistes.dart';
 import '../core/tile_math.dart';
+import '../data/settings.dart';
 import '../services/offline_regions.dart';
 import '../services/piste_service.dart';
+import '../services/tile_cache.dart';
 import 'app_scope.dart';
 import 'map/camera.dart';
 import 'map/chrome.dart';
@@ -241,10 +243,10 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> with SingleTicker
               const SizedBox(height: Space.lg),
               Text(
                 'Map tiles are also kept as you browse; the total above counts those too. '
-                'Base map © OpenStreetMap contributors (ODbL), served by ${_host(app.settings.baseTileUrl)}. '
+                '${baseMapCredit(app.settings.baseTileUrl)} '
                 'Pistes and lifts: OpenStreetMap, from ${_host(app.settings.serverUrl)} where it has them, '
                 'else via ${PisteService.overpassHost}. '
-                'Relief: Mapzen Terrain Tiles on AWS Open Data (SRTM, EU-DEM and others).',
+                'Relief: Mapzen Terrain Tiles (SRTM, EU-DEM and others), from ${_host(terrainTileUrl)}.',
                 style: AppType.caption.copyWith(fontSize: 13),
               ),
             ],
@@ -311,7 +313,7 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> with SingleTicker
                     ? 'Move the map to the resort you want.'
                     : tooLarge
                         ? 'Zoom in on one resort or valley. A download is limited to ${RegionPlan.maxTiles} map '
-                            'tiles to stay light on the free map servers.'
+                            'tiles to stay light on the map server.'
                         : noBase
                             ? 'Every piste and lift in the frame, and the relief. '
                                 'The street map underneath is not part of the download: the usage policy of '
@@ -394,8 +396,8 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> with SingleTicker
           ),
           const SizedBox(height: Space.xs),
           const Text(
-            'Two connections with a pause between requests, and at most two requests a second to the '
-            'OpenStreetMap servers. Stop any time: tiles already fetched are kept and Resume carries on.',
+            'Two connections with a pause between requests. '
+            'Stop any time: tiles already fetched are kept and Resume carries on.',
             style: AppType.caption,
           ),
           const SizedBox(height: Space.md),
@@ -531,3 +533,11 @@ class _ResortChip extends StatelessWidget {
     );
   }
 }
+
+/// Who made the base map and who serves it, for the line under the saved
+/// areas.
+String baseMapCredit(String baseTileUrl) => baseTileUrl == defaultBaseTileUrl
+    ? 'Base map © OpenStreetMap contributors (ODbL) via Protomaps, served by ${_tileHost(baseTileUrl)}.'
+    : 'Base map from ${_tileHost(baseTileUrl)}, set in Advanced; its own terms apply.';
+
+String _tileHost(String urlTemplate) => Uri.tryParse(urlTemplate.replaceAll(RegExp(r'[{}]'), ''))?.host ?? urlTemplate;
