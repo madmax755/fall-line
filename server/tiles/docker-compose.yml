@@ -1,0 +1,28 @@
+# tileserver-gl for the Fall Line base map. Started by build-basemap.sh
+# (docker compose -f this-file -p ski-tiles up -d); see README.md here.
+#
+# Only reachable from this machine (127.0.0.1:3078); nginx is the way in.
+services:
+  tileserver:
+    image: maptiler/tileserver-gl:v5.7.0
+    container_name: ski-tiles
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3078:8080"
+    volumes:
+      # config.json, styles/, fonts/, sprites/, *.pmtiles: all written by
+      # build-basemap.sh. The container cannot change any of it.
+      - "${SKI_TILES_DATA:-/srv/ski-tiles/data}:/data:ro"
+    command: ["--config", "/data/config.json"]
+    cpus: 2
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
