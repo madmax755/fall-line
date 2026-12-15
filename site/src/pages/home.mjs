@@ -31,7 +31,7 @@ export default {
 <div>
 <h1>The <em>best</em> ski tracker.</h1>
 <p class="lede">Accurate automatic run and lift tracking. Offline piste maps for resorts worldwide. Directions by piste and lift. Your friends on the map.</p>
-<p class="free-badge"><strong>And it's free.</strong> No ads, no account.</p>
+<p class="free-badge"><strong>And it's free.</strong> No ads, no account needed.</p>
 ${storeButtons()}
 </div>
 <div class="hero-shot">${shot('track', { eager: true })}</div>
@@ -61,7 +61,7 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <ul class="trio">
 <li>${icon('tag')}<h3>No subscription</h3><p>No paid tier and no in-app purchases.</p></li>
 <li>${icon('noads')}<h3>No ads</h3><p>No adverts and no analytics.</p></li>
-<li>${icon('nouser')}<h3>No account</h3><p>Install it and press start.</p></li>
+<li>${icon('nouser')}<h3>No account needed</h3><p>Install it and press start.</p></li>
 </ul>
 </div>
 </section>

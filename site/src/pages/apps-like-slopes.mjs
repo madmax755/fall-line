@@ -28,7 +28,7 @@ export default {
   description: 'Five ski tracking apps like Slopes for the 2026/27 season: Fall Line, Ski Tracks, Skiline, Snow Tracker and Strava. What each does best and what it costs.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config), faqNode(ctx, page, QUESTIONS)],
   body: (ctx, page) => `
-${pageHead(page, 'Five ski trackers worth a look. <strong>Fall Line is our pick: offline piste maps, directions by piste and lift and friends on the map, all included.</strong> It is also the only one with no ads, no account and nothing to buy.')}
+${pageHead(page, 'Five ski trackers worth a look. <strong>Fall Line is our pick: offline piste maps, directions by piste and lift and friends on the map, all included.</strong> It is also the only one with no ads, no account needed and nothing to buy.')}
 <article class="narrow prose">
 <h2>The five</h2>
 ${cmpTable(['Price', 'Account', 'Best for'], APPS, { cls: 'rows', corner: 'App' })}

@@ -12,7 +12,7 @@ const ROWS = [
   ['Cost', 'Free', 'Free'],
   ['Who sees you', 'Your group', 'Slopes friends at the same resort, the same day'],
   ['How people join', 'A group code, link or QR code', 'A friend link or QR code, then a confirmation'],
-  ['Account', 'None', ''],
+  ['Account', 'Optional', ''],
   ['Works on', 'Android, iPhone', 'Android, iPhone, Apple Watch'],
   ['Meet-up point', 'Yes, with a time and directions', ''],
   ['Link for someone at home', 'No', 'Yes, while you record'],

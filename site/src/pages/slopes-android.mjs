@@ -16,7 +16,7 @@ const ROWS = [
   ['Price', 'Free', 'Free version; paid tiers'],
   ['Health Connect', 'Yes', 'Yes'],
   ['Wear OS app', 'No', 'No'],
-  ['Account', 'None', 'Optional'],
+  ['Account', 'Optional', 'Optional'],
 ];
 
 export default {

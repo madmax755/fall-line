@@ -11,7 +11,7 @@ Plain HTML and one stylesheet. No JavaScript, no web fonts, no npm dependencies.
   buttons are at least 56 px tall. The header is sticky and carries "Get the app", which jumps to the
   page's one call to action (`id="get"`).
 - **Sell in this order:** the best ski tracker first: automatic run and lift tracking; offline piste
-  maps; directions by piste and lift; friends on the map. Free (no ads, no account, no subscription)
+  maps; directions by piste and lift; friends on the map. Free (no ads, no account needed, no subscription)
   comes second, as the bonus, never as the headline. Then history, health apps, GPX export, open
   source. "Best" is a headline claim only: on the pages that name other apps, every claim about a
   specific feature must be something the sources say.

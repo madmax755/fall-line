@@ -94,7 +94,7 @@ export function makeCtx(config, asset) {
 
   /** The call to action: one per page, the target of every "Get the app" link. */
   const cta = (heading = 'Get Fall Line') =>
-    `<aside class="cta" id="get" aria-label="Get the app"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>Tracking, offline piste maps, directions and friends. Free, with no ads and no account.</p>${storeButtons()}</aside>`;
+    `<aside class="cta" id="get" aria-label="Get the app"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>Tracking, offline piste maps, directions and friends. Free, with no ads and no account needed.</p>${storeButtons()}</aside>`;
 
   return { config, asset, abs, shot, figure, storeButtons, availabilityText, cta, esc, plain };
 }
@@ -153,7 +153,7 @@ export function appNode(config, ctx) {
     name: config.name,
     alternateName: ['Fall Line', 'Fall Line Ski Tracker'],
     url: `${config.siteUrl}/`,
-    description: 'The ski tracking app for Android and iPhone that does it all: detects runs and lifts automatically, shows offline OpenStreetMap piste maps with directions by piste and lift, and puts your friends on the map. Free, with no ads, no account and no subscription.',
+    description: 'The ski tracking app for Android and iPhone that does it all: detects runs and lifts automatically, shows offline OpenStreetMap piste maps with directions by piste and lift, and puts your friends on the map. Free, with no ads, no account needed and no subscription.',
     applicationCategory: 'SportsApplication',
     applicationSubCategory: 'Ski tracker',
     operatingSystem: 'Android, iOS',
@@ -174,7 +174,7 @@ export function appNode(config, ctx) {
       'Offline piste and lift maps from OpenStreetMap',
       'On-device directions by piste and lift',
       'Friend groups with live positions, meet-up points and statuses',
-      'Free: no ads, no account, no subscription, no in-app purchases',
+      'Free: no ads, no account needed, no subscription, no in-app purchases',
       'Season history and personal bests',
       'Apple Health and Health Connect (heart rate, workouts)',
       'GPX export and import',
