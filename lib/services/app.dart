@@ -120,7 +120,23 @@ class App {
     unawaited(db.pruneGnssFixes().then((_) {}, onError: (_) {}));
     final support = await getApplicationSupportDirectory();
     final tiles = TileStore(Directory(p.join(support.path, 'tiles')));
-    // Piste tiles come from the friend server set in Settings.
+    // Base map tiles kept from before the tile address changed (the move from
+    // OpenStreetMap's servers to our own, or a change in the advanced
+    // settings) are shown until this server's tile replaces them.
+    void followBaseTileSource() {
+      final before = settings.baseTilesStaleBefore;
+      if (before == null) {
+        tiles.staleBefore.remove(baseLayerName);
+      } else {
+        tiles.staleBefore[baseLayerName] = before;
+      }
+    }
+
+    followBaseTileSource();
+    settings.addListener(followBaseTileSource);
+    // Base map and relief tiles come from our own server (or the tile
+    // address typed into the advanced settings); pistes and lifts from the
+    // friend server set in Settings.
     final pistes = PisteService(support, serverUrl: () => settings.serverUrl);
     final liftNotifier = LiftAlertNotifier();
     final RecorderLink link = Platform.isAndroid

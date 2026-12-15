@@ -48,10 +48,11 @@ String _host(String url) => Uri.tryParse(url.replaceAll(RegExp(r'[{}]'), ''))?.h
 /// map line follows the tile address in use ([baseTileUrl]).
 List<DataCredit> dataCredits({required String baseTileUrl}) => [
       if (baseTileUrl == defaultBaseTileUrl)
-        const DataCredit(
+        DataCredit(
           use: 'Base map',
-          credit: '© OpenStreetMap contributors',
-          detail: 'Map data under the Open Database Licence. openstreetmap.org/copyright',
+          credit: '© OpenStreetMap contributors, Protomaps',
+          detail: 'Map data under the Open Database Licence (openstreetmap.org/copyright), drawn in the Protomaps '
+              'basemap style by ${_host(defaultBaseTileUrl)}, the app\'s own server.',
         )
       else
         DataCredit(
@@ -65,16 +66,15 @@ List<DataCredit> dataCredits({required String baseTileUrl}) => [
         detail: 'Lines and names under the Open Database Licence, fetched through the Overpass API, by the app '
             'or by its friend server.',
       ),
-      const DataCredit(
-        use: 'Piste overlay',
-        credit: '© OpenSnowMap.org',
-        detail: 'Drawn from OpenStreetMap data, where no ski area is saved.',
-      ),
-      const DataCredit(
+      DataCredit(
         use: 'Relief shading',
-        credit: 'Terrain Tiles by Mapzen, hosted by AWS Open Data',
-        detail: 'Built from open elevation data, among them SRTM (NASA, USGS), EU-DEM (produced using Copernicus '
-            'data funded by the European Union) and national surveys.',
+        credit: 'Terrain Tiles by Mapzen, from the AWS Open Data programme',
+        detail: 'Handed on by ${_host(terrainTileUrl)}. Built from open elevation data: SRTM, GMTED2010 and 3DEP '
+            'courtesy of the U.S. Geological Survey; EU-DEM, produced using Copernicus data and information funded '
+            'by the European Union; ETOPO1 (NOAA); ArcticDEM; and the national surveys of Austria (Digitales '
+            'Geländemodell Österreich), Norway (© Kartverket), the United Kingdom (© Environment Agency), Canada '
+            '(Open Government Licence – Canada), Australia (© Geoscience Australia), New Zealand (© LINZ) and '
+            'Mexico (INEGI).',
       ),
       const DataCredit(
         use: 'Mountain weather',
@@ -137,17 +137,17 @@ List<DataFlow> dataFlows(AppSettings s, {bool accounts = true}) => [
         icon: Icons.landscape_outlined,
         purpose: 'Relief shading on the map',
         hosts: [_host(terrainTileUrl)],
-        tells: 'The same squares, for the heights that shade the mountains.',
+        tells: 'The same squares, for the heights that shade the mountains. A square the server does not have yet '
+            'it fetches from the open Terrain Tiles data set itself, passing on nothing about you.',
       ),
       DataFlow(
         icon: Icons.signpost_outlined,
         purpose: 'Pistes and lifts',
-        hosts: [_host(s.serverUrl), for (final url in PisteService.overpassEndpoints) _host(url), _host(pisteTileUrl)],
+        hosts: [_host(s.serverUrl), for (final url in PisteService.overpassEndpoints) _host(url)],
         tells: 'With "Piste maps as you go" on, the friend server is asked for the pistes of the squares of about '
             '50 km the map is looking at, with nothing else: no name, group or position. Saving an area in Offline '
             'maps asks it too. Where it has none, OpenStreetMap is asked: the corners of an area you save, the middle '
-            'of the map when you look for resorts, and by itself for an unsaved ski area, rounded to about 5 km. '
-            'Elsewhere the piste overlay is fetched square by square, like the map.',
+            'of the map when you look for resorts, and by itself for an unsaved ski area, rounded to about 5 km.',
         off: s.autoPisteMaps
             ? 'Switch off "Piste maps as you go" in Settings.'
             : 'Switched off in Settings: the map asks for no pistes by itself.',

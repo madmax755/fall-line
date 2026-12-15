@@ -46,9 +46,10 @@ only you have.
    unsigned IPA today). Test on a real iPhone through TestFlight before submitting: background
    recording, Apple Health and notifications have not been run on a device.
 4. **Screenshots and icon** in the sizes each store asks for.
-5. **Permissions you rely on from others** (kept as they are at your decision): the OpenStreetMap
-   tile servers do not allow bulk downloading or heavy app traffic, and live lift status is read from
-   the Three Valleys website. Either can be cut off or objected to once the app is public.
+5. **Permissions you rely on from others** (kept as they are at your decision): live lift status is
+   read from the Three Valleys website, which can be cut off or objected to once the app is public.
+   Map tiles no longer depend on anybody's permission: they are drawn on our own server from
+   OpenStreetMap data (see `server/tiles/README.md`).
 6. **The friend server** must stay up and reachable for reviewers; give them a group code in the
    review notes.
 7. **Accounts.** Choose the email provider that sends the sign-in codes and switch accounts on on

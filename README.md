@@ -89,7 +89,7 @@ rest of this page is for developers and testers.
   well. Given by the recorder itself, so it works with the app swiped away. Settings → *On the
   lift* has the switches and a **Try it** row.
 - **Map:** pistes and lifts are drawn from OpenStreetMap vector data (difficulty colours, lift
-  types, names), over an OSM base map in three styles (Night, Snow, Classic) with relief shading.
+  types, names), over a base map drawn from OpenStreetMap data in three styles (Night, Snow, Classic) with relief shading.
   Your track is coloured by speed; tap a run, a lift or a piste for its card. Follow-me, "show
   everyone", and a "use saved maps only" switch for roaming.
 - **Offline maps for any resort:** frame an area, or find ski areas near the view, and save its
@@ -498,13 +498,15 @@ run `./gradlew --stop` in `android/` after building.
 - Walking around at more than 1 m/s between lifts counts towards "skiing" time.
 - Days are split at local midnight; phone time-zone changes mid-trip can move a late run to the
   neighbouring day.
-- **Map tiles** come from the public OpenStreetMap servers. Their tile usage policy does not allow
-  bulk downloading for offline use, which is what saving an area does for the base map; downloads
-  are throttled to about 2 requests a second and capped at 4000 tiles, but a block would affect
-  every install. `allowBulkBaseTilesFromOsm` in `lib/services/offline_regions.dart` turns the
-  base-map part off (pistes, lifts and relief are still saved), and Settings → Advanced takes
-  another tile URL. Relief comes from the Mapzen Terrain Tiles on AWS Open Data, piste data from
-  Overpass.
+- **Map tiles** come from the app's own server (`ski-tracker.maxkendall.com/tiles/`), not from
+  OpenStreetMap's tile servers: the base map is drawn there from OpenStreetMap data (a Protomaps
+  extract), relief is the Mapzen Terrain Tiles handed on by the same server, and both may be saved
+  for offline use (a download is capped at 4000 tiles). The base map has full detail in the Alps,
+  the Pyrenees, Norway, Sweden, Finland, the UK and the mountains of North America, and only a
+  coarse overview elsewhere; pistes and lifts are drawn everywhere regardless. Settings → Advanced
+  takes another tile URL; if that is one of OpenStreetMap's own servers, saving an area leaves the
+  base map out, as their usage policy asks. See [`server/tiles/README.md`](server/tiles/README.md).
+  Piste data comes from the friend server, or from Overpass where it has none.
 - Piste colours follow the European convention (green, blue, red, black).
 - The mountain forecast covers the Three Valleys only.
 - Friend groups do not use accounts: the join code is the only secret.
@@ -513,3 +515,14 @@ run `./gradlew --stop` in `android/` after building.
   it. There is no password, so signing in needs the email to arrive.
 - Speeds and distances are km/h and km, or mph and miles (Settings → *Miles and mph*). Heights are
   metres only.
+
+## Licence
+
+Fall Line is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License, version 3, as published by the Free Software Foundation. It is distributed
+in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full text is in [`LICENSE`](LICENSE).
+
+This covers the app, the friend server and the website in this repository. Map data is
+© OpenStreetMap contributors under the Open Database Licence; the other data the app uses is
+credited in the app under Settings → About → *Map and data credits*.

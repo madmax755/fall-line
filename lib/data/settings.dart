@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/lift_alert.dart';
+import '../core/osm_tile_hosts.dart';
 import '../core/account/models.dart';
 import '../core/friends/models.dart';
 import '../core/heart_zones.dart';
@@ -12,9 +13,13 @@ import '../core/pace.dart';
 import '../core/review_prompt_policy.dart';
 import '../core/route_places.dart';
 
+export '../core/osm_tile_hosts.dart';
+
 const defaultServerUrl = 'https://ski-tracker.maxkendall.com';
-const defaultBaseTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const pisteTileUrl = 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png';
+
+/// The base map: PNG tiles drawn on the app's own server from OpenStreetMap
+/// data (a Protomaps extract). See `server/tiles/README.md`.
+const defaultBaseTileUrl = '$defaultServerUrl/tiles/base/{z}/{x}/{y}.png';
 
 /// Android reports height above the WGS84 ellipsoid, which in the French Alps
 /// is about 51 m more than height above sea level. iOS already reports MSL.
@@ -68,6 +73,11 @@ class AppSettings extends ChangeNotifier {
   /// correction out by itself for where the recording starts.
   bool geoidOffsetIsManual = false;
   String baseTileUrl = defaultBaseTileUrl;
+
+  /// Base map tiles stored before this moment were drawn by another server
+  /// (the address changed since): they are still shown, and replaced as the
+  /// map comes by them online. Null when the address never changed.
+  DateTime? baseTilesStaleBefore;
   bool showPisteOverlay = true;
 
   /// Save the ski area on the map by itself where none is saved yet.
@@ -162,7 +172,24 @@ class AppSettings extends ChangeNotifier {
     // The first-use date is written on every first start: it says nothing
     // about whether the app was used before.
     hadStoredValues = _prefs.getKeys().any((k) => k != 'onboardingSeen' && !k.startsWith('review.'));
+    await _migrateBaseTileUrl();
     _read();
+  }
+
+  /// Once per phone: a stored base map address that is the old default
+  /// (OpenStreetMap's own tile servers, which the app no longer uses) becomes
+  /// the present default. Any other stored address is the user's own choice
+  /// and stays, as does an OpenStreetMap address typed in afterwards
+  /// ([setBaseTileUrl] marks the address as chosen by hand).
+  Future<void> _migrateBaseTileUrl() async {
+    if (_prefs.getInt('baseTileUrlMigration') == 1) return;
+    final stored = _prefs.getString('baseTileUrl');
+    // Loading writes nothing unless there is something to move: a phone with
+    // no stored address, or one of the user's own, is left exactly as it is.
+    if (stored == null || !isLegacyOsmBaseTileUrl(stored)) return;
+    await _prefs.setString('baseTileUrl', defaultBaseTileUrl);
+    await _prefs.setInt('baseTilesStaleBefore', DateTime.now().millisecondsSinceEpoch);
+    await _prefs.setInt('baseTileUrlMigration', 1);
   }
 
   /// Re-read values written by another isolate (the Android recording service
@@ -189,6 +216,8 @@ class AppSettings extends ChangeNotifier {
     geoidOffsetIsManual = typedOffset != null;
     geoidOffsetM = typedOffset ?? (Platform.isAndroid ? defaultAndroidGeoidOffsetM : 0);
     baseTileUrl = _prefs.getString('baseTileUrl') ?? defaultBaseTileUrl;
+    final staleBefore = _prefs.getInt('baseTilesStaleBefore');
+    baseTilesStaleBefore = staleBefore == null ? null : DateTime.fromMillisecondsSinceEpoch(staleBefore);
     showPisteOverlay = _prefs.getBool('showPisteOverlay') ?? true;
     autoPisteMaps = _prefs.getBool('autoPisteMaps') ?? true;
     setupSeen = _prefs.getBool('setupSeen') ?? false;
@@ -351,8 +380,16 @@ class AppSettings extends ChangeNotifier {
   }
 
   Future<void> setBaseTileUrl(String v) async {
-    baseTileUrl = v.trim().isEmpty ? defaultBaseTileUrl : v.trim();
+    final url = v.trim().isEmpty ? defaultBaseTileUrl : v.trim();
+    if (url != baseTileUrl) {
+      // Tiles already on the phone were drawn by the other server.
+      baseTilesStaleBefore = DateTime.now();
+      await _prefs.setInt('baseTilesStaleBefore', baseTilesStaleBefore!.millisecondsSinceEpoch);
+    }
+    baseTileUrl = url;
     await _prefs.setString('baseTileUrl', baseTileUrl);
+    // Chosen by hand from here on: never moved by [_migrateBaseTileUrl].
+    await _prefs.setInt('baseTileUrlMigration', 1);
     notifyListeners();
   }
 

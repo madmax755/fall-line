@@ -10,13 +10,18 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import '../core/osm_tile_hosts.dart';
 import '../core/tile_math.dart';
+import '../data/settings.dart' show defaultServerUrl;
+
+export '../core/osm_tile_hosts.dart' show isOsmTileHost;
 
 const tileUserAgent = 'SkiTracker/1.0 (com.maxkendall.skitracker; personal ski tracking app)';
 
-/// Elevation tiles ("terrarium" encoding) from the Terrain Tiles open data set
-/// on AWS. They are turned into relief shading on the phone.
-const terrainTileUrl = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+/// Elevation tiles ("terrarium" encoding) of the Terrain Tiles open data set
+/// (Mapzen), handed on by the app's own server, which keeps a copy. They are
+/// turned into relief shading on the phone.
+const terrainTileUrl = '$defaultServerUrl/tiles/terrain/{z}/{x}/{y}.png';
 
 /// The elevation data is about 30 m per pixel in the mountains, which is zoom
 /// 12; deeper tiles would only be the same data upsampled.
@@ -26,16 +31,6 @@ const terrainMaxZoom = 12;
 const baseLayerName = 'base';
 const pisteLayerName = 'pistes';
 const terrainLayerName = 'terrain';
-
-/// Whether [urlTemplate] points at the OpenStreetMap Foundation's own tile
-/// servers, whose usage policy sets limits the app has to respect.
-bool isOsmTileHost(String urlTemplate) {
-  final host = Uri.tryParse(urlTemplate.replaceAll(RegExp(r'[{}]'), ''))?.host.toLowerCase() ?? '';
-  return host == 'tile.openstreetmap.org' ||
-      host.endsWith('.tile.openstreetmap.org') ||
-      host == 'tile.osm.org' ||
-      host.endsWith('.tile.osm.org');
-}
 
 class _Notifier extends ChangeNotifier {
   void notify() => notifyListeners();
@@ -74,6 +69,23 @@ class TileStore {
       // A full disk must not stop the map from showing the tile.
     }
     return bytes;
+  }
+
+  /// Per layer folder: tiles stored before this moment came from another
+  /// server than the one in use now (the base map address changed). They are
+  /// kept and shown, since without signal they are all there is, but count as
+  /// missing for a download and are fetched anew when the map shows them.
+  final Map<String, DateTime> staleBefore = {};
+
+  /// Whether the stored [file] of [layer] is from before [staleBefore].
+  Future<bool> isStale(String layer, File file) async {
+    final limit = staleBefore[layer];
+    if (limit == null) return false;
+    try {
+      return (await file.lastModified()).isBefore(limit);
+    } on FileSystemException {
+      return false;
+    }
   }
 
   /// The stored tile, or null when it is missing or empty.
@@ -472,16 +484,31 @@ class _TileCompleter extends ImageStreamCompleter {
       if (stored != null) {
         try {
           setImage(ImageInfo(image: await key._decode(stored, key.z, key.y), debugLabel: key.url));
-          _refreshIfOld();
-          return;
+          shown = true;
         } catch (_) {
           // A damaged file: fetch it again below.
         }
+        if (shown) {
+          if (!await key.store.isStale(key.layer, key.file)) {
+            _refreshIfOld();
+            return;
+          }
+          // Drawn by the server used before: it stands in, like an enlarged
+          // tile would, until this server's tile arrives below. Without
+          // network it is simply the map (no hole to report); it is asked
+          // for again the next time it is shown.
+          if (!key.store.allowNetwork || !key.store.networkUsable) {
+            scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+            return;
+          }
+        }
       }
-      final enlarged = await key._fromAncestor();
-      if (enlarged != null) {
-        setImage(ImageInfo(image: enlarged, debugLabel: key.url));
-        shown = true;
+      if (!shown) {
+        final enlarged = await key._fromAncestor();
+        if (enlarged != null) {
+          setImage(ImageInfo(image: enlarged, debugLabel: key.url));
+          shown = true;
+        }
       }
       final bytes = await key.store.fetchForView(key.url, key.file);
       setImage(ImageInfo(image: await key._decode(bytes, key.z, key.y), debugLabel: key.url));
@@ -612,8 +639,9 @@ class AreaDownloader extends ChangeNotifier {
   static const int concurrency = 2;
   static const Duration pause = Duration(milliseconds: 150);
 
-  /// Least time between two requests to OpenStreetMap's own tile servers:
-  /// two a second, whatever the connection could do.
+  /// Least time between two requests to OpenStreetMap's own tile servers,
+  /// should an address typed into the advanced settings point there: two a
+  /// second, whatever the connection could do.
   Duration osmSpacing = const Duration(milliseconds: 500);
   DateTime _nextOsmRequest = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -673,7 +701,7 @@ class AreaDownloader extends ChangeNotifier {
         final file = store.fileFor(job.layer.name, t.z, t.x, t.y);
         bool fetched = false;
         try {
-          if (await file.exists() && await file.length() > 0) {
+          if (await file.exists() && await file.length() > 0 && !await store.isStale(job.layer.name, file)) {
             skipped++;
           } else {
             if (osmSpacing > Duration.zero && isOsmTileHost(job.layer.urlTemplate)) await _osmTurn();

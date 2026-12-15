@@ -21,7 +21,7 @@ const config = JSON.parse(readFileSync(join(ROOT, 'src/config.json'), 'utf8'));
 
 // Paths on the same host that belong to the friend server or to other static
 // directories. The site must never write anything there.
-const RESERVED = ['api', 'health', 'j', 'strava', 'privacy', 'ios'];
+const RESERVED = ['api', 'health', 'j', 'strava', 'privacy', 'ios', 'tiles'];
 
 for (const [store, states] of [['ios', ['coming-soon', 'live']], ['android', ['testing', 'live']]]) {
   const state = config.stores[store].state;
