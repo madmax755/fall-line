@@ -13,6 +13,8 @@ import '../core/pace.dart';
 import '../core/review_prompt_policy.dart';
 import '../core/route_places.dart';
 
+export '../core/osm_tile_hosts.dart';
+
 const defaultServerUrl = 'https://ski-tracker.maxkendall.com';
 
 /// The base map: PNG tiles drawn on the app's own server from OpenStreetMap
@@ -181,7 +183,10 @@ class AppSettings extends ChangeNotifier {
   Future<void> _migrateBaseTileUrl() async {
     if (_prefs.getInt('baseTileUrlMigration') == 1) return;
     final stored = _prefs.getString('baseTileUrl');
-    if (stored != null && isLegacyOsmBaseTileUrl(stored)) {
+    // Nothing stored: nothing to move, and nothing is written (an address
+    // set later is marked as looked at by [setBaseTileUrl]).
+    if (stored == null) return;
+    if (isLegacyOsmBaseTileUrl(stored)) {
       await _prefs.setString('baseTileUrl', defaultBaseTileUrl);
       await _prefs.setInt('baseTilesStaleBefore', DateTime.now().millisecondsSinceEpoch);
     }
@@ -384,6 +389,8 @@ class AppSettings extends ChangeNotifier {
     }
     baseTileUrl = url;
     await _prefs.setString('baseTileUrl', baseTileUrl);
+    // Chosen by hand from here on: never moved by [_migrateBaseTileUrl].
+    await _prefs.setInt('baseTileUrlMigration', 1);
     notifyListeners();
   }
 

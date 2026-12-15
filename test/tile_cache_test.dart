@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skitracker/core/tile_math.dart';
+import 'package:skitracker/data/settings.dart';
 import 'package:skitracker/services/tile_cache.dart';
 
 /// Terrarium pixels for a width x height grid of elevations in metres.
@@ -361,6 +362,8 @@ void main() {
       expect(isOsmTileHost('https://tiles.example.org/osm/{z}/{x}/{y}{r}.png'), isFalse);
       expect(isOsmTileHost('https://tile.openstreetmap.org.example.com/{z}/{x}/{y}.png'), isFalse);
       expect(isOsmTileHost(terrainTileUrl), isFalse);
+      expect(isOsmTileHost(defaultBaseTileUrl), isFalse);
+      expect(terrainTileUrl, 'https://ski-tracker.maxkendall.com/tiles/terrain/{z}/{x}/{y}.png');
 
       final store = _TimedTiles(dir);
       final downloader = AreaDownloader(store)..osmSpacing = const Duration(milliseconds: 120);
@@ -403,6 +406,20 @@ void main() {
       expect(notified, greaterThanOrEqualTo(2));
       expect(store.maxInFlight, lessThanOrEqualTo(AreaDownloader.concurrency));
       expect(AreaDownloader.tileCount(bounds, 12, 14, 2), tiles.length * 2);
+
+      // After the base map address changed, what is stored counts as missing:
+      // a download fetches this server's tiles over the other one's.
+      for (final t in tiles) {
+        store.fileFor(baseLayerName, t.z, t.x, t.y).setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+      }
+      store
+        ..staleBefore[baseLayerName] = DateTime.now().subtract(const Duration(days: 1))
+        ..calls.clear();
+      await downloader.download(bounds, 12, 14, const [layer]);
+      expect((downloader.progress.skipped, downloader.progress.downloaded), (0, tiles.length));
+      await downloader.download(bounds, 12, 14, const [layer]);
+      expect((downloader.progress.skipped, downloader.progress.downloaded), (tiles.length, 0));
+      store.staleBefore.clear();
 
       // Offline: it gives up instead of hammering.
       store
@@ -491,6 +508,61 @@ void main() {
       expect(second, [0x10, 0x20, 0x30, 255]);
       expect(store.calls, ['real/14/21/40']);
       expect(store.fileFor(baseLayerName, 14, 21, 40).existsSync(), isTrue);
+    });
+
+    testWidgets('a tile kept from the server used before is shown, then replaced by this server\'s', (tester) async {
+      final store = ScriptedTiles(dir);
+      final old = (await tester.runAsync(() => plainPng(const Color(0xFF00FF00))))!;
+      store.answer = (await tester.runAsync(() => plainPng(const Color(0xFF102030))))!;
+      final file = store.fileFor(baseLayerName, 13, 10, 20)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(old);
+      file.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+      // The base map address changed yesterday.
+      store.staleBefore[baseLayerName] = DateTime.now().subtract(const Duration(days: 1));
+      expect(await store.isStale(baseLayerName, file), isTrue);
+      expect(await store.isStale(terrainLayerName, file), isFalse);
+      final images = await load(
+          tester, CachedTileImage(store: store, layer: baseLayerName, url: 'moved/13/10/20', z: 13, x: 10, y: 20),
+          expectImages: 2);
+      late List<int> first, second;
+      await tester.runAsync(() async {
+        first = await centrePixel(images[0]);
+        second = await centrePixel(images[1]);
+      });
+      expect(first, [0, 255, 0, 255]);
+      expect(second, [0x10, 0x20, 0x30, 255]);
+      expect(store.calls, ['moved/13/10/20']);
+      // The file is this server's now: next time nothing is asked.
+      expect(await store.isStale(baseLayerName, file), isFalse);
+      store.calls.clear();
+      await tester.runAsync(() async => PaintingBinding.instance.imageCache.clear());
+      await load(tester, CachedTileImage(store: store, layer: baseLayerName, url: 'moved/13/10/20', z: 13, x: 10, y: 20));
+      expect(store.calls, isEmpty);
+    });
+
+    testWidgets('without network such a tile is simply the map: no request, no hole, no error', (tester) async {
+      for (final mode in ['saved maps only', 'no signal']) {
+        final store = ScriptedTiles(Directory('${dir.path}/$mode'))..fail = true;
+        final old = (await tester.runAsync(() => plainPng(const Color(0xFF00FF00))))!;
+        final file = store.fileFor(baseLayerName, 13, 10, 20)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(old);
+        file.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+        store.staleBefore[baseLayerName] = DateTime.now().subtract(const Duration(days: 1));
+        if (mode == 'saved maps only') store.allowNetwork = false;
+        final images = await load(
+            tester, CachedTileImage(store: store, layer: baseLayerName, url: '$mode/13/10/20', z: 13, x: 10, y: 20));
+        late List<int> pixel;
+        await tester.runAsync(() async => pixel = await centrePixel(images.single));
+        expect(pixel, [0, 255, 0, 255], reason: mode);
+        if (mode == 'saved maps only') {
+          expect(store.calls, isEmpty);
+          expect(store.refusals, 0);
+        }
+        expect(file.readAsBytesSync(), old, reason: mode);
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('with nothing stored and no network the error reaches whoever listens', (tester) async {

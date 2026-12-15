@@ -27,7 +27,7 @@ class FakeTiles extends TileStore {
     fetched.add(url);
     onFetch?.call(fetched.length);
     if (failWhen?.call(url) ?? false) throw const HttpException('refused');
-    final bytes = Uint8List(url.contains('terrarium') ? 400 : 100);
+    final bytes = Uint8List(url.contains('/tiles/terrain/') ? 400 : 100);
     await file.parent.create(recursive: true);
     await file.writeAsBytes(bytes);
     return bytes;
@@ -79,13 +79,12 @@ void main() {
   late int overpassCalls;
 
   // (Requests to the OpenStreetMap servers are spaced out; not in a test.)
-  OfflineRegions makeRegions({bool bulkBaseTilesFromOsm = true}) => OfflineRegions(
+  OfflineRegions makeRegions() => OfflineRegions(
         store: tiles,
         downloader: AreaDownloader(tiles)..osmSpacing = Duration.zero,
         pistes: pistes,
         settings: settings,
         dir: dir,
-        bulkBaseTilesFromOsm: bulkBaseTilesFromOsm,
       );
 
   setUp(() async {
@@ -142,8 +141,8 @@ void main() {
       }
     }
     expect(tiles.fetched.length, wanted.values.fold<int>(0, (n, l) => n + l.length));
-    expect(tiles.fetched.where((u) => u.startsWith('https://tile.openstreetmap.org/')).length, wanted[baseLayerName]!.length);
-    expect(tiles.fetched.where((u) => u.contains('elevation-tiles-prod/terrarium/')).length, wanted[terrainLayerName]!.length);
+    expect(tiles.fetched.where((u) => u.startsWith('https://ski-tracker.maxkendall.com/tiles/base/')).length, wanted[baseLayerName]!.length);
+    expect(tiles.fetched.where((u) => u.startsWith('https://ski-tracker.maxkendall.com/tiles/terrain/')).length, wanted[terrainLayerName]!.length);
     // Low zooms come first, so a download that is stopped early is still a map.
     int zoomOf(String url) => int.parse(RegExp(r'/(\d+)/\d+/\d+\.png$').firstMatch(url)!.group(1)!);
     final zooms = tiles.fetched.map(zoomOf).toList();
@@ -271,57 +270,100 @@ void main() {
     expect(again.regions.single.complete, isFalse);
   });
 
-  test('with bulk base tiles from OpenStreetMap switched off, a region is pistes, lifts and relief', () async {
-    expect(allowBulkBaseTilesFromOsm, isTrue); // today's behaviour until the owner decides
-    expect(isOsmTileHost(settings.baseTileUrl), isTrue);
-    final regions = makeRegions(bulkBaseTilesFromOsm: false);
+  test('the base map is saved from our server; from an OpenStreetMap address a region is pistes, lifts and relief',
+      () async {
+    const ours = 'https://ski-tracker.maxkendall.com/tiles/base/{z}/{x}/{y}.png';
+    expect(settings.baseTileUrl, ours);
+    expect(allowsBulkBaseTiles(ours), isTrue);
+    expect(allowsBulkBaseTiles('https://tiles.example.org/{z}/{x}/{y}.png'), isTrue);
+    for (final osm in [
+      legacyOsmBaseTileUrl,
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      'http://tile.osm.org/{z}/{x}/{y}.png',
+      'https://tile.openstreetmap.org/{z}/{x}/{y}@2x.png',
+    ]) {
+      expect(allowsBulkBaseTiles(osm), isFalse, reason: osm);
+    }
+    // The default: the base map is part of the download.
+    final full = makeRegions().plan(_menuires, RegionDetail.detailed);
+    expect(full.baseLeftOut, isFalse);
+    expect(full.baseTiles, greaterThan(0));
+
+    // Somebody types OpenStreetMap's own tile server into Advanced.
+    await settings.setBaseTileUrl(legacyOsmBaseTileUrl);
+    final regions = makeRegions();
     final plan = regions.plan(_menuires, RegionDetail.detailed);
     expect(plan.baseLeftOut, isTrue);
     expect(plan.baseTiles, 0);
     expect(plan.tileCount, plan.terrainTiles);
     expect(plan.estimatedBytes, plan.terrainTiles * RegionPlan.terrainTileBytes + plan.pisteBytes);
     expect((await regions.planCounted(_menuires, RegionDetail.detailed)).baseTiles, 0);
-    // The same view with the switch on counts the base map.
-    final full = makeRegions().plan(_menuires, RegionDetail.detailed);
-    expect(full.baseLeftOut, isFalse);
-    expect(full.baseTiles, greaterThan(0));
     expect(full.estimatedBytes, greaterThan(plan.estimatedBytes));
 
     final region = (await regions.download('Menuires', _menuires, RegionDetail.standard))!;
     expect(region.complete, isTrue);
     expect(region.base, isFalse);
     expect(tiles.fetched.where((u) => u.contains('openstreetmap')), isEmpty);
+    expect(tiles.fetched.where((u) => u.contains('/tiles/base/')), isEmpty);
     expect(tiles.fetched.length, tilesForBounds(_menuires, 8, terrainMaxZoom).length);
     expect(region.tiles().keys, [terrainLayerName]);
     expect(pistes.countsOf(region.id), (pistes: 2, lifts: 1));
     // Complete as it stands: not flagged for the base tiles it never had.
     await regions.verify();
     expect(regions.regions.single.complete, isTrue);
-    final again = makeRegions(bulkBaseTilesFromOsm: false);
+    final again = makeRegions();
     await again.load();
     expect(again.regions.single.base, isFalse);
     expect(again.regions.single.complete, isTrue);
 
-    // A region begun before the switch was turned off: resumed without its base map.
-    final before = makeRegions();
-    tiles.failWhen = (url) => url.contains('openstreetmap') && url.contains('/14/');
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-    final half = (await before.download('Next', _next, RegionDetail.standard))!;
-    expect(half.complete, isFalse);
-    expect(half.base, isTrue);
-    tiles
-      ..failWhen = null
-      ..fetched.clear();
-    final after = makeRegions(bulkBaseTilesFromOsm: false);
-    await after.load();
-    final resumed = (await after.resume(after.regions.firstWhere((r) => r.id == half.id)))!;
-    expect(resumed.complete, isTrue);
-    expect(resumed.base, isFalse);
+    // A region begun by an app version whose default was OpenStreetMap's
+    // server, and stopped half way: it is in the list with that address.
+    final legacy = OfflineRegion(
+      id: 'r1',
+      name: 'Next',
+      bounds: _next,
+      minZoom: OfflineRegions.baseMinZoom,
+      maxZoom: RegionDetail.standard.maxZoom,
+      terrain: true,
+      createdAt: 1,
+      complete: false,
+      baseUrl: legacyOsmBaseTileUrl,
+    );
+    final listFile = File('${dir.path}/offline_regions.json');
+    final list = jsonDecode(listFile.readAsStringSync()) as Map<String, dynamic>;
+    (list['regions'] as List).add(legacy.toJson());
+    listFile.writeAsStringSync(jsonEncode(list));
+
+    // Still on an OpenStreetMap address: resumed without its base map.
+    tiles.fetched.clear();
+    final stillOsm = makeRegions();
+    await stillOsm.load();
+    final half = (await stillOsm.resume(stillOsm.regions.firstWhere((r) => r.id == 'r1')))!;
+    expect(half.complete, isTrue);
+    expect(half.base, isFalse);
     expect(tiles.fetched.where((u) => u.contains('openstreetmap')), isEmpty);
+
+    // Back on the default (as the migration leaves it): the region carries on
+    // from our server and says so from then on.
+    listFile.writeAsStringSync(jsonEncode(list));
+    await settings.setBaseTileUrl('');
+    tiles.fetched.clear();
+    final after = makeRegions();
+    await after.load();
+    final resumed = (await after.resume(after.regions.firstWhere((r) => r.id == 'r1')))!;
+    expect(resumed.complete, isTrue);
+    expect(resumed.base, isTrue);
+    expect(resumed.baseUrl, ours);
+    expect(tiles.fetched.where((u) => u.contains('openstreetmap')), isEmpty);
+    expect(tiles.fetched.where((u) => u.startsWith('https://ski-tracker.maxkendall.com/tiles/base/')), isNotEmpty);
+    final reread = makeRegions();
+    await reread.load();
+    expect(reread.regions.firstWhere((r) => r.id == 'r1').baseUrl, ours);
 
     // Another tile server (set in the advanced settings) is downloaded in full.
     await settings.setBaseTileUrl('https://tiles.example.org/{z}/{x}/{y}.png');
-    final own = makeRegions(bulkBaseTilesFromOsm: false);
+    final own = makeRegions();
     expect(own.plan(_menuires, RegionDetail.standard).baseTiles, tilesForBounds(_menuires, 6, 14).length);
     tiles.fetched.clear();
     await Future<void>.delayed(const Duration(milliseconds: 5));

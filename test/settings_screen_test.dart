@@ -520,7 +520,8 @@ void main() {
       await settle(tester);
       // Host names as they are written, not in capitals.
       expect(find.textContaining('api.open-meteo.com', findRichText: true), findsOneWidget);
-      expect(find.textContaining('tile.openstreetmap.org', findRichText: true), findsOneWidget);
+      expect(find.textContaining('ski-tracker.maxkendall.com', findRichText: true), findsWidgets);
+      expect(find.textContaining('tile.openstreetmap.org', findRichText: true), findsNothing);
       expect(find.text('You are not in a group: nothing is sent.'), findsOneWidget);
       // Health data, and the way worked out for directions.
       expect(find.text('STAYS ON THIS PHONE'), findsNWidgets(2));
@@ -568,9 +569,15 @@ void main() {
     test('credits name everyone whose data the app uses', () {
       final credits = dataCredits(baseTileUrl: defaultBaseTileUrl);
       final all = credits.map((c) => '${c.use} ${c.credit} ${c.detail}').join(' ');
-      for (final name in ['OpenStreetMap contributors', 'OpenSnowMap', 'Overpass', 'Mapzen', 'AWS', 'Open-Meteo', 'CC BY 4.0', 'EGM96']) {
+      for (final name in [
+        'OpenStreetMap contributors', 'Open Database Licence', 'Protomaps', 'ski-tracker.maxkendall.com', //
+        'Overpass', 'Mapzen', 'AWS', 'SRTM', 'Copernicus', 'Kartverket', 'Open-Meteo', 'CC BY 4.0', 'EGM96',
+      ]) {
         expect(all, contains(name));
       }
+      // Nothing is drawn by opensnowmap any more.
+      expect(all.toLowerCase(), isNot(contains('opensnowmap')));
+      expect(credits.map((c) => c.use), isNot(contains('Piste overlay')));
       // Another map source is not credited to OpenStreetMap.
       final custom = dataCredits(baseTileUrl: 'https://tiles.example.org/{z}/{x}/{y}.png');
       expect(custom.first.credit, isNot(contains('OpenStreetMap')));
@@ -587,10 +594,16 @@ void main() {
 
       test('names every server the code talks to', () async {
         final listed = dataFlows(await load({})).expand((f) => f.hosts).toSet();
+        // Map and relief tiles come from the app's own server, and from
+        // nobody else.
+        final flows = dataFlows(await load({}));
+        expect(flows.singleWhere((f) => f.purpose == 'The map').hosts, [Uri.parse(defaultServerUrl).host]);
+        expect(flows.singleWhere((f) => f.purpose == 'Relief shading on the map').hosts,
+            [Uri.parse(defaultServerUrl).host]);
+        for (final gone in ['tile.openstreetmap.org', 's3.amazonaws.com', 'tiles.opensnowmap.org']) {
+          expect(listed, isNot(contains(gone)));
+        }
         expect(listed, containsAll([
-          'tile.openstreetmap.org',
-          's3.amazonaws.com',
-          'tiles.opensnowmap.org',
           'api.open-meteo.com',
           Uri.parse(defaultServerUrl).host,
           for (final url in PisteService.overpassEndpoints) Uri.parse(url).host,
