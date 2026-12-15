@@ -114,6 +114,7 @@ The directory is writable only by `ski-tracker-gha`. Do not point `/ios/` at `/o
 |------|--------|--------|
 | Every **Build** job: Version and plan, Android tests + APK, server tests, GitHub Release, Google Play internal track, Start iOS build | `action-runner` (100.92.207.53), user `ski-tracker-runner`, two runners: `ski-tracker-linux-1` and `ski-tracker-linux-2` | `self-hosted`, `Linux`, `X64`, `ski-tracker-linux` |
 | iOS unsigned IPA (separate **iOS release** workflow) | GitHub-hosted `macos-latest` | (GitHub-hosted) |
+| iOS signed IPA to TestFlight (separate **iOS TestFlight** workflow) | GitHub-hosted `macos-latest` | (GitHub-hosted) |
 | Deploy server, publish SideStore source | `server1`, user `ski-tracker-gha` | `self-hosted`, `server1`, `ski-tracker` |
 
 Since 8 Dec 2026 all Build jobs except the macOS iOS IPA (which is in the separate **iOS release**
@@ -159,6 +160,8 @@ built the IPA too.
 | **Tests** (`.github/workflows/tests.yml`): flutter analyze + test, server tests, merge `claude/**` into `main`, deploy server after such a merge | pushes to `main` / `claude/**`, PRs, manual; skipped for docs-only changes (`docs/**`, `**/*.md`) | `ski-tracker-tests-<pr or ref>`, newer runs cancel older ones |
 | **Build** (`.github/workflows/ios.yml`): prepare, android, server, Release, Play, start iOS, all on `ski-tracker-linux` | manual `workflow_dispatch` (inputs `bump`, `tag`, `platforms`, `publish`), GitHub Release `published` | `ski-tracker-build-release` |
 | **iOS release** (`.github/workflows/ios-release.yml`): iOS IPA on `macos-latest`, attach to Release, publish SideStore feed | only `workflow_dispatch` (started by Build or by hand) | `ski-tracker-ios-release` |
+| **iOS TestFlight** (`.github/workflows/ios-testflight.yml`): signed IPA on `macos-latest`, upload to App Store Connect / TestFlight | only `workflow_dispatch` (started by Build or by hand; inputs `tag`, `upload`) | `ski-tracker-ios-testflight` |
+| **macOS runner probe** (`.github/workflows/macos-probe.yml`): prints the hosted runner's macOS and Xcode versions | manual | none |
 | **Deploy server** (`.github/workflows/deploy-server.yml`): server tests + deploy on server1 | pushes to `main` touching `server/`, manual | `ski-tracker-server-deploy` |
 | **Publish iOS source** (`.github/workflows/publish-ios-source.yml`) | manual | none |
 
@@ -210,8 +213,9 @@ built the IPA too.
 - A Release that Build creates with `GITHUB_TOKEN` does not start Build again. Pushing a bare
   `v*` tag no longer starts anything.
 - After the **GitHub Release** job succeeds, Build's **Start iOS build** job runs
-  `gh workflow run ios-release.yml --ref main -f tag=<tag>` (only for `platforms` `all` or `ios`
-  with `publish=true`).
+  `gh workflow run ios-release.yml --ref main -f tag=<tag>` and
+  `gh workflow run ios-testflight.yml --ref main -f tag=<tag>` (only for `platforms` `all` or
+  `ios` with `publish=true`). It tries both and fails if either could not be started.
 - **iOS release** with a tag checks out that tag, builds the IPA, uploads it to the Release
   (`gh release upload --clobber`) and checks it is listed there. Only then does **Publish
   SideStore source** run on server1. It downloads the IPA from the Release and runs
@@ -229,6 +233,18 @@ built the IPA too.
   overwritten by an older one. As with any GitHub concurrency group, if two runs are already
   waiting, a third cancels the older waiting one. If a release ends up without an IPA, start iOS
   for that tag by hand.
+- **iOS TestFlight** checks out the tag (or `main` at the `pubspec.yaml` version when the tag is
+  blank), archives with `xcodebuild` and exports an App Store IPA signed with automatic signing
+  and a cloud-managed Apple Distribution certificate (team `WTVU9PZ3SM`, bundle id
+  `com.maxkendall.skitracker`; no certificates or profiles are stored anywhere). With
+  `upload=true` (default) it validates and uploads the IPA with `xcrun altool`; it appears in
+  TestFlight once Apple has processed it. The IPA is also kept as a run artifact for 14 days.
+  `CFBundleVersion` is `2000 + build_number`, the same as the Play versionCode (`v1.2.9` ->
+  `12209`), so a tag can only be uploaded once. It needs four repository secrets:
+  `APP_STORE_CONNECT_API_KEY_BASE64` (the `AuthKey_<KEYID>.p8` file, base64),
+  `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` and `APPLE_TEAM_ID`. The key is written
+  to the Mac only for the job and deleted at the end. To retry one version:
+  `gh workflow run ios-testflight.yml -R madmax755/ski-tracker --ref main -f tag=v1.2.9`.
 
 The two `ski-tracker-linux` runners share `PUB_CACHE` and `GRADLE_USER_HOME` under `/opt/ski-tracker-ci`.
 Both caches lock their files, so sharing them is safe. Within one run only `android` uses them, and

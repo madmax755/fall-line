@@ -1,0 +1,337 @@
+name: iOS TestFlight
+
+# Builds a signed App Store IPA on GitHub-hosted macOS and uploads it to App
+# Store Connect, where it appears in TestFlight once Apple has processed it.
+#
+# Started by the Build workflow's "Start iOS build" job (next to "iOS release",
+# which builds the unsigned IPA for SideStore) with the release tag. It can also
+# be run by hand here (Actions → iOS TestFlight → Run workflow):
+#   tag     vX.Y.Z: checkout that tag and build that version.
+#           Blank: build main at the pubspec.yaml version.
+#   upload  true (default): upload the IPA to App Store Connect.
+#           false: build and sign only; the IPA is kept as an artifact.
+#           Blank tag + upload=true uploads the pubspec version, which App Store
+#           Connect rejects if that build number was uploaded before.
+#
+# Version: CFBundleShortVersionString = X.Y.Z and CFBundleVersion = 2000 +
+# build_number from tool/ci_version.sh, the same number as the Android
+# versionCode (v1.2.9 -> 12209), so it keeps increasing with every release.
+#
+# Signing is fully automatic: xcodebuild uses the App Store Connect API key
+# (-allowProvisioningUpdates) to fetch or create the provisioning profile, and
+# the export signs with a cloud-managed Apple Distribution certificate. No
+# certificate or profile is stored in the repo or in secrets. Secrets used:
+#   APP_STORE_CONNECT_API_KEY_BASE64  the AuthKey_<KEYID>.p8 file, base64
+#   APP_STORE_CONNECT_KEY_ID          its key id
+#   APP_STORE_CONNECT_ISSUER_ID       the issuer id (Users and Access → Integrations)
+#   APPLE_TEAM_ID                     the team id (WTVU9PZ3SM)
+# The .p8 is written to the runner only for this job and deleted by the last step.
+#
+# It has its own concurrency group, so a TestFlight upload never waits for or
+# holds up "iOS release" or Build.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build, e.g. v1.2.9. Leave blank to build main at the pubspec.yaml version."
+        required: false
+        default: ""
+        type: string
+      upload:
+        description: "Upload the IPA to App Store Connect / TestFlight. Untick to only build and sign it."
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# One TestFlight build at a time, oldest first.
+concurrency:
+  group: ski-tracker-ios-testflight
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.50.2"
+
+jobs:
+  testflight:
+    name: iOS (signed IPA to TestFlight)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check the release tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$TAG" && ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$TAG' is not of the form vX.Y.Z (e.g. v1.2.9)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || 'main' }}
+
+      # build_number is X*10000 + Y*100 + Z; the iOS build number adds 2000 so
+      # it equals the Play versionCode.
+      - name: Work out version
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tool/ci_version.sh
+          build_number="$(sed -n 's/^build_number=//p' "$GITHUB_OUTPUT" | tail -1)"
+          echo "ios_build_number=$((2000 + build_number))" >>"$GITHUB_OUTPUT"
+          echo "iOS CFBundleVersion: $((2000 + build_number))"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - run: flutter --version
+
+      - run: flutter pub get
+
+      # Secrets cannot be tested in an if:, so check here. Only emptiness is
+      # tested; no value is ever printed.
+      - name: Check App Store Connect secrets
+        env:
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APPLE_TEAM_ID; do
+            value="${!name}"
+            if [[ -z "${value//[[:space:]]/}" ]]; then
+              echo "::error::Repository secret $name is missing or empty (Settings → Secrets and variables → Actions)."
+              missing=1
+            fi
+          done
+          unset value
+          exit "$missing"
+
+      # The key goes to $RUNNER_TEMP for xcodebuild, and to
+      # ~/.appstoreconnect/private_keys, the folder altool searches for
+      # AuthKey_<KEYID>.p8 (altool has no flag for the key's path).
+      - name: Write App Store Connect API key
+        id: key
+        env:
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key_id="$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')"
+          key_path="$RUNNER_TEMP/AuthKey_${key_id}.p8"
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > "$key_path"
+          chmod 600 "$key_path"
+          if ! grep -q -- '-----BEGIN PRIVATE KEY-----' "$key_path"; then
+            echo "::error::APP_STORE_CONNECT_API_KEY_BASE64 does not decode to a .p8 private key. Store it as: base64 < AuthKey_XXXX.p8 | tr -d '\\n'"
+            exit 1
+          fi
+          mkdir -p ~/.appstoreconnect/private_keys
+          chmod 700 ~/.appstoreconnect ~/.appstoreconnect/private_keys
+          cp "$key_path" ~/.appstoreconnect/private_keys/
+          chmod 600 ~/.appstoreconnect/private_keys/"AuthKey_${key_id}.p8"
+          echo "key_path=$key_path" >>"$GITHUB_OUTPUT"
+
+      # Writes ios/Flutter/Generated.xcconfig (version and build number) and
+      # resolves the plugin packages, without building; xcodebuild does the build.
+      - name: Configure the Xcode project
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          IOS_BUILD_NUMBER: ${{ steps.version.outputs.ios_build_number }}
+        run: |
+          set -euo pipefail
+          flutter build ios --release --config-only --no-codesign \
+            --build-name="$BUILD_NAME" --build-number="$IOS_BUILD_NUMBER"
+          grep -E '^FLUTTER_BUILD_(NAME|NUMBER)=' ios/Flutter/Generated.xcconfig
+
+      - name: Archive
+        env:
+          KEY_PATH: ${{ steps.key.outputs.key_path }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          mkdir -p build/xcode-logs
+          log=build/xcode-logs/archive.log
+          cmd=(xcodebuild
+            -workspace ios/Runner.xcworkspace
+            -scheme Runner
+            -configuration Release
+            -archivePath build/ios/Runner.xcarchive
+            -destination 'generic/platform=iOS'
+            -allowProvisioningUpdates
+            -authenticationKeyPath "$KEY_PATH"
+            -authenticationKeyID "$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')"
+            -authenticationKeyIssuerID "$(printf '%s' "$APP_STORE_CONNECT_ISSUER_ID" | tr -d '[:space:]')"
+            DEVELOPMENT_TEAM="$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')"
+            CODE_SIGN_STYLE=Automatic
+            archive)
+          status=0
+          if command -v xcpretty >/dev/null 2>&1; then
+            "${cmd[@]}" 2>&1 | tee "$log" | xcpretty || status=$?
+          else
+            "${cmd[@]}" 2>&1 | tee "$log" || status=$?
+          fi
+          if [[ "$status" -ne 0 ]]; then
+            echo "::group::Errors in the xcodebuild log"
+            grep -E 'error:|Code Signing Error|No profiles|No Account|requires a provisioning profile' "$log" | tail -n 40 || true
+            echo "::endgroup::"
+            echo "::group::Last 80 lines of the xcodebuild log"
+            tail -n 80 "$log"
+            echo "::endgroup::"
+            echo "::error::xcodebuild archive failed (exit $status). The full log is in the ios-testflight-logs artifact. Signing errors usually mean the API key lacks access, the bundle id com.maxkendall.skitracker or its HealthKit capability is not registered for APPLE_TEAM_ID."
+            exit "$status"
+          fi
+          test -d build/ios/Runner.xcarchive
+
+      - name: Export signed IPA
+        env:
+          KEY_PATH: ${{ steps.key.outputs.key_path }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          team_id="$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')"
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cat >"$options" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${team_id}</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>destination</key>
+            <string>export</string>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+            <key>stripSwiftSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$options"
+          mkdir -p build/xcode-logs
+          log=build/xcode-logs/export.log
+          rm -rf build/ios/ipa
+          status=0
+          xcodebuild -exportArchive \
+            -archivePath build/ios/Runner.xcarchive \
+            -exportPath build/ios/ipa \
+            -exportOptionsPlist "$options" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')" \
+            -authenticationKeyIssuerID "$(printf '%s' "$APP_STORE_CONNECT_ISSUER_ID" | tr -d '[:space:]')" \
+            2>&1 | tee "$log" || status=$?
+          # The distribution logs (IDEDistribution*.log) explain most export failures.
+          { grep -oE '/[^ "]+\.xcdistributionlogs' "$log" || true; } | sort -u | while read -r dir; do
+            cp -R "$dir" build/xcode-logs/ 2>/dev/null || true
+          done
+          if [[ "$status" -ne 0 ]]; then
+            echo "::group::Last 60 lines of the export log"
+            tail -n 60 "$log"
+            echo "::endgroup::"
+            echo "::error::xcodebuild -exportArchive failed (exit $status). 'Cloud signing permission error' or 'No signing certificate \"iOS Distribution\" found' means the API key may not use cloud-managed distribution certificates: give the key the Admin role (or allow cloud-managed distribution certificates for it) in App Store Connect → Users and Access."
+            exit "$status"
+          fi
+          shopt -s nullglob
+          ipas=(build/ios/ipa/*.ipa)
+          if [[ ${#ipas[@]} -ne 1 ]]; then
+            echo "::error::Expected one .ipa in build/ios/ipa after the export, found: ${ipas[*]-none}"
+            ls -la build/ios/ipa || true
+            exit 1
+          fi
+          ls -lh "${ipas[0]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ski-tracker-ios-testflight-ipa
+          path: build/ios/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      # altool takes the key id and issuer here and reads the key itself from
+      # ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 (written above).
+      # Validation catches a reused build number or a missing Info.plist entry
+      # before the upload.
+      - name: Validate and upload to App Store Connect
+        if: inputs.upload
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          key_id="$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')"
+          issuer_id="$(printf '%s' "$APP_STORE_CONNECT_ISSUER_ID" | tr -d '[:space:]')"
+          ipas=(build/ios/ipa/*.ipa)
+          ipa="${ipas[0]}"
+          echo "::group::altool --validate-app"
+          if ! xcrun altool --validate-app -f "$ipa" -t ios --apiKey "$key_id" --apiIssuer "$issuer_id"; then
+            echo "::endgroup::"
+            echo "::error::App Store Connect rejected $ipa in validation (see the messages above). A reused build number means this version was uploaded before."
+            exit 1
+          fi
+          echo "::endgroup::"
+          echo "::group::altool --upload-app"
+          if ! xcrun altool --upload-app -f "$ipa" -t ios --apiKey "$key_id" --apiIssuer "$issuer_id"; then
+            echo "::endgroup::"
+            echo "::error::Uploading $ipa to App Store Connect failed (see the messages above)."
+            exit 1
+          fi
+          echo "::endgroup::"
+          echo "Uploaded $ipa. It shows up in TestFlight once Apple has processed it (usually 5-30 minutes)."
+
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ inputs.tag }}
+          UPLOAD: ${{ inputs.upload }}
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          IOS_BUILD_NUMBER: ${{ steps.version.outputs.ios_build_number }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### iOS TestFlight"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Tag | ${TAG:-none (main, pubspec.yaml version)} |"
+            echo "| Version (CFBundleShortVersionString) | ${BUILD_NAME:-unknown} |"
+            echo "| Build number (CFBundleVersion) | ${IOS_BUILD_NUMBER:-unknown} |"
+            echo "| Upload to App Store Connect | ${UPLOAD} |"
+            echo "| Result | ${JOB_STATUS} |"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Xcode logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-testflight-logs
+          path: build/xcode-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove App Store Connect API key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 ~/.appstoreconnect/private_keys/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions.plist"

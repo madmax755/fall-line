@@ -1,0 +1,16 @@
+name: macOS runner probe
+
+# Shows which macOS and Xcode GitHub's hosted macos-latest runner has today.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: macOS and Xcode versions
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && xcodebuild -version
