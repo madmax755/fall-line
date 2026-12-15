@@ -1,6 +1,6 @@
 # Fall Line: Ski Tracker privacy policy
 
-_Last updated: 9 December 2026_
+_Last updated: 15 December 2026_
 
 Fall Line: Ski Tracker records your ski days on your phone. You do not need an account. If you choose
 to make one, your recorded days are also backed up to the app's server. There is no advertising and no
@@ -36,10 +36,10 @@ or back your days up with an account (both below).
 
 | What for | Sent to | What is sent | How to stop it |
 |---|---|---|---|
-| Map background | OpenStreetMap tile servers | The map squares being looked at or downloaded | Use downloaded maps offline |
+| Map background | The Fall Line server (`ski-tracker.maxkendall.com`), which draws the map from OpenStreetMap data. Older versions of the app: OpenStreetMap tile servers | The map squares being looked at or downloaded | Use downloaded maps offline |
 | Piste and lift lines | The friend server set in the app | Which squares of about 50 km the map is looking at, and those of an area you save. Nothing else: no name, group or position | Switch off "Piste maps as you go" (saving an area still asks for its squares) |
 | Piste and lift lines, where the friend server has none | An OpenStreetMap Overpass server | The area a piste map is fetched for | Do not download piste maps; switch off "Piste maps as you go" |
-| Terrain relief and heights | A terrain tile server (Mapzen terrain tiles on AWS) | The map squares being looked at | — |
+| Terrain relief and heights | The Fall Line server, which fetches the heights it does not have yet from the open Terrain Tiles data set (Mapzen, on AWS) without passing on anything about you. Older versions of the app: that data set on AWS directly | The map squares being looked at | — |
 | Mountain weather | Open-Meteo | The ski area's position rounded to about 1 km and its base and top heights | Switch off "Mountain weather" |
 | Open lifts and pistes | A lift status service and les3vallees.com | Which resort to report on. No position | Switch off "Open lifts and pistes" |
 | Friends | The friend server set in the app | See below | Do not join a group, switch off "Share my position", or leave the group |

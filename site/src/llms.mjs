@@ -95,7 +95,7 @@ This file is the plain-text reference for ${config.siteUrl}/ . Last updated ${co
 - No advertising and no analytics.
 - Friend groups: position is sent only while recording, in a group, with "Share my position" on; every 20 seconds, or every 60 seconds below 20% battery. Group members see name, position, speed, skiing or lift state, battery level, day totals, status and meet-up point.
 - The friend server keeps only the latest position and a short trail. It forgets positions after 2 hours, day totals after 36 hours, members after 3 days without activity and groups after 14 days without activity. Groups never receive recorded tracks.
-- Other services the app contacts: OpenStreetMap tile servers (map background), the Fall Line server or an Overpass server (piste and lift lines), a terrain tile server (relief), Open-Meteo (mountain weather), a lift status service (Three Valleys). Each can be avoided or switched off as described in the privacy policy.
+- Other services the app contacts: the Fall Line server (map background and relief, drawn from OpenStreetMap data and open terrain data; older app versions ask OpenStreetMap tile servers and a terrain tile server instead), the Fall Line server or an Overpass server (piste and lift lines), Open-Meteo (mountain weather), a lift status service (Three Valleys). Each can be avoided or switched off as described in the privacy policy.
 - There is no direct Strava connection; a day reaches Strava only if the user uploads the exported file.
 
 ## Limits, stated honestly

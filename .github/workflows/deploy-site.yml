@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           # The build never writes these, and --delete must never remove them
           # if someone puts them in this directory later.
-          for reserved in privacy api ios j strava health; do
+          for reserved in privacy api ios j strava health tiles; do
             if [[ -e "site/dist/$reserved" ]]; then
               echo "::error::site/dist/$reserved exists; /$reserved is served by something else on this host."
               exit 1

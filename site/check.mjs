@@ -13,7 +13,7 @@ const config = JSON.parse(readFileSync(join(ROOT, 'src/config.json'), 'utf8'));
 const SITE = config.siteUrl;
 
 // Served by the friend server or other static directories on the same host.
-const RESERVED = ['api', 'health', 'j', 'strava', 'privacy', 'ios'];
+const RESERVED = ['api', 'health', 'j', 'strava', 'privacy', 'ios', 'tiles'];
 // Links to these are fine although the site does not produce them.
 const EXTERNAL_PATHS = ['/privacy/'];
 
