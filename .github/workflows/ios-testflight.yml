@@ -90,6 +90,15 @@ jobs:
         with:
           ref: ${{ inputs.tag || 'main' }}
 
+      # The signing script comes from the ref this workflow runs from (main),
+      # not from the tag being built, so old tags (which predate it) can be
+      # uploaded too.
+      - name: Check out the CI tools
+        uses: actions/checkout@v4
+        with:
+          path: .ci-tools
+          sparse-checkout: tool
+
       # build_number is X*10000 + Y*100 + Z; the iOS build number adds 2000 so
       # it equals the Play versionCode.
       - name: Work out version
@@ -224,7 +233,7 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           BUNDLE_ID: com.maxkendall.skitracker
-        run: python3 tool/asc_dist_signing.py setup
+        run: python3 .ci-tools/tool/asc_dist_signing.py setup
 
       - name: Export signed IPA
         env:
@@ -371,7 +380,7 @@ jobs:
           BUNDLE_ID: com.maxkendall.skitracker
           CERTIFICATE_ID: ${{ steps.signing.outputs.certificate_id }}
           PROFILE_ID: ${{ steps.signing.outputs.profile_id }}
-        run: python3 tool/asc_dist_signing.py cleanup || true
+        run: python3 .ci-tools/tool/asc_dist_signing.py cleanup || true
 
       - name: Remove App Store Connect API key
         if: always()
