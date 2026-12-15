@@ -287,3 +287,99 @@ Public URL: `https://ski-tracker.maxkendall.com/privacy` (and `/privacy/`). Cont
 `tool/publish-privacy.sh`. The nginx location is in `sites-available/ski-tracker.maxkendall.com`.
 A `<!--email_off-->` comment around the contact address stops Cloudflare email obfuscation.
 
+
+## Website
+
+**Status: pending.** The site is built and checked in the repository (`site/`), and the **Deploy
+site** workflow exists, but as of 15 December 2026 the two server steps below have not been applied:
+`https://ski-tracker.maxkendall.com/` still answers with the friend server's JSON 404. Remove this
+paragraph once they are done.
+
+The public website is a static directory, like the SideStore files and the privacy page. It does not
+go through the Node friend server.
+
+| What | Where |
+|------|--------|
+| Files | `/var/www/ski-tracker-site` (owner `ski-tracker-gha`, mode 755; nginx reads as `www-data`) |
+| Source in repo | `site/` (see [`../site/README.md`](../site/README.md)); built into `site/dist/` |
+| Deploy | **Deploy site** workflow (`.github/workflows/deploy-site.yml`) on the `server1-ski-tracker` runner: `node site/build.mjs`, `node site/check.mjs`, `rsync -a --delete site/dist/ /var/www/ski-tracker-site/`, then it checks that `/`, `/privacy/` and `/health` answer 200. No sudo. Runs on pushes to `main` that change `site/`, or by hand |
+| Deployed commit | `/var/www/ski-tracker-site/DEPLOYED.txt` |
+| Pages | `/`, `/free-slopes-alternative/`, `/compare/`, `/how-to-track-skiing-with-your-phone/`, `/ski-with-friends-location-sharing/`, `/faq/`, `/404.html` |
+| Other files | `/assets/*` (hashed names), `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/llms-full.txt`, `/site.webmanifest`, favicons, `/og.png`, the IndexNow key `/a4ef8129b6686a048afedf2520e53b5d.txt` |
+
+The build refuses to write anything under `/privacy`, `/api`, `/j`, `/health`, `/strava` or `/ios`,
+and the privacy page stays where it is (`/var/www/ski-tracker-public/privacy/`, above).
+
+### One-time setup on server1
+
+1. Create the directory (the workflow fails early with this command in its message if it is missing):
+
+   ```bash
+   sudo install -d -o ski-tracker-gha -g ski-tracker-gha -m 755 /var/www/ski-tracker-site
+   ```
+
+2. In `/etc/nginx/sites-available/ski-tracker.maxkendall.com`, turn the present `location /` (which
+   proxies everything to `127.0.0.1:3077`) into a static root that falls back to the proxy. Leave
+   the `/privacy/`, `/ios/` and `/api/` locations exactly as they are.
+
+   ```nginx
+   # Static website first; anything it does not have goes to the friend server as before
+   # (/health, /j/<code>, /strava/..., and /api/... if that has no location of its own).
+   location / {
+       root /var/www/ski-tracker-site;
+       try_files $uri $uri/index.html @node;
+   }
+
+   # Hashed file names: cache for a year.
+   location /assets/ {
+       root /var/www/ski-tracker-site;
+       try_files $uri =404;
+       add_header Cache-Control "public, max-age=31536000, immutable";
+   }
+
+   location @node {
+       # Move here, unchanged, everything "location /" contains today:
+       # proxy_pass http://127.0.0.1:3077; the proxy_set_header lines (X-Real-IP);
+       # limit_req zone=ski_tracker ...; and so on.
+   }
+   ```
+
+   Then `sudo nginx -t && sudo systemctl reload nginx`.
+
+3. Run *Actions → Deploy site → Run workflow* on `main` (or push a change under `site/`).
+
+Check afterwards:
+
+```bash
+curl -sI https://ski-tracker.maxkendall.com/ | head -1                 # 200, text/html
+curl -s  https://ski-tracker.maxkendall.com/health                     # {"ok":true}, still from Node
+curl -sI https://ski-tracker.maxkendall.com/privacy/ | head -1         # 200, unchanged
+curl -s  https://ski-tracker.maxkendall.com/api/ | head -c 80          # JSON from Node
+curl -sI https://ski-tracker.maxkendall.com/j/4XXD-1VFT | head -1      # the invite page, from Node
+node server/tools/simulate.js https://ski-tracker.maxkendall.com       # friend API end to end
+```
+
+### Notes on the nginx change
+
+- **Order of safety.** Until the directory has files in it, `try_files` finds nothing and every
+  request goes to `@node`, exactly as today. So the nginx change can be applied before the first
+  deploy without anything changing for the apps.
+- **Old app versions** call `/api/...`, `/health`, `/j/...` and (if ever switched on) `/strava/...`.
+  None of those exists in the site directory, and the site build and `site/check.mjs` both refuse to
+  produce them, so they keep reaching Node.
+- **Headers.** If the server block sets security headers with `add_header`, note that a location
+  with its own `add_header` (as `/assets/` above) does not inherit them; re-state them there, as the
+  `/privacy/` location does.
+- **A path without its trailing slash** (`/faq`) is not a file, so it falls through to Node and gets
+  the JSON 404. The site only ever links to `/faq/`. To redirect instead, use
+  `index index.html; try_files $uri $uri/ @node;` with `absolute_redirect off;` in `location /`
+  (nginx then answers `/faq` with a 301 to `/faq/`). Not tested here.
+- **`/404.html`** is deployed but is only shown if nginx is told to use it. Unknown paths reach Node,
+  which answers with its JSON 404, and that must stay so for `/api/`. If a friendly 404 for browsers
+  is wanted later, give `/api/`, `/health`, `/j/` and `/strava/` their own proxy locations first and
+  only then end `location /` with `=404` and `error_page 404 /404.html;`.
+- **Cloudflare** caches by file extension: after a deploy, HTML is fetched fresh (it is not cached by
+  default), and hashed assets get new names, so no purge is needed. `<!--email_off-->` around the
+  contact address stops Cloudflare's email obfuscation from adding a script to the pages.
+- **IndexNow.** After the first deploy, and after content changes: `node site/build.mjs && node
+  site/indexnow.mjs` (see `site/README.md`). It is never run by CI.

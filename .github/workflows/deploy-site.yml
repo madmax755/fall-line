@@ -1,0 +1,97 @@
+name: Deploy site
+
+# The public website (site/): https://ski-tracker.maxkendall.com/
+#
+# Pushes to main that touch site/ (or this workflow) build the static site,
+# check it and copy it to /var/www/ski-tracker-site on server1, where nginx
+# serves it. Run workflow also works, from any branch selected in the UI.
+#
+# The job runs on the repo-scoped self-hosted runner on server1 as
+# ski-tracker-gha, which owns /var/www/ski-tracker-site (like
+# /var/www/ski-tracker-ios). No sudo, no secrets, no npm install: the build
+# uses Node built-ins only.
+#
+# A merge into main made with GITHUB_TOKEN (the Tests workflow's automatic
+# merge of a claude/** branch) does not start this workflow; after such a merge
+# start it by hand: gh workflow run deploy-site.yml --ref main
+#
+# One-time server setup and the nginx change are in server/README-infra.md
+# ("Website").
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ski-tracker-site-deploy
+  cancel-in-progress: false
+
+env:
+  SITE_DIR: /var/www/ski-tracker-site
+  SITE_URL: https://ski-tracker.maxkendall.com
+
+jobs:
+  build-and-deploy:
+    name: Build, check and deploy to server1
+    runs-on: [self-hosted, server1, ski-tracker]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the target directory
+        run: |
+          set -euo pipefail
+          if [[ ! -d "$SITE_DIR" || ! -w "$SITE_DIR" ]]; then
+            echo "::error::$SITE_DIR does not exist or is not writable by $(id -un). Create it once on server1: sudo install -d -o ski-tracker-gha -g ski-tracker-gha -m 755 $SITE_DIR (see server/README-infra.md, Website)."
+            exit 1
+          fi
+          command -v rsync >/dev/null || { echo "::error::rsync is not installed on the runner."; exit 1; }
+
+      - name: Build
+        run: /usr/bin/node site/build.mjs
+
+      - name: Check
+        run: /usr/bin/node site/check.mjs
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          # The build never writes these, and --delete must never remove them
+          # if someone puts them in this directory later.
+          for reserved in privacy api ios j strava health; do
+            if [[ -e "site/dist/$reserved" ]]; then
+              echo "::error::site/dist/$reserved exists; /$reserved is served by something else on this host."
+              exit 1
+            fi
+          done
+          rsync -a --delete site/dist/ "$SITE_DIR/"
+          echo "$GITHUB_SHA $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$SITE_DIR/DEPLOYED.txt"
+
+      - name: Check the live site
+        run: |
+          set -euo pipefail
+          fail=0
+          for path in / /privacy/ /health; do
+            code=000
+            for attempt in 1 2 3 4 5; do
+              code="$(curl -sS -o /dev/null -m 20 -w '%{http_code}' "$SITE_URL$path" || true)"
+              [[ "$code" == "200" ]] && break
+              sleep 5
+            done
+            echo "$SITE_URL$path -> $code"
+            if [[ "$code" != "200" ]]; then
+              echo "::error::$SITE_URL$path answered $code, expected 200."
+              fail=1
+            fi
+          done
+          if [[ "$fail" == "0" ]] && ! curl -sS -m 20 "$SITE_URL/" | grep -q '<title>Fall Line'; then
+            echo "::error::$SITE_URL/ answered 200 but is not the website. Is the nginx change from server/README-infra.md (Website) applied?"
+            fail=1
+          fi
+          exit "$fail"

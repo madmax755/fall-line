@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// Checks site/dist after a build. Node 20+, built-ins only. Exits 1 on any problem.
+//
+//   node site/build.mjs && node site/check.mjs
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const DIST = join(ROOT, 'dist');
+const config = JSON.parse(readFileSync(join(ROOT, 'src/config.json'), 'utf8'));
+const SITE = config.siteUrl;
+
+// Served by the friend server or other static directories on the same host.
+const RESERVED = ['api', 'health', 'j', 'strava', 'privacy', 'ios'];
+// Links to these are fine although the site does not produce them.
+const EXTERNAL_PATHS = ['/privacy/'];
+
+const problems = [];
+const bad = (where, what) => problems.push(`${where}: ${what}`);
+
+if (!existsSync(DIST)) {
+  console.error('site/dist does not exist: run node site/build.mjs first');
+  process.exit(1);
+}
+
+const walk = (dir) => readdirSync(dir).flatMap((n) => {
+  const p = join(dir, n);
+  return statSync(p).isDirectory() ? walk(p) : [p];
+});
+const files = walk(DIST).map((f) => '/' + relative(DIST, f).split('\\').join('/'));
+const fileSet = new Set(files);
+
+// 1. Nothing where the server or other directories live.
+for (const f of files) {
+  const top = f.split('/')[1].replace(/\.[^.]+$/, '');
+  if (RESERVED.includes(top)) bad(f, `the site must not produce anything under /${top}`);
+}
+
+/** Does a site-relative URL resolve to a built file? */
+function resolves(path) {
+  const clean = path.split('#')[0].split('?')[0];
+  if (EXTERNAL_PATHS.some((p) => clean === p || clean.startsWith(p))) return true;
+  if (clean.endsWith('/')) return fileSet.has(`${clean}index.html`);
+  return fileSet.has(clean);
+}
+
+const htmlFiles = files.filter((f) => f.endsWith('.html'));
+const pagePaths = [];
+const titles = new Map();
+const descriptions = new Map();
+const attr = (html, re) => (html.match(re) || [])[1];
+
+for (const f of htmlFiles) {
+  const html = readFileSync(join(DIST, f), 'utf8');
+  const is404 = f === '/404.html';
+  const path = f.endsWith('/index.html') ? f.slice(0, -'index.html'.length) : f;
+  if (!is404) pagePaths.push(path);
+
+  if (!/^<!doctype html>\s*<html lang="en-GB">/i.test(html)) bad(f, 'missing doctype or lang="en-GB"');
+  const title = attr(html, /<title>([^<]+)<\/title>/);
+  const description = attr(html, /<meta name="description" content="([^"]+)"/);
+  if (!title) bad(f, 'no <title>');
+  else {
+    if (title.length > 70) bad(f, `title is ${title.length} characters (over 70)`);
+    if (titles.has(title)) bad(f, `same title as ${titles.get(title)}`);
+    titles.set(title, f);
+  }
+  if (!description) bad(f, 'no meta description');
+  else {
+    if (description.length < 70 || description.length > 160) bad(f, `description is ${description.length} characters (want 70 to 160)`);
+    if (descriptions.has(description)) bad(f, `same description as ${descriptions.get(description)}`);
+    descriptions.set(description, f);
+  }
+  if (!/<meta name="viewport"/.test(html)) bad(f, 'no viewport');
+  if ((html.match(/<h1[\s>]/g) || []).length !== 1) bad(f, 'needs exactly one <h1>');
+  if (!/<main id="main">/.test(html)) bad(f, 'no <main>');
+
+  const canonical = attr(html, /<link rel="canonical" href="([^"]+)"/);
+  if (is404) {
+    if (canonical) bad(f, '404 page must not have a canonical');
+    if (!/<meta name="robots" content="noindex">/.test(html)) bad(f, '404 page must be noindex');
+  } else {
+    if (canonical !== SITE + path) bad(f, `canonical is ${canonical}, expected ${SITE + path}`);
+    if (attr(html, /<meta property="og:url" content="([^"]+)"/) !== SITE + path) bad(f, 'og:url does not match the canonical');
+  }
+  for (const p of ['og:title', 'og:description', 'og:image', 'og:type']) {
+    if (!new RegExp(`<meta property="${p}" content="[^"]+"`).test(html)) bad(f, `no ${p}`);
+  }
+  for (const p of ['twitter:card', 'twitter:title', 'twitter:image']) {
+    if (!new RegExp(`<meta name="${p}" content="[^"]+"`).test(html)) bad(f, `no ${p}`);
+  }
+  const og = attr(html, /<meta property="og:image" content="([^"]+)"/);
+  if (og) {
+    if (!og.startsWith(SITE + '/')) bad(f, 'og:image must be an absolute URL on the site');
+    else if (!resolves(og.slice(SITE.length))) bad(f, `og:image ${og} is not in dist`);
+  }
+
+  // JSON-LD
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  if (!is404 && !blocks.length) bad(f, 'no JSON-LD');
+  const nodes = [];
+  for (const b of blocks) {
+    try {
+      const data = JSON.parse(b);
+      if (data['@context'] !== 'https://schema.org') bad(f, 'JSON-LD @context is not https://schema.org');
+      nodes.push(...(data['@graph'] || [data]));
+    } catch (e) {
+      bad(f, `JSON-LD does not parse: ${e.message}`);
+    }
+  }
+  const text = JSON.stringify(nodes);
+  if (/aggregateRating|"review"/i.test(text)) bad(f, 'JSON-LD must not contain ratings or reviews');
+  const types = nodes.map((n) => n['@type']);
+  if (!is404) {
+    if (!types.includes('WebSite')) bad(f, 'JSON-LD has no WebSite');
+    if (path !== '/' && !types.includes('BreadcrumbList')) bad(f, 'JSON-LD has no BreadcrumbList');
+  }
+  if (path === '/faq/') {
+    const faq = nodes.find((n) => n['@type'] === 'FAQPage');
+    if (!faq || !faq.mainEntity?.length) bad(f, 'no FAQPage with questions');
+    else {
+      for (const q of faq.mainEntity) {
+        if (!q.name || !q.acceptedAnswer?.text) bad(f, 'FAQ question without a name or answer');
+        else if (!html.includes(`>${q.name}</h3>`)) bad(f, `FAQ question is in JSON-LD but not on the page: ${q.name}`);
+      }
+    }
+  }
+  if (path === '/') {
+    const app = nodes.find((n) => n['@type'] === 'MobileApplication');
+    if (!app) bad(f, 'no MobileApplication JSON-LD');
+    else {
+      if (app.offers?.price !== '0' || app.offers?.priceCurrency !== 'GBP') bad(f, 'app offer must be price 0 GBP');
+      const live = [];
+      if (config.stores.android.state === 'live') live.push(config.stores.android.url);
+      if (config.stores.ios.state === 'live') live.push(config.stores.ios.url);
+      const claimed = [].concat(app.downloadUrl || [], app.installUrl || []);
+      for (const u of claimed) if (!live.includes(u)) bad(f, `JSON-LD claims a download at ${u} but that store is not live in config.json`);
+      for (const u of live) if (!claimed.includes(u)) bad(f, `store ${u} is live in config.json but missing from JSON-LD downloadUrl`);
+      if (!live.length && app.offers.availability === 'https://schema.org/InStock') bad(f, 'JSON-LD says InStock but no store is live');
+      for (const s of app.screenshot || []) {
+        if (!s.url.startsWith(SITE) || !resolves(s.url.slice(SITE.length))) bad(f, `JSON-LD screenshot ${s.url} is not in dist`);
+      }
+    }
+    // A store that is not live must not be presented as a download.
+    if (config.stores.ios.state !== 'live' && html.includes(config.stores.ios.url)) bad(f, 'links to the App Store although iOS is not live');
+    if (config.stores.android.state !== 'live' && html.includes(`href="${config.stores.android.url}"`)) bad(f, 'links to the Play listing although Android is not live');
+  }
+
+  // Links, images and other references.
+  const refs = [
+    ...[...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]),
+    ...[...html.matchAll(/\s(?:srcset|imagesrcset)="([^"]+)"/g)].flatMap((m) => m[1].split(',').map((s) => s.trim().split(/\s+/)[0])),
+  ];
+  const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  for (const ref of refs) {
+    if (ref.startsWith('#')) {
+      if (!ids.has(ref.slice(1))) bad(f, `anchor ${ref} has no target on the page`);
+    } else if (ref.startsWith('/')) {
+      if (ref.startsWith('//')) bad(f, `protocol-relative URL ${ref}`);
+      else if (!resolves(ref)) bad(f, `broken internal link ${ref}`);
+      else {
+        const [target, hash] = ref.split('#');
+        if (hash && target.endsWith('/') && fileSet.has(`${target}index.html`)) {
+          const other = readFileSync(join(DIST, `${target}index.html`), 'utf8');
+          if (!other.includes(`id="${hash}"`)) bad(f, `link ${ref}: no id="${hash}" on that page`);
+        }
+        const top = ref.split('/')[1];
+        if (['api', 'j', 'health', 'strava', 'ios'].includes(top)) bad(f, `links into the server's path ${ref}`);
+      }
+    } else if (ref.startsWith(SITE)) {
+      if (!resolves(ref.slice(SITE.length) || '/')) bad(f, `broken absolute link ${ref}`);
+    } else if (ref.startsWith('http://')) {
+      bad(f, `insecure link ${ref}`);
+    } else if (!/^(https:\/\/|mailto:)/.test(ref)) {
+      bad(f, `relative or unknown URL ${ref} (use a path from /)`);
+    }
+  }
+  for (const img of html.matchAll(/<img\s[^>]*>/g)) {
+    if (!/\salt="/.test(img[0])) bad(f, `image without alt: ${img[0].slice(0, 80)}`);
+    if (!/\swidth="\d+"/.test(img[0]) || !/\sheight="\d+"/.test(img[0])) bad(f, `image without width/height: ${img[0].slice(0, 80)}`);
+  }
+  if (/<script(?![^>]*application\/ld\+json)/.test(html)) bad(f, 'unexpected <script>');
+  if (/\$\{|undefined|\[object Object\]|NaN/.test(html)) bad(f, 'template leak (${...}, undefined, [object Object] or NaN in the output)');
+}
+
+// 2. Required files.
+for (const f of ['/index.html', '/404.html', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/site.webmanifest',
+  '/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/og.png', `/${config.indexNowKey}.txt`]) {
+  if (!fileSet.has(f)) bad(f, 'missing');
+}
+for (const p of ['/', '/free-slopes-alternative/', '/compare/', '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/']) {
+  if (!pagePaths.includes(p)) bad(p, 'page missing');
+}
+
+// 3. Sitemap lists every page and nothing else.
+if (fileSet.has('/sitemap.xml')) {
+  const xml = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
+  const entries = [...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>([^<]*)<\/lastmod><\/url>/g)];
+  const locs = entries.map((m) => m[1]);
+  for (const p of pagePaths) if (!locs.includes(SITE + p)) bad('/sitemap.xml', `does not list ${p}`);
+  for (const l of locs) {
+    if (!l.startsWith(SITE + '/') || !pagePaths.includes(l.slice(SITE.length))) bad('/sitemap.xml', `lists ${l}, which is not a built page`);
+  }
+  for (const m of entries) if (!/^\d{4}-\d{2}-\d{2}$/.test(m[2])) bad('/sitemap.xml', `bad lastmod for ${m[1]}`);
+  if ((xml.match(/<url>/g) || []).length !== entries.length) bad('/sitemap.xml', 'an entry has no lastmod');
+}
+
+// 4. robots.txt
+if (fileSet.has('/robots.txt')) {
+  const robots = readFileSync(join(DIST, 'robots.txt'), 'utf8');
+  for (const bot of ['*', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai',
+    'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot', 'Applebot-Extended', 'Bingbot', 'CCBot', 'meta-externalagent',
+    'Amazonbot', 'DuckAssistBot']) {
+    if (!robots.includes(`User-agent: ${bot}\n`)) bad('/robots.txt', `no group for ${bot}`);
+  }
+  if (!robots.includes(`Sitemap: ${SITE}/sitemap.xml`)) bad('/robots.txt', 'no Sitemap line');
+  const disallows = [...robots.matchAll(/^Disallow: (.*)$/gm)].map((m) => m[1]);
+  for (const d of disallows) if (!['/api/', '/j/'].includes(d)) bad('/robots.txt', `unexpected Disallow: ${d}`);
+  if (!robots.includes('Allow: /\n')) bad('/robots.txt', 'no Allow: /');
+}
+
+// 5. llms.txt shape and links; IndexNow key; manifest; hashed assets.
+if (fileSet.has('/llms.txt')) {
+  const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
+  if (!/^# .+\n\n> .+/.test(llms)) bad('/llms.txt', 'must start with an H1 and a blockquote summary');
+  for (const m of llms.matchAll(/\]\((https?:\/\/[^)]+)\)/g)) {
+    if (m[1].startsWith(SITE) && !resolves(m[1].slice(SITE.length))) bad('/llms.txt', `broken link ${m[1]}`);
+  }
+  for (const p of pagePaths) if (!llms.includes(`(${SITE}${p})`)) bad('/llms.txt', `does not link ${p}`);
+}
+for (const f of ['/llms.txt', '/llms-full.txt']) {
+  if (fileSet.has(f) && /undefined|\[object Object\]|<[a-z]+[ >]/.test(readFileSync(join(DIST, f.slice(1)), 'utf8'))) bad(f, 'template leak or HTML in the text');
+}
+const keyPath = join(DIST, `${config.indexNowKey}.txt`);
+if (existsSync(keyPath) && readFileSync(keyPath, 'utf8') !== config.indexNowKey) bad('IndexNow key file', 'content is not exactly the key');
+if (fileSet.has('/site.webmanifest')) {
+  try {
+    const m = JSON.parse(readFileSync(join(DIST, 'site.webmanifest'), 'utf8'));
+    for (const i of m.icons || []) if (!resolves(i.src)) bad('/site.webmanifest', `icon ${i.src} missing`);
+  } catch (e) { bad('/site.webmanifest', `does not parse: ${e.message}`); }
+}
+for (const f of files.filter((x) => x.startsWith('/assets/'))) {
+  if (!/\.[0-9a-f]{10}\.[a-z0-9]+$/.test(f)) bad(f, 'asset file name has no content hash');
+}
+const total = files.reduce((n, f) => n + statSync(join(DIST, f)).size, 0);
+if (total > 4 * 1024 * 1024) bad('dist', `is ${(total / 1048576).toFixed(1)} MB (over 4 MB)`);
+
+if (problems.length) {
+  console.error(`site check: ${problems.length} problem(s)`);
+  for (const p of problems) console.error('  ' + p);
+  process.exit(1);
+}
+console.log(`site check: OK. ${pagePaths.length} pages + 404, ${files.length} files, ${(total / 1024).toFixed(0)} KB.`);

@@ -1,13 +1,75 @@
 # Fall Line: Ski Tracker
 
-A free, private ski-day tracker for Android and iOS, built with Flutter. It records your day by GPS
+**Fall Line is a free ski tracking app for Android and iPhone: a free alternative to Slopes and Ski
+Tracks, with its source code public in this repository.** It records your ski or snowboard day by GPS
 with the screen off, works out by itself which parts were lifts and which were runs, shows the track
-on a piste map it draws itself, and lets a group of friends see each other on that map.
+on an offline piste map drawn from OpenStreetMap, gives directions by piste and lift, and lets a
+group of friends see each other on the mountain. No adverts, no in-app purchases, no subscription and
+no account.
 
-Package id `com.maxkendall.skitracker`. One codebase in `lib/`, a small server for friend groups and
-optional accounts in `server/`.
+**🌐 Website: [ski-tracker.maxkendall.com](https://ski-tracker.maxkendall.com/)** ·
+[FAQ](https://ski-tracker.maxkendall.com/faq/) ·
+[Compared with Slopes, Ski Tracks and others](https://ski-tracker.maxkendall.com/compare/) ·
+[Privacy policy](https://ski-tracker.maxkendall.com/privacy/)
 
-## Features
+<p>
+  <img src="site/assets/img/track-360.webp" width="180" alt="Track screen while skiing: live speed, the current run and today's totals">
+  <img src="site/assets/img/lift-360.webp" width="180" alt="Track screen on a lift: lift name and progress to the top station">
+  <img src="site/assets/img/map-360.webp" width="180" alt="Piste map with the recorded track coloured by speed and friends on the map">
+  <img src="site/assets/img/friends-360.webp" width="180" alt="Friends screen: meet-up point, statuses and where each friend is">
+</p>
+
+## Get the app
+
+| Platform | Status (15 December 2026) | Link |
+| --- | --- | --- |
+| Android (8.0 or later) | **Closed testing on Google Play.** Production release expected around early January 2027 | [Google Play listing](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker) · [beta opt-in](https://play.google.com/apps/testing/com.maxkendall.skitracker) (testers on the closed-test list) |
+| iPhone (iOS 15 or later) | **Submitted to the App Store on 15 December 2026, awaiting Apple's review.** Not downloadable there yet | [App Store](https://apps.apple.com/app/id6847429282) (live once approved) |
+
+The app is free on both. Package and bundle id: `com.maxkendall.skitracker`. The current status is
+always on [the website](https://ski-tracker.maxkendall.com/). If the Play beta says it is not
+available for your account, email kendallmdk2005@gmail.com to be added to the closed test.
+
+## What it does
+
+- **Automatic run and lift detection** from GPS, with the barometer where the phone has one. Queues
+  and lunch are kept out of your skiing time. How it works: [docs/detection.md](docs/detection.md).
+- **Speed, vertical, distance and time** for each run and the whole day, live and afterwards, with
+  speed and altitude profiles.
+- **Offline piste and lift maps** for any ski area mapped in OpenStreetMap: save an area once, use it
+  with no signal.
+- **Directions by piste and lift**, worked out on the phone: fastest or easiest, black pistes left
+  out if you prefer, and when to leave for the last lift.
+- **Friend groups**: join with a code, see everyone live on the map, set a meet-up point, send a
+  status. No account. The server forgets positions after 2 hours.
+- **History**: season totals against last season, personal bests, days by month.
+- **Apple Health and Health Connect** (optional): heart rate on your runs, each day saved as a workout.
+- **Export**: GPX for a day or for everything, GPX import, and a ready file for uploading a day to
+  Strava.
+
+<p>
+  <img src="site/assets/img/day-360.webp" width="180" alt="Day summary: vertical, runs, distance, top speed and time split">
+  <img src="site/assets/img/directions-360.webp" width="180" alt="Directions by piste and lift with steps and arrival time">
+  <img src="site/assets/img/history-360.webp" width="180" alt="History: season totals and days by month">
+</p>
+
+## Privacy
+
+Recorded days stay on your phone unless you export them. There is no advertising and no analytics,
+and nothing needs an account. Friend groups share your position only while you record with sharing
+on; the server keeps the latest position and a short trail and forgets positions after 2 hours. The
+app's Settings → About → *What leaves this phone* lists every server it talks to. Full details:
+[privacy policy](https://ski-tracker.maxkendall.com/privacy/) (source:
+[docs/privacy-policy.md](docs/privacy-policy.md)).
+
+## Building from source
+
+A Flutter app (one codebase in `lib/`) with a small dependency-free Node server for friend groups in
+`server/` and the website in `site/`. In short: `flutter pub get && flutter test`, then
+`flutter build apk --release`. The details are under [Build and test](#build-and-test) below. The
+rest of this page is for developers and testers.
+
+## Features in detail
 
 - **Background recording.** Android: a foreground service (type `location`) with its own Dart
   isolate owns the GPS stream and writes every fix straight to SQLite, so recording carries on when
@@ -69,25 +131,32 @@ optional accounts in `server/`.
 - Dark, high-contrast UI with big numbers. Everything except friends, the forecast, the optional
   backup and fetching new map data works with no signal at all.
 
-## Install
+## Install (testers and developers)
 
-Builds are published as **GitHub Releases** of this repo (also reachable from the GitHub mobile app:
-repo → *Releases*). Since v1.2.3 (9 Dec 2026) a release has these files:
+For most people: Google Play (closed testing until the production release, expected around early
+January 2027) or, once Apple has approved it, the App Store. See [Get the app](#get-the-app) at the
+top. This section is for testers and developers.
+
+Builds are also published as **GitHub Releases** of this public repo (also reachable from the GitHub
+mobile app: repo → *Releases*). Since v1.2.3 (9 Dec 2026) a release has these files:
 
 | File | For |
 | --- | --- |
 | `ski-tracker-X.Y.Z.aab` | Google Play only (an app bundle; it cannot be installed directly). See [Google Play internal testing](#google-play-internal-testing). |
 | `ski-tracker-X.Y.Z-ios-unsigned.ipa` | iPhone, after re-signing (below). Added by the iOS release workflow when it runs for the release. |
 
-No APKs are built any more: on Android the app is installed from Google Play, where CI uploads each
-release to the internal testing track. The AAB is signed with the release key. A Build run also
+No APKs are built any more: on Android the app is installed from Google Play. CI uploads each
+release to the internal testing track; from there the owner promotes it to the closed test (and,
+later, to production) in Play Console. The AAB is signed with the release key. A Build run also
 leaves the signed AAB as a workflow artifact (*Actions* → the run → *Artifacts*). Releases up to
 v1.2.2 also carry `ski-tracker-X.Y.Z-arm64.apk` and `ski-tracker-X.Y.Z-universal.apk`, signed with
 the same key.
 
 ### Android (OnePlus and others)
 
-1. Install Fall Line from Google Play; updates come from there. A phone that still has an APK from
+1. Install Fall Line from [Google Play](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker)
+   (while the app is in closed testing, your Google account must be on the testers list; opt in at
+   https://play.google.com/apps/testing/com.maxkendall.skitracker). Updates come from there. A phone that still has an APK from
    a Release up to v1.2.2 cannot be updated from Play: Google signs what Play delivers with its own
    key (see [Google Play internal testing](#google-play-internal-testing)), so the APK has to be
    uninstalled first, and **uninstalling deletes the recorded days**. Run **Settings → Export all
@@ -115,11 +184,16 @@ the same key.
 
 Do a 20-minute test walk with the screen off before relying on it for a ski day.
 
-### iPhone (SideStore)
+### iPhone (SideStore, for testers until the App Store release)
 
-Each GitHub Release includes an unsigned IPA. Because this repo is private, SideStore cannot
-download it from GitHub, so each version tag also publishes the IPA and an [AltStore / SideStore
-source](https://faq.altstore.io/developers/make-a-source) to:
+The app was submitted to the App Store on 15 December 2026 and is awaiting review; once it is
+approved, install it from the [App Store](https://apps.apple.com/app/id6847429282). TestFlight builds
+are uploaded by CI (see [server/README-infra.md](server/README-infra.md)). Until then, or to run a
+build of your own, SideStore works:
+
+Each GitHub Release includes an unsigned IPA. Each release also publishes the IPA and an
+[AltStore / SideStore source](https://faq.altstore.io/developers/make-a-source) on the project's
+server, so that SideStore gets a stable URL and an update feed:
 
 - Source: `https://ski-tracker.maxkendall.com/ios/source.json`
 - IPA: `https://ski-tracker.maxkendall.com/ios/ski-tracker-X.Y.Z.ipa`
@@ -138,7 +212,7 @@ your Apple ID, and on iOS 16+ turn on *Settings → Privacy & Security → Devel
 `https://ski-tracker.maxkendall.com/ios/source.json` (or open the `sidestore://` link above while
 SideStore is already installed). Install Fall Line: Ski Tracker from that source.
 
-**Updates:** after a Release is published (automatically from `main`, or from a version tag), SideStore shows an Update button. One tap, no PC.
+**Updates:** after a Release is published (by a manual Build run, or a GitHub Release published by hand), SideStore shows an Update button. One tap, no PC.
 SideStore also re-signs the app every 7 days on the phone. Do not delete the app to update — that
 wipes recorded days. A free Apple ID allows at most three sideloaded apps (SideStore counts as one).
 
@@ -241,6 +315,7 @@ server/          Node 20 server for friend groups and optional accounts (zero de
                  tests, simulator
 docs/            how detection works and how it was evaluated, the privacy policy (and its
                  public page, privacy/), store listing and form answers (store/)
+site/            the public website (static, built by site/build.mjs; see site/README.md)
 tool/            analyze_gpx.dart (inspect a recording), shots.sh (render every screen),
                  make_lift_sounds.py (the lift warnings' chimes)
 test/            Dart tests, the synthetic ski-day generator, screenshot tests (test/shots/)
@@ -257,6 +332,7 @@ flutter build apk --release                   # build/app/outputs/flutter-apk/ap
 # Play AAB: versionCode must be 2000 + (X×10000+Y×100+Z), e.g. v1.0.4 → 12004
 flutter build appbundle --release --build-name=1.0.4 --build-number=12004
 node --test server/test/*.test.js
+node site/build.mjs && node site/check.mjs      # the website, into site/dist/ (see site/README.md)
 ```
 
 Since 8 Dec 2026, pushes to `main` or a `claude/**` branch and pull requests only run tests, in
