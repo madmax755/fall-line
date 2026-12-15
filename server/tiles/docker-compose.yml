@@ -1,14 +1,17 @@
 # tileserver-gl for the Fall Line base map. Started by build-basemap.sh
 # (docker compose -f this-file -p ski-tiles up -d); see README.md here.
 #
-# Only reachable from this machine (127.0.0.1:3078); nginx is the way in.
+# Runs in Proxmox CT 110 "ski-tiles" (192.168.0.209). Port 3078 is published
+# on the guest's interfaces because nginx on server1 (192.168.0.151) is the
+# way in; a DOCKER-USER firewall rule on CT 110 lets only server1 reach it.
+# Without that rule anyone on the LAN can ask the renderer directly.
 services:
   tileserver:
     image: maptiler/tileserver-gl:v5.7.0
     container_name: ski-tiles
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3078:8080"
+      - "3078:8080"
     volumes:
       # config.json, styles/, fonts/, sprites/, *.pmtiles: all written by
       # build-basemap.sh. The container cannot change any of it.
