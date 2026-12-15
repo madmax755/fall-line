@@ -726,7 +726,9 @@ void main() {
       await reveal(tester, find.text('Export all days'));
       await tester.tap(find.text('Export all days'));
       await tester.pump();
-      await settleFiles(tester, rounds: 20);
+      // The export reads the database and files in real time; wait for its
+      // answer rather than a fixed number of rounds, which a busy machine outlasts.
+      await settleFilesUntil(tester, () => find.text('No recorded days yet.').evaluate().isNotEmpty);
       expect(find.text('No recorded days yet.'), findsOneWidget);
       expect(shared, isEmpty);
     });
@@ -757,7 +759,7 @@ void main() {
       await reveal(tester, find.text('Export all days'));
       await tester.tap(find.text('Export all days'));
       await tester.pump();
-      await settleFiles(tester, rounds: 20);
+      await settleFilesUntil(tester, () => find.textContaining('Could not export').evaluate().isNotEmpty);
       expect(find.textContaining('Could not export'), findsOneWidget);
       expect(shared, isEmpty);
       expect(find.text('One zip with a GPX track of every recorded day'), findsOneWidget);
