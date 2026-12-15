@@ -172,4 +172,6 @@ It refuses to send until the key file is live on the site.
 The screenshots are the App Store set (iPhone 6.9"), resized to WebP. To regenerate after the store
 screenshots or the icon change: `python3 site/tools/make-images.py --shots <dir> --icon <png>`
 (defaults are the paths on the build machine). It also redraws `public/og.png` (1200×630) and the
-favicons; `--og-only` redraws just the share picture. `public/favicon.svg` is drawn by hand to match the icon.
+favicons; `--og-only` redraws just the share picture. The favicons, `public/favicon.svg` and
+`assets/img/icon-96.png` are also written straight from the app icon's SVG by
+`python3 tool/make_icon.py --copies`, which leaves `og.png` alone.

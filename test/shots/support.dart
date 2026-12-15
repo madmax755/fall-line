@@ -9,7 +9,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skitracker/core/format.dart';
@@ -266,6 +268,18 @@ Future<void> shot(WidgetTester tester, String name) async {
   final file = File('${shotDir!}/$name.png');
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(png!);
+}
+
+/// Frame the map on screen the way a person would: a small drag (so the map
+/// stops following, as it does for a real pan), then the camera put at
+/// [center] and [zoom]. For store shots that need a better view than the
+/// default one; the map data is untouched.
+Future<void> frameMap(WidgetTester tester, LatLng center, double zoom) async {
+  final map = find.byType(FlutterMap);
+  await tester.drag(map, const Offset(0, -30));
+  await settleShot(tester);
+  tester.widget<FlutterMap>(map).mapController!.move(center, zoom);
+  await settleShot(tester);
 }
 
 /// A classified synthetic ski day (4 runs, 4 lifts, lunch, GPS outage).

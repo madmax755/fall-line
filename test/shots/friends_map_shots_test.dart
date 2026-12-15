@@ -76,6 +76,22 @@ void main() {
     }, skip: skipShots != null);
   }
 
+  testWidgets('map with a group: the meet-up, framed for the store', (tester) async {
+    // 'map_group_meetup_night' zoomed out about a step so the pin, Jo,
+    // Priya, Samantha and Tom are all on the map.
+    shotPhone(tester);
+    final a = await _app(tester, members: crew(), meetup: crewMeetup());
+    a.shot.tracking
+      ..day = syntheticDayAnalysis()
+      ..poke();
+    await _openMap(tester);
+    await tester.ensureVisible(_chip('Top of Roc 1'));
+    await tester.tap(_chip('Top of Roc 1'));
+    await settleShot(tester);
+    await frameMap(tester, const LatLng(45.3215, 6.5418), 13.6);
+    await _snap(tester, 'store_friends_map');
+  }, skip: skipShots != null);
+
   testWidgets('map with a group: twelve friends on a small phone', (tester) async {
     shotPhone(tester, size: const Size(320, 568));
     await _app(tester, members: bigCrew(), meetup: crewMeetup());

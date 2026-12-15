@@ -1,76 +1,99 @@
 #!/usr/bin/env python3
-"""Draws the launcher icon sources (needs Pillow):
+"""Renders the launcher icon from its SVG sources (needs cairosvg and Pillow).
 
-  assets/icon/icon.png             full icon, 1024 px (iOS, legacy Android)
-  assets/icon/icon_foreground.png  glyph only, transparent, inside the adaptive safe zone
-  assets/icon/icon_monochrome.png  same glyph for Android 13 themed icons
+The drawing lives in assets/icon/*.svg (1024 x 1024):
+
+  icon.svg             full icon: gradient, two peaks, S-shaped ski track
+  icon_background.svg  the gradient alone (Android adaptive background)
+  icon_foreground.svg  the glyph alone, transparent, sized for the adaptive safe zone
+                       once flutter_launcher_icons insets it by 16%
+  icon_monochrome.svg  the glyph's silhouette for Android 13 themed icons, with
+                       the track as a hole
+
+The track is drawn twice: as a 50 px stroke with a round cap just below the
+summit, and as the outline of that stroke cut out of the white peak with
+fill-rule="evenodd". The cut-out keeps the track's edges free of an
+anti-aliased white halo, and it needs no SVG mask, which cairosvg does not
+support. If you change the track or the
+peaks, change both in icon.svg, icon_foreground.svg and icon_monochrome.svg.
+
+  python3 tool/make_icon.py           writes assets/icon/icon.png (RGB, no alpha),
+                                      icon_background.png, icon_foreground.png,
+                                      icon_monochrome.png
+  python3 tool/make_icon.py --copies  also the store and website copies:
+                                      docs/store/assets/app-store-icon-1024.png,
+                                      docs/store/assets/play-icon-512.png,
+                                      site/public/{favicon.svg,favicon.ico,icon-192.png,
+                                      icon-512.png,apple-touch-icon.png},
+                                      site/assets/img/icon-96.png
 
 Then run:  dart run flutter_launcher_icons
 """
-import math
+import argparse
+import io
 import os
-from PIL import Image, ImageDraw
+import re
 
-S = 1024
-K = 4  # supersampling
-TOP = (10, 58, 92)      # dark blue
-BOTTOM = (12, 110, 122)  # teal
-OUT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'icon')
+import cairosvg
+from PIL import Image
 
-
-def background():
-    img = Image.new('RGB', (S, S))
-    px = img.load()
-    for y in range(S):
-        f = y / (S - 1)
-        c = tuple(round(TOP[i] + (BOTTOM[i] - TOP[i]) * f) for i in range(3))
-        for x in range(S):
-            px[x, y] = c
-    return img
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+ICON = os.path.join(ROOT, 'assets', 'icon')
 
 
-def glyph(scale, track_fill):
-    """White mountain with an S-shaped ski track, on transparent. `scale` 1.0 fills
-    about 70% of the canvas; `track_fill` is what the track is painted with."""
-    n = S * K
-    img = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
+def render(svg, size, rgb=False):
+    png = cairosvg.svg2png(url=svg, output_width=size, output_height=size)
+    im = Image.open(io.BytesIO(png)).convert('RGBA')
+    return im.convert('RGB') if rgb else im
 
-    def P(x, y):  # design coordinates -1..1 around the centre
-        return (n / 2 + x * scale * n / 2, n / 2 + y * scale * n / 2)
 
-    white = (255, 255, 255, 255)
-    # Back peak (right, smaller) then main peak.
-    d.polygon([P(0.12, 0.52), P(0.44, -0.18), P(0.74, 0.52)], fill=(255, 255, 255, 190))
-    d.polygon([P(-0.72, 0.52), P(-0.10, -0.56), P(0.52, 0.52)], fill=white)
-    # Ski track: a widening S from the summit to the foot of the main peak.
-    pts = []
-    for i in range(0, 201):
-        t = i / 200
-        y = -0.50 + t * 1.02
-        x = -0.10 + math.sin(t * math.pi * 2.6) * (0.03 + 0.17 * t)
-        pts.append((x, y, 0.016 + 0.022 * t))
-    for x, y, r in pts:
-        cx, cy = P(x, y)
-        rr = r * scale * n / 2
-        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=track_fill)
-    return img.resize((S, S), Image.LANCZOS)
+def save(im, *path):
+    out = os.path.join(ROOT, *path)
+    im.save(out, optimize=True)
+    print('wrote', os.path.relpath(out, ROOT))
+
+
+def launcher():
+    save(render(os.path.join(ICON, 'icon.svg'), 1024, rgb=True), 'assets', 'icon', 'icon.png')
+    save(render(os.path.join(ICON, 'icon_background.svg'), 1024, rgb=True), 'assets', 'icon', 'icon_background.png')
+    for name in ('icon_foreground', 'icon_monochrome'):
+        save(render(os.path.join(ICON, name + '.svg'), 1024), 'assets', 'icon', name + '.png')
+
+
+def favicon_svg():
+    """icon.svg with rounded corners (22% radius), comments dropped."""
+    with open(os.path.join(ICON, 'icon.svg')) as f:
+        text = re.sub(r'<!--.*?-->\n?', '', f.read(), flags=re.S)
+    body = text[text.index('>') + 1:text.rindex('</svg>')].strip()
+    body = body.replace('</defs>', '<clipPath id="round"><rect width="1024" height="1024" rx="225"/></clipPath>\n</defs>', 1)
+    head, rest = body.split('</defs>', 1)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">\n'
+            f'{head}</defs>\n<g clip-path="url(#round)">{rest.rstrip()}\n</g>\n</svg>\n')
+
+
+def copies():
+    full = os.path.join(ICON, 'icon.svg')
+    save(render(full, 1024, rgb=True), 'docs', 'store', 'assets', 'app-store-icon-1024.png')
+    save(render(full, 512, rgb=True), 'docs', 'store', 'assets', 'play-icon-512.png')
+    for size, name in ((512, 'icon-512.png'), (192, 'icon-192.png'), (180, 'apple-touch-icon.png')):
+        save(render(full, size, rgb=True), 'site', 'public', name)
+    save(render(full, 96, rgb=True), 'site', 'assets', 'img', 'icon-96.png')
+    ico = os.path.join(ROOT, 'site', 'public', 'favicon.ico')
+    render(full, 48, rgb=True).save(ico, sizes=[(16, 16), (32, 32), (48, 48)])
+    print('wrote', os.path.relpath(ico, ROOT))
+    out = os.path.join(ROOT, 'site', 'public', 'favicon.svg')
+    with open(out, 'w') as f:
+        f.write(favicon_svg())
+    print('wrote', os.path.relpath(out, ROOT))
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
-    bg = background()
-    mid = tuple(round((TOP[i] + BOTTOM[i]) / 2) for i in range(3)) + (255,)
-
-    full = bg.convert('RGBA')
-    full.alpha_composite(glyph(0.92, mid))
-    full.convert('RGB').save(os.path.join(OUT, 'icon.png'))
-
-    # flutter_launcher_icons insets these by 16%, which lands the glyph inside the
-    # adaptive-icon safe zone (inner 66%).
-    glyph(0.85, mid).save(os.path.join(OUT, 'icon_foreground.png'))
-    bg.save(os.path.join(OUT, 'icon_background.png'))
-    glyph(0.85, (0, 0, 0, 0)).save(os.path.join(OUT, 'icon_monochrome.png'))
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p.add_argument('--copies', action='store_true', help='also write the store and website copies')
+    a = p.parse_args()
+    launcher()
+    if a.copies:
+        copies()
 
 
 if __name__ == '__main__':
