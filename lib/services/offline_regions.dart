@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/server_hosts.dart' show canonicalBaseTileUrl;
 import '../core/tile_math.dart';
 import '../data/settings.dart';
 import 'app.dart';
@@ -108,7 +109,9 @@ class OfflineRegion {
       base: j['base'] != false,
       createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
       complete: j['complete'] == true,
-      baseUrl: (j['baseUrl'] ?? defaultBaseTileUrl).toString(),
+      // Saved with the server's old address: the same tiles, so the area
+      // carries on from the new one with nothing stale.
+      baseUrl: canonicalBaseTileUrl((j['baseUrl'] ?? defaultBaseTileUrl).toString()),
     );
   }
 

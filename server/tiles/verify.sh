@@ -1,7 +1,7 @@
 #!/bin/bash
 # Check the tile service from the outside, as the app sees it.
 #
-#   ./verify.sh [base-url]        default https://ski-tracker.maxkendall.com
+#   ./verify.sh [base-url]        default https://falllineapp.co.uk
 #
 # Needs no privileges and changes nothing. Exit status 0 only if all pass.
 set -uo pipefail

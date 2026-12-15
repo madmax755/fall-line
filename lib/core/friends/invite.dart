@@ -1,3 +1,4 @@
+import '../server_hosts.dart';
 import 'models.dart';
 
 /// Inviting people to a group: the link and text to share, and reading a code
@@ -37,7 +38,7 @@ String _base(String serverUrl) {
 ///
 /// Only servers that list [ServerFeature.invite] serve that page; for an older
 /// one share [inviteShareText] with `withLink: false` instead.
-String inviteUrl(GroupCredentials c) => '${_base(c.serverUrl)}/j/${normaliseGroupCode(c.code) ?? c.code}';
+String inviteUrl(GroupCredentials c) => '${canonicalServerUrl(_base(c.serverUrl))}/j/${normaliseGroupCode(c.code) ?? c.code}';
 
 /// A message to send to friends through the share sheet.
 ///
@@ -108,7 +109,9 @@ Invite? parseInvite(String text) {
       // Not valid escaping: try it as it is.
     }
     final code = normaliseGroupCode(raw);
-    if (code != null) return Invite(code, serverUrl: _base(m.group(1)!));
+    // A link to the app's own server, at either of its addresses, names
+    // [defaultServerUrl].
+    if (code != null) return Invite(code, serverUrl: canonicalServerUrl(_base(m.group(1)!)));
   }
 
   // 2. Nothing but a code.

@@ -7,11 +7,11 @@ on an offline piste map drawn from OpenStreetMap, gives directions by piste and 
 group of friends see each other on the mountain. No adverts, no in-app purchases, no subscription and
 no account.
 
-**🌐 Website: [ski-tracker.maxkendall.com](https://ski-tracker.maxkendall.com/)** ·
-[FAQ](https://ski-tracker.maxkendall.com/faq/) ·
-[Guides](https://ski-tracker.maxkendall.com/guides/) ·
-[Ski tracking apps compared](https://ski-tracker.maxkendall.com/compare/) ·
-[Privacy policy](https://ski-tracker.maxkendall.com/privacy/)
+**🌐 Website: [falllineapp.co.uk](https://falllineapp.co.uk/)** ·
+[FAQ](https://falllineapp.co.uk/faq/) ·
+[Guides](https://falllineapp.co.uk/guides/) ·
+[Ski tracking apps compared](https://falllineapp.co.uk/compare/) ·
+[Privacy policy](https://falllineapp.co.uk/privacy/)
 
 <p>
   <img src="site/assets/img/track-360.webp" width="180" alt="Track screen while skiing: live speed, the current run and today's totals">
@@ -28,8 +28,8 @@ no account.
 | iPhone (iOS 15 or later) | **Submitted to the App Store on 15 December 2026, awaiting Apple's review.** Not downloadable there yet | [App Store](https://apps.apple.com/app/id6847429282) (live once approved) |
 
 The app is free on both. Package and bundle id: `com.maxkendall.skitracker`. The current status is
-always on [the website](https://ski-tracker.maxkendall.com/). If the Play beta says it is not
-available for your account, email kendallmdk2005@gmail.com to be added to the closed test.
+always on [the website](https://falllineapp.co.uk/). If the Play beta says it is not
+available for your account, email support@falllineapp.co.uk to be added to the closed test.
 
 ## What it does
 
@@ -60,7 +60,7 @@ Recorded days stay on your phone unless you export them. There is no advertising
 and nothing needs an account. Friend groups share your position only while you record with sharing
 on; the server keeps the latest position and a short trail and forgets positions after 2 hours. The
 app's Settings → About → *What leaves this phone* lists every server it talks to. Full details:
-[privacy policy](https://ski-tracker.maxkendall.com/privacy/) (source:
+[privacy policy](https://falllineapp.co.uk/privacy/) (source:
 [docs/privacy-policy.md](docs/privacy-policy.md)).
 
 ## Building from source
@@ -267,7 +267,7 @@ so it is checked on every test run.
   you export them, send a day to Strava or sign in to an account (below).
 - An older server keeps working with a newer app and the other way round: features the server does
   not have are simply not shown.
-- Server address is under Settings → Advanced (default `https://ski-tracker.maxkendall.com`). See
+- Server address is under Settings → Advanced (default `https://falllineapp.co.uk`). See
   [`server/README.md`](server/README.md) for the API and deployment (copy `server.js` and restart;
   no migration).
 
@@ -280,7 +280,7 @@ so it is checked on every test run.
   server has to give it an SMTP provider and switch accounts on (see
   [`server/README.md`](server/README.md)). On a server without that, the app shows no account
   feature. The server is the one used for friend groups (Settings → Advanced, default
-  `https://ski-tracker.maxkendall.com`), and it can be self-hosted.
+  `https://falllineapp.co.uk`), and it can be self-hosted.
 - **Signing in:** an email address and a six-digit code sent to it. No password. The address is
   used only to send the codes.
 - **What is sent:** while you are signed in, each finished ski day: the full GPS track of the day
@@ -499,7 +499,7 @@ run `./gradlew --stop` in `android/` after building.
 - Walking around at more than 1 m/s between lifts counts towards "skiing" time.
 - Days are split at local midnight; phone time-zone changes mid-trip can move a late run to the
   neighbouring day.
-- **Map tiles** come from the app's own server (`ski-tracker.maxkendall.com/tiles/`), not from
+- **Map tiles** come from the app's own server (`falllineapp.co.uk/tiles/`), not from
   OpenStreetMap's tile servers: the base map is drawn there from OpenStreetMap data (a Protomaps
   extract), relief is the Mapzen Terrain Tiles handed on by the same server, and both may be saved
   for offline use (a download is capped at 4000 tiles). The base map has full detail in the Alps,

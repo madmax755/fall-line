@@ -12,14 +12,10 @@ import '../core/heart_zones.dart';
 import '../core/pace.dart';
 import '../core/review_prompt_policy.dart';
 import '../core/route_places.dart';
+import '../core/server_hosts.dart';
 
 export '../core/osm_tile_hosts.dart';
-
-const defaultServerUrl = 'https://ski-tracker.maxkendall.com';
-
-/// The base map: PNG tiles drawn on the app's own server from OpenStreetMap
-/// data (a Protomaps extract). See `server/tiles/README.md`.
-const defaultBaseTileUrl = '$defaultServerUrl/tiles/base/{z}/{x}/{y}.png';
+export '../core/server_hosts.dart' show defaultServerUrl, defaultBaseTileUrl, legacyDefaultServerUrl;
 
 /// Android reports height above the WGS84 ellipsoid, which in the French Alps
 /// is about 51 m more than height above sea level. iOS already reports MSL.
@@ -203,7 +199,9 @@ class AppSettings extends ChangeNotifier {
   void _read() {
     group = null;
     displayName = _prefs.getString('displayName') ?? '';
-    serverUrl = _prefs.getString('serverUrl') ?? defaultServerUrl;
+    // The old address of the app's own server (stored by older versions, or
+    // typed in) is read as the present one; a server of the user's own stays.
+    serverUrl = canonicalServerUrl(_prefs.getString('serverUrl') ?? defaultServerUrl);
     sharingEnabled = _prefs.getBool('sharingEnabled') ?? true;
     weatherEnabled = _prefs.getBool('weatherEnabled') ?? true;
     useMiles = _prefs.getBool('useMiles') ?? false;
@@ -215,7 +213,7 @@ class AppSettings extends ChangeNotifier {
     final typedOffset = _prefs.getDouble('geoidOffsetM');
     geoidOffsetIsManual = typedOffset != null;
     geoidOffsetM = typedOffset ?? (Platform.isAndroid ? defaultAndroidGeoidOffsetM : 0);
-    baseTileUrl = _prefs.getString('baseTileUrl') ?? defaultBaseTileUrl;
+    baseTileUrl = canonicalBaseTileUrl(_prefs.getString('baseTileUrl') ?? defaultBaseTileUrl);
     final staleBefore = _prefs.getInt('baseTilesStaleBefore');
     baseTilesStaleBefore = staleBefore == null ? null : DateTime.fromMillisecondsSinceEpoch(staleBefore);
     showPisteOverlay = _prefs.getBool('showPisteOverlay') ?? true;
@@ -279,7 +277,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   Future<void> setServerUrl(String v) async {
-    serverUrl = v.trim().isEmpty ? defaultServerUrl : v.trim();
+    serverUrl = v.trim().isEmpty ? defaultServerUrl : canonicalServerUrl(v.trim());
     await _prefs.setString('serverUrl', serverUrl);
     notifyListeners();
   }
@@ -380,7 +378,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   Future<void> setBaseTileUrl(String v) async {
-    final url = v.trim().isEmpty ? defaultBaseTileUrl : v.trim();
+    final url = v.trim().isEmpty ? defaultBaseTileUrl : canonicalBaseTileUrl(v.trim());
     if (url != baseTileUrl) {
       // Tiles already on the phone were drawn by the other server.
       baseTilesStaleBefore = DateTime.now();

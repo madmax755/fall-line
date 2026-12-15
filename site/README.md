@@ -1,6 +1,6 @@
 # Fall Line website
 
-The public site at https://ski-tracker.maxkendall.com/ : twelve pages, a 404 page, and the files search
+The public site at https://falllineapp.co.uk/ (canonical; the old host https://ski-tracker.maxkendall.com 301s its HTML pages here) : twelve pages, a 404 page, and the files search
 engines and AI assistants read (`sitemap.xml`, `robots.txt`, `llms.txt`, `llms-full.txt`, JSON-LD).
 Plain HTML and one stylesheet. No JavaScript, no web fonts, no npm dependencies.
 

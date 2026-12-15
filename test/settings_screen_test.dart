@@ -520,7 +520,7 @@ void main() {
       await settle(tester);
       // Host names as they are written, not in capitals.
       expect(find.textContaining('api.open-meteo.com', findRichText: true), findsOneWidget);
-      expect(find.textContaining('ski-tracker.maxkendall.com', findRichText: true), findsWidgets);
+      expect(find.textContaining('falllineapp.co.uk', findRichText: true), findsWidgets);
       expect(find.textContaining('tile.openstreetmap.org', findRichText: true), findsNothing);
       expect(find.text('You are not in a group: nothing is sent.'), findsOneWidget);
       // Health data, and the way worked out for directions.
@@ -570,7 +570,7 @@ void main() {
       final credits = dataCredits(baseTileUrl: defaultBaseTileUrl);
       final all = credits.map((c) => '${c.use} ${c.credit} ${c.detail}').join(' ');
       for (final name in [
-        'OpenStreetMap contributors', 'Open Database Licence', 'Protomaps', 'ski-tracker.maxkendall.com', //
+        'OpenStreetMap contributors', 'Open Database Licence', 'Protomaps', 'falllineapp.co.uk', //
         'Overpass', 'Mapzen', 'AWS', 'SRTM', 'Copernicus', 'Kartverket', 'Open-Meteo', 'CC BY 4.0', 'EGM96',
       ]) {
         expect(all, contains(name));
@@ -600,6 +600,12 @@ void main() {
         expect(flows.singleWhere((f) => f.purpose == 'The map').hosts, [Uri.parse(defaultServerUrl).host]);
         expect(flows.singleWhere((f) => f.purpose == 'Relief shading on the map').hosts,
             [Uri.parse(defaultServerUrl).host]);
+        // Strava sends the skier back to the callback registered with it, on
+        // the server's old address.
+        expect(flows.singleWhere((f) => f.purpose == 'Strava').hosts,
+            ['www.strava.com', 'ski-tracker.maxkendall.com', Uri.parse(defaultServerUrl).host]);
+        expect(dataFlows(await load({'serverUrl': 'https://ski.example.org'})).singleWhere((f) => f.purpose == 'Strava').hosts,
+            ['www.strava.com', 'ski.example.org']);
         for (final gone in ['tile.openstreetmap.org', 's3.amazonaws.com', 'tiles.opensnowmap.org']) {
           expect(listed, isNot(contains(gone)));
         }

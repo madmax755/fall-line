@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:skitracker/core/friends/invite.dart';
 import 'package:skitracker/core/friends/models.dart';
 
-GroupCredentials creds({String serverUrl = 'https://ski-tracker.maxkendall.com', String name = 'Menuires crew', String code = '7KQ2-M4XD'}) =>
+GroupCredentials creds({String serverUrl = 'https://falllineapp.co.uk', String name = 'Menuires crew', String code = '7KQ2-M4XD'}) =>
     GroupCredentials(serverUrl: serverUrl, code: code, groupName: name, groupToken: 't', memberId: 'm', memberSecret: 's');
 
 void main() {
@@ -29,14 +29,14 @@ void main() {
   });
 
   test('invite link and share text', () {
-    expect(inviteUrl(creds()), 'https://ski-tracker.maxkendall.com/j/7KQ2-M4XD');
+    expect(inviteUrl(creds()), 'https://falllineapp.co.uk/j/7KQ2-M4XD');
     expect(inviteUrl(creds(serverUrl: 'http://127.0.0.1:3077/')), 'http://127.0.0.1:3077/j/7KQ2-M4XD');
     expect(inviteUrl(creds(serverUrl: 'ski.example', code: '7kq2m4xd')), 'https://ski.example/j/7KQ2-M4XD');
 
     final text = inviteShareText(creds());
     expect(
         text,
-        'Join my ski group "Menuires crew" on Fall Line: Ski Tracker: https://ski-tracker.maxkendall.com/j/7KQ2-M4XD\n'
+        'Join my ski group "Menuires crew" on Fall Line: Ski Tracker: https://falllineapp.co.uk/j/7KQ2-M4XD\n'
         'Or open Friends, tap "Join with a code" and enter the code 7KQ2-M4XD');
     // For a server without the invite page: the code only, no link to a 404.
     final plain = inviteShareText(creds(), withLink: false);
@@ -72,6 +72,10 @@ void main() {
       '7KQ2-M4XD',
       '7kq2m4xd',
       ' 7kq2 m4xd ',
+      'https://falllineapp.co.uk/j/7KQ2-M4XD',
+      'https://www.falllineapp.co.uk/j/7KQ2-M4XD',
+      'falllineapp.co.uk/j/7kq2m4xd',
+      'Come skiing! https://falllineapp.co.uk/j/7KQ2-M4XD.',
       'https://ski-tracker.maxkendall.com/j/7KQ2-M4XD',
       'https://ski-tracker.maxkendall.com/j/7kq2m4xd',
       'https://ski-tracker.maxkendall.com/j/7KQ2-M4XD/',
@@ -94,7 +98,7 @@ void main() {
       expect(extractInviteCode(text), expected, reason: text);
     }
     // The server comes with a link, and only with a link.
-    expect(parseInvite('https://ski-tracker.maxkendall.com/j/7KQ2-M4XD')!.serverUrl, 'https://ski-tracker.maxkendall.com');
+    expect(parseInvite('https://falllineapp.co.uk/j/7KQ2-M4XD')!.serverUrl, 'https://falllineapp.co.uk');
     expect(parseInvite('ski.example/j/7KQ2-M4XD')!.serverUrl, 'https://ski.example');
     expect(parseInvite('http://10.0.0.5:3077/j/7KQ2-M4XD')!.serverUrl, 'http://10.0.0.5:3077');
     expect(parseInvite('https://example.org/ski/j/7KQ2-M4XD')!.serverUrl, 'https://example.org/ski');
@@ -117,6 +121,8 @@ void main() {
       'https://ski-tracker.maxkendall.com/',
       'https://ski-tracker.maxkendall.com/j/',
       'https://ski-tracker.maxkendall.com/j/nope',
+      'https://falllineapp.co.uk/',
+      'https://falllineapp.co.uk/j/nope',
       'https://example.com/jobs/12345678',
       'https://youtu.be/dQw4w9Wg and more',
       'mail me at ski4ever@example.com',
@@ -128,5 +134,34 @@ void main() {
     ]) {
       expect(parseInvite(text), isNull, reason: text);
     }
+  });
+
+  test('invite links on either address of the app\'s server name the present one', () {
+    for (final link in [
+      'https://falllineapp.co.uk/j/7KQ2-M4XD',
+      'https://www.falllineapp.co.uk/j/7KQ2-M4XD',
+      'falllineapp.co.uk/j/7KQ2-M4XD',
+      'https://ski-tracker.maxkendall.com/j/7KQ2-M4XD',
+      'HTTPS://SKI-TRACKER.MAXKENDALL.COM/J/7KQ2-M4XD',
+      'ski-tracker.maxkendall.com/j/7kq2m4xd',
+      'Join my ski group on Fall Line: Ski Tracker: https://ski-tracker.maxkendall.com/j/7KQ2-M4XD\nOr open Friends',
+    ]) {
+      final invite = parseInvite(link)!;
+      expect(invite.code, '7KQ2-M4XD', reason: link);
+      expect(invite.serverUrl, 'https://falllineapp.co.uk', reason: link);
+    }
+    // Another server, even one with a similar name, stays as it is.
+    expect(parseInvite('https://ski-tracker.example.com/j/7KQ2-M4XD')!.serverUrl, 'https://ski-tracker.example.com');
+    expect(parseInvite('https://falllineapp.co.uk/ski/j/7KQ2-M4XD')!.serverUrl, 'https://falllineapp.co.uk/ski');
+  });
+
+  test('a group made at the old address shares links on the new one', () {
+    final old = GroupCredentials.fromJson(creds(serverUrl: 'https://ski-tracker.maxkendall.com/').toJson())!;
+    expect(old.serverUrl, 'https://falllineapp.co.uk');
+    expect(inviteUrl(old), 'https://falllineapp.co.uk/j/7KQ2-M4XD');
+    expect(inviteUrl(creds(serverUrl: 'https://ski-tracker.maxkendall.com')), 'https://falllineapp.co.uk/j/7KQ2-M4XD');
+    // A server of the user's own is kept.
+    expect(GroupCredentials.fromJson(creds(serverUrl: 'https://ski.example').toJson())!.serverUrl, 'https://ski.example');
+    expect(inviteUrl(creds(serverUrl: 'https://ski.example/')), 'https://ski.example/j/7KQ2-M4XD');
   });
 }

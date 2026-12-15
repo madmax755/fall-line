@@ -1,6 +1,7 @@
 name: Deploy site
 
-# The public website (site/): https://ski-tracker.maxkendall.com/
+# The public website (site/): https://falllineapp.co.uk/ (canonical; the old host
+# https://ski-tracker.maxkendall.com 301s its HTML pages there)
 #
 # Pushes to main that touch site/ (or this workflow) build the static site,
 # check it and copy it to /var/www/ski-tracker-site on server1, where nginx
@@ -34,7 +35,7 @@ concurrency:
 
 env:
   SITE_DIR: /var/www/ski-tracker-site
-  SITE_URL: https://ski-tracker.maxkendall.com
+  SITE_URL: https://falllineapp.co.uk
 
 jobs:
   build-and-deploy:

@@ -363,7 +363,7 @@ void main() {
       expect(isOsmTileHost('https://tile.openstreetmap.org.example.com/{z}/{x}/{y}.png'), isFalse);
       expect(isOsmTileHost(terrainTileUrl), isFalse);
       expect(isOsmTileHost(defaultBaseTileUrl), isFalse);
-      expect(terrainTileUrl, 'https://ski-tracker.maxkendall.com/tiles/terrain/{z}/{x}/{y}.png');
+      expect(terrainTileUrl, 'https://falllineapp.co.uk/tiles/terrain/{z}/{x}/{y}.png');
 
       final store = _TimedTiles(dir);
       final downloader = AreaDownloader(store)..osmSpacing = const Duration(milliseconds: 120);

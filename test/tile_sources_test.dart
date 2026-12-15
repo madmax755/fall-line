@@ -11,7 +11,7 @@ import 'package:skitracker/ui/ski_map.dart';
 /// Where map tiles come from: the app's own server, and nobody else's unless
 /// the user says so in the advanced settings.
 void main() {
-  const ours = 'https://ski-tracker.maxkendall.com/tiles/base/{z}/{x}/{y}.png';
+  const ours = 'https://falllineapp.co.uk/tiles/base/{z}/{x}/{y}.png';
 
   Future<AppSettings> load(Map<String, Object> stored) async {
     SharedPreferences.setMockInitialValues(stored);
@@ -22,7 +22,7 @@ void main() {
 
   test('the defaults point at our server', () async {
     expect(defaultBaseTileUrl, ours);
-    expect(terrainTileUrl, 'https://ski-tracker.maxkendall.com/tiles/terrain/{z}/{x}/{y}.png');
+    expect(terrainTileUrl, 'https://falllineapp.co.uk/tiles/terrain/{z}/{x}/{y}.png');
     expect(legacyOsmBaseTileUrl, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
     final fresh = await load({});
     expect(fresh.baseTileUrl, ours);
@@ -30,7 +30,7 @@ void main() {
     // Nothing is written for a phone that never stored an address.
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('baseTileUrl'), isNull);
-    expect(TileStore.urlFor(defaultBaseTileUrl, 14, 8504, 5833), 'https://ski-tracker.maxkendall.com/tiles/base/14/8504/5833.png');
+    expect(TileStore.urlFor(defaultBaseTileUrl, 14, 8504, 5833), 'https://falllineapp.co.uk/tiles/base/14/8504/5833.png');
   });
 
   test('a stored old default, however it was written, becomes the new default and is stored as such', () async {
@@ -126,7 +126,7 @@ void main() {
     expect(mapAttributionText(baseTileUrl: 'https://tiles.example.org/{z}/{x}/{y}.png', relief: false),
         '© OpenStreetMap contributors');
     expect(baseMapCredit(defaultBaseTileUrl),
-        'Base map © OpenStreetMap contributors (ODbL) via Protomaps, served by ski-tracker.maxkendall.com.');
+        'Base map © OpenStreetMap contributors (ODbL) via Protomaps, served by falllineapp.co.uk.');
     expect(baseMapCredit('https://tiles.example.org/{z}/{x}/{y}.png'),
         'Base map from tiles.example.org, set in Advanced; its own terms apply.');
   });

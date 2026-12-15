@@ -145,13 +145,13 @@ void main() {
         }
         // The server address is one level down now, with the other knobs
         // almost nobody needs.
-        expect(find.text('https://ski-tracker.maxkendall.com', skipOffstage: false), findsNothing);
+        expect(find.text('https://falllineapp.co.uk', skipOffstage: false), findsNothing);
         // Let the last scroll lay out before tapping.
         await tester.pump();
         await tester.tap(find.text('Advanced'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.text('https://ski-tracker.maxkendall.com'), findsOneWidget);
+        expect(find.text('https://falllineapp.co.uk'), findsOneWidget);
         await tester.scrollUntilVisible(find.text('Altitude correction'), 100);
         expect(tester.takeException(), isNull, reason: 'advanced, text scale $scale');
 
