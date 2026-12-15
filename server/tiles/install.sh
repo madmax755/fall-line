@@ -1,7 +1,13 @@
 #!/bin/bash
-# One-time setup of the map tile service on server1. Safe to run again.
+# One-time setup of the map tile service on ONE fresh host that runs both
+# nginx and the tileserver-gl container. Safe to run again on such a host.
 #
 #   sudo ./install.sh
+#
+# NOT for the live servers. The live setup is split (README.md): the renderer
+# is in Proxmox CT 110 (192.168.0.209), nginx and its caches on server1. This
+# script would overwrite server1's live nginx files with these, so it refuses
+# when it finds that setup; FORCE_FRESH_INSTALL=1 overrides (do not, there).
 #
 # Creates the directories, installs the nginx files and checks the nginx
 # configuration. It does NOT edit the site's server block and does NOT reload
@@ -16,6 +22,19 @@ VHOST=/etc/nginx/sites-available/ski-tracker.maxkendall.com
 HTTP_CONF=/etc/nginx/conf.d/ski-tiles.conf
 SNIPPET=/etc/nginx/snippets/ski-tiles.conf
 INCLUDE_LINE="include $SNIPPET;"
+LIVE_RENDERER=192.168.0.209
+
+log "WARNING: install.sh is for a FRESH single-host setup only, never for the live servers"
+live=""
+if [[ -f "$SNIPPET" ]] && grep -qF "$LIVE_RENDERER" "$SNIPPET"; then
+  live="$SNIPPET proxies to the renderer in CT 110 ($LIVE_RENDERER)"
+elif [[ "$(hostname -s 2>/dev/null || true)" == ski-tiles ]] || [[ "$(hostname -I 2>/dev/null || true)" == *"$LIVE_RENDERER"* ]]; then
+  live="this is CT 110 \"ski-tiles\", the live renderer"
+fi
+if [[ -n "$live" && "${FORCE_FRESH_INSTALL:-}" != 1 ]]; then
+  die "refusing: the live split tile setup is here ($live). install.sh would overwrite live files and can break the base map. See README.md for rebuilds; set FORCE_FRESH_INSTALL=1 only on a host you mean to set up from scratch"
+fi
+if [[ -n "$live" ]]; then log "FORCE_FRESH_INSTALL=1: going on although $live"; fi
 
 [[ $EUID -eq 0 ]] || die "must run as root (sudo)"
 need nginx; need docker; need curl; need node
@@ -58,7 +77,13 @@ place() {
 install -d -m 755 /etc/nginx/snippets
 nginx -t 2>/dev/null || die "nginx -t fails before anything was changed; fix that first"
 place "$HERE/nginx-tiles-http.conf" "$HTTP_CONF"
-place "$HERE/nginx-tiles.conf" "$SNIPPET"
+# The repo file proxies to the live renderer in CT 110; on a single host the
+# renderer is this machine's own port 3078.
+fresh_snippet="$(mktemp)"
+trap 'rm -f "$fresh_snippet"' EXIT
+sed "s|http://$LIVE_RENDERER:3078/|http://127.0.0.1:3078/|" "$HERE/nginx-tiles.conf" > "$fresh_snippet"
+grep -qF "http://127.0.0.1:3078/styles/base/" "$fresh_snippet" || die "could not point nginx-tiles.conf at 127.0.0.1:3078"
+place "$fresh_snippet" "$SNIPPET"
 
 echo
 if [[ -f "$VHOST" ]] && grep -qF "$INCLUDE_LINE" "$VHOST"; then
@@ -78,3 +103,7 @@ else
   echo "  3. sudo $HERE/build-basemap.sh                      (first build: about 27 GB, needs 40 GB free)"
 fi
 echo "Then: $HERE/verify.sh"
+echo
+echo "Note: docker-compose.yml publishes port 3078 on every interface (the live renderer"
+echo "needs that for server1). On a single host, firewall it (DOCKER-USER chain) or change it"
+echo "to \"127.0.0.1:3078:8080\" locally."
