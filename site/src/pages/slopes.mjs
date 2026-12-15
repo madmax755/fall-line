@@ -20,7 +20,7 @@ export default {
 <li><strong>Fall Line is entirely free.</strong> No subscription, no day passes, no in-app purchases, no adverts.</li>
 <li><strong>No account.</strong> Not for recording, and not for friend groups either: friends join with a code.</li>
 <li><strong>Offline piste maps and directions are included.</strong> In Slopes, resort trail maps and offline maps are part of the paid tiers, per its Google Play listing.</li>
-<li><strong>Slopes does things Fall Line does not:</strong> an Apple Watch app, 3D replays, curated maps for over 200 resorts, live resort status and a direct Strava connection.</li>
+<li><strong>Slopes does things Fall Line does not:</strong> an Apple Watch app, 3D replays, curated 2D and 3D maps for 2,000+ resorts (per its App Store listing), live resort status and a direct Strava connection.</li>
 <li><strong>Slopes is established; Fall Line is new.</strong> Fall Line was first released in December 2026 and is made by one person.</li>
 </ul>
 
@@ -48,7 +48,7 @@ export default {
 <tbody>
 <tr><th scope="row">Recording and automatic run and lift detection</th><td>Free</td><td>Free</td></tr>
 <tr><th scope="row">Speed, vertical, distance, season history</th><td>Free</td><td>Free for key statistics; fuller per-run statistics and analytics in Plus, per its website</td></tr>
-<tr><th scope="row">Piste maps</th><td>Free; OpenStreetMap data for any mapped ski area</td><td>Interactive trail maps at over 200 resorts, in the paid tiers</td></tr>
+<tr><th scope="row">Piste maps</th><td>Free; OpenStreetMap data for any mapped ski area</td><td>Interactive 2D and 3D trail maps for 2,000+ resorts (per its App Store listing), in the paid tiers</td></tr>
 <tr><th scope="row">Offline maps</th><td>Free</td><td>Paid tiers</td></tr>
 <tr><th scope="row">Directions by piste and lift</th><td>Free</td><td>Route planner in the Explore tier (iPhone only), per its website</td></tr>
 <tr><th scope="row">Friends' live location</th><td>Free; group code, no account</td><td>Free; opt-in, for friends recording at the same resort</td></tr>
