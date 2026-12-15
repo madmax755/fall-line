@@ -14,6 +14,7 @@ import 'package:skitracker/services/account_service.dart';
 import 'package:skitracker/services/app.dart';
 import 'package:skitracker/services/friends_service.dart';
 import 'package:skitracker/services/piste_service.dart';
+import 'package:skitracker/services/review_prompt.dart';
 import 'package:skitracker/services/strava.dart';
 import 'package:skitracker/services/tile_cache.dart';
 import 'package:skitracker/services/tracking_service.dart';
@@ -60,6 +61,7 @@ Future<TestApp> makeTestApp(
   StravaService Function(AppSettings settings)? strava,
   AccountService Function(AppSettings settings, AppDatabase db)? account,
   bool notificationsAllowed = true,
+  StoreReview? storeReview,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final dir = Directory.systemTemp.createTempSync('ski-settings-test-');
@@ -73,7 +75,7 @@ Future<TestApp> makeTestApp(
     final friends = SpyFriends(settings, tracking);
     final tiles = TileStore(Directory('${dir.path}/tiles'));
     app = useApp(App.forTesting(settings, database, tracking, friends, tiles, AreaDownloader(tiles), PisteService(dir),
-        strava: strava?.call(settings), account: account?.call(settings, database), liftNotifier: FakeLiftNotifier(permitted: notificationsAllowed)));
+        strava: strava?.call(settings), account: account?.call(settings, database), liftNotifier: FakeLiftNotifier(permitted: notificationsAllowed), storeReview: storeReview));
     await friends.init(dir);
   });
   addTearDown(() {

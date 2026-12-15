@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skitracker/core/format.dart';
 import 'package:skitracker/core/motion_classifier.dart';
 import 'package:skitracker/core/pistes.dart';
+import 'package:skitracker/core/review_prompt_policy.dart';
 import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
 import 'package:skitracker/services/permissions.dart';
+import 'package:skitracker/services/review_prompt.dart';
 import 'package:skitracker/ui/conditions_card.dart';
 import 'package:skitracker/ui/live_strip.dart';
 import 'package:skitracker/ui/setup/checklist.dart';
@@ -19,6 +21,7 @@ import 'package:skitracker/ui/track_screen.dart';
 import 'package:skitracker/ui/widgets.dart';
 
 import 'shots/support.dart' show ShotApp;
+import 'support/fake_store_review.dart';
 import 'support/lift_scenarios.dart';
 import 'support/track_scenarios.dart';
 import 'support/weather_answers.dart';
@@ -27,7 +30,8 @@ import 'support/app_host.dart';
 /// The Track screen and the shell around it, driven through the states of a
 /// synthetic ski day (no plugins, no GPS).
 void main() {
-  Future<ShotApp> pumpShell(WidgetTester tester, {Size size = const Size(412, 892), double textScale = 1}) async {
+  Future<ShotApp> pumpShell(WidgetTester tester,
+      {Size size = const Size(412, 892), double textScale = 1, StoreReview? storeReview}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -35,7 +39,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     // Everything granted, unless the test has already set up its own phone.
     if (Permissions.fake == null) mockLocationReady(tester);
-    final app = await makeTrackApp(tester, fonts: false);
+    final app = await makeTrackApp(tester, fonts: false, storeReview: storeReview);
     await tester.pumpWidget(inApp(MaterialApp(theme: buildTheme(), home: const HomeShell())));
     await tester.pump(const Duration(milliseconds: 300));
     return app;
@@ -479,6 +483,65 @@ void main() {
     expect(find.widgetWithText(SnackBarAction, 'Share'), findsOneWidget);
     // Outlast the hint timer of the earlier short presses.
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  group('the store review prompt after STOP', () {
+    /// Record a day, with the app first used [usedFor] ago, then hold STOP.
+    /// A [good] day is two recordings of four runs each; otherwise one run.
+    Future<(ShotApp, LiveTracking)> recordAndStop(WidgetTester tester, FakeStoreReview store,
+        {bool good = true, Duration usedFor = const Duration(days: 3)}) async {
+      final app = await pumpShell(tester, storeReview: store);
+      await tester.runAsync(() => app.app.settings.noteFirstUse(DateTime.now().subtract(usedFor)));
+      final tracking = app.tracking as LiveTracking;
+      final morning = dayUntil(SegmentType.run, 3, fraction: 1);
+      setRecording(app, good ? morning : dayUntil(SegmentType.run, 0),
+          earlier: good ? [morning] : const [], activity: Activity.skiing, speed: 10);
+      await settle(tester);
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(HoldButton)));
+      await tester.pump();
+      await tester.pump(Motion.hold + const Duration(milliseconds: 50));
+      await gesture.up();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await settle(tester);
+      expect(tracking.stops, 1);
+      expect(find.text('START'), findsOneWidget);
+      return (app, tracking);
+    }
+
+    testWidgets('a good day after the first: the store is asked, once, after the day is shown', (tester) async {
+      final store = FakeStoreReview();
+      final (app, tracking) = await recordAndStop(tester, store);
+      expect(tracking.todayAnalysis.stats.runCount, greaterThanOrEqualTo(ReviewPromptPolicy.minRuns));
+      expect(find.text('Your day is saved. Share the recap?'), findsOneWidget);
+      expect((store.availabilityChecks, store.requests), (1, 1));
+      expect(app.app.settings.review.asks, 1);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a short day: nothing is asked', (tester) async {
+      final store = FakeStoreReview();
+      final (_, tracking) = await recordAndStop(tester, store, good: false);
+      expect(tracking.todayAnalysis.stats.runCount, lessThan(ReviewPromptPolicy.minRuns));
+      expect((store.availabilityChecks, store.requests), (0, 0));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('the first day of use: nothing is asked', (tester) async {
+      final store = FakeStoreReview();
+      await recordAndStop(tester, store, usedFor: Duration.zero);
+      expect((store.availabilityChecks, store.requests), (0, 0));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a failing store changes nothing about stopping', (tester) async {
+      final store = FakeStoreReview(fail: true);
+      final (app, _) = await recordAndStop(tester, store);
+      expect(store.availabilityChecks, 1);
+      expect(find.text('Your day is saved. Share the recap?'), findsOneWidget);
+      expect(app.app.settings.review.asks, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
   });
 
   testWidgets('STOP through a screen reader asks first', (tester) async {

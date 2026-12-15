@@ -61,6 +61,7 @@ dependencies:
   # Android's GPS provider by itself (see packages/raw_gnss).
   raw_gnss:
     path: packages/raw_gnss
+  in_app_review: ^2.0.12
 
 dev_dependencies:
   flutter_test:

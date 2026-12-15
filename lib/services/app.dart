@@ -20,6 +20,7 @@ import 'piste_service.dart';
 import 'ratings.dart';
 import 'ski_router.dart';
 import 'recorder_link.dart';
+import 'review_prompt.dart';
 import 'tile_cache.dart';
 import 'tracking_service.dart';
 import 'slope_status_service.dart';
@@ -49,6 +50,9 @@ class App {
   /// on iOS the recorder gives them through it.
   final LiftAlertNotifier liftNotifier;
 
+  /// The store's review prompt after a good day, and the store listing.
+  final ReviewPrompter reviews;
+
   /// Lift speeds learned from recorded rides.
   late final LiftSpeedLearner liftSpeeds =
       LiftSpeedLearner(stored: settings.liftSpeeds, save: settings.setLiftSpeeds);
@@ -61,7 +65,8 @@ class App {
   final ValueNotifier<int> historyChanged = ValueNotifier(0);
 
   App._(this.settings, this.db, this.tracking, this.friends, this.tiles, this.downloader, this.pistes, this.diagnostics,
-      this.weather, this.slopeStatus, this.ratings, this.health, this.strava, this.account, this.liftNotifier);
+      this.weather, this.slopeStatus, this.ratings, this.health, this.strava, this.account, this.liftNotifier,
+      this.reviews);
 
   /// Assemble an app from parts without touching any plugin (widget tests).
   @visibleForTesting
@@ -72,8 +77,11 @@ class App {
       HealthService? health,
       StravaService? strava,
       AccountService? account,
-      LiftAlertNotifier? liftNotifier})
+      LiftAlertNotifier? liftNotifier,
+      StoreReview? storeReview,
+      DateTime Function()? now})
       : liftNotifier = liftNotifier ?? LiftAlertNotifier(),
+        reviews = ReviewPrompter(settings, store: storeReview ?? const NoStoreReview(), now: now),
         diagnostics = Diagnostics(db, source: 'app'),
         weather = weather ?? WeatherService(Directory.systemTemp, enabled: false),
         slopeStatus = slopeStatus ?? SlopeStatusService(Directory.systemTemp, enabled: false),
@@ -141,7 +149,9 @@ class App {
     // among it is first written down as deleted, for the server to be told.
     unawaited(account.noteDeletions().then((_) => db.purgeDeleted()).then((_) {}, onError: (_) {}));
     final app = App._(settings, db, tracking, friends, tiles, AreaDownloader(tiles), pistes, diagnostics, weather, slopeStatus,
-        ratings, health, strava, account, liftNotifier);
+        ratings, health, strava, account, liftNotifier, ReviewPrompter(settings));
+    // The first day of use is never one to be asked for a review on.
+    unawaited(settings.noteFirstUse(DateTime.now()).catchError((Object _) {}));
     app._followAccount();
     // A recording that has just stopped goes to the health store as a workout.
     bool wasRecording = tracking.isRecording;

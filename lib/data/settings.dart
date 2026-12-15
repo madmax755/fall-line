@@ -9,6 +9,7 @@ import '../core/account/models.dart';
 import '../core/friends/models.dart';
 import '../core/heart_zones.dart';
 import '../core/pace.dart';
+import '../core/review_prompt_policy.dart';
 import '../core/route_places.dart';
 
 const defaultServerUrl = 'https://ski-tracker.maxkendall.com';
@@ -150,9 +151,17 @@ class AppSettings extends ChangeNotifier {
   AccountCredentials? account;
   AccountSyncState accountSync = const AccountSyncState();
 
+  /// The store's review prompt (see `review_prompt_policy.dart`): when this
+  /// install was first opened (`review.firstUse`), when the prompt was last
+  /// asked for (`review.lastAsked`), both ms since the epoch, and how many
+  /// times in all (`review.asks`).
+  ReviewPromptState review = const ReviewPromptState();
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
-    hadStoredValues = _prefs.getKeys().any((k) => k != 'onboardingSeen');
+    // The first-use date is written on every first start: it says nothing
+    // about whether the app was used before.
+    hadStoredValues = _prefs.getKeys().any((k) => k != 'onboardingSeen' && !k.startsWith('review.'));
     _read();
   }
 
@@ -207,6 +216,11 @@ class AppSettings extends ChangeNotifier {
     stravaSport = _prefs.getString('strava.sport');
     account = _decoded('account', AccountCredentials.fromJson);
     accountSync = _decoded('account.sync', AccountSyncState.fromJson) ?? const AccountSyncState();
+    review = ReviewPromptState(
+      firstUse: _time(_prefs.getInt('review.firstUse')),
+      lastAsked: _time(_prefs.getInt('review.lastAsked')),
+      asks: _prefs.getInt('review.asks') ?? 0,
+    );
     final g = _prefs.getString('group');
     if (g != null) {
       try {
@@ -497,6 +511,23 @@ class AppSettings extends ChangeNotifier {
     stravaSport = v;
     await _prefs.setString('strava.sport', v);
   }
+
+  /// Remember [now] as the day the app was first used, unless a day is
+  /// already remembered.
+  Future<void> noteFirstUse(DateTime now) async {
+    if (review.firstUse != null) return;
+    review = ReviewPromptState(firstUse: now, lastAsked: review.lastAsked, asks: review.asks);
+    await _prefs.setInt('review.firstUse', now.millisecondsSinceEpoch);
+  }
+
+  /// The store's review prompt was asked for at [now].
+  Future<void> noteReviewAsked(DateTime now) async {
+    review = ReviewPromptState(firstUse: review.firstUse, lastAsked: now, asks: review.asks + 1);
+    await _prefs.setInt('review.lastAsked', now.millisecondsSinceEpoch);
+    await _prefs.setInt('review.asks', review.asks);
+  }
+
+  static DateTime? _time(int? ms) => ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
 
   static Map<int, int> _decodeSent(String? s) {
     if (s == null) return const {};

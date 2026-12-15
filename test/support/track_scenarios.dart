@@ -14,6 +14,7 @@ import 'package:skitracker/services/app.dart';
 import 'package:skitracker/services/friends_service.dart';
 import 'package:skitracker/services/permissions.dart';
 import 'package:skitracker/services/piste_service.dart';
+import 'package:skitracker/services/review_prompt.dart';
 import 'package:skitracker/services/tile_cache.dart';
 import 'package:skitracker/services/tracking_service.dart';
 
@@ -51,7 +52,7 @@ class LiveTracking extends FakeTracking {
 /// Like `makeShotApp`, with a [LiveTracking]. [fonts] false skips loading real
 /// fonts (plain widget tests).
 Future<ShotApp> makeTrackApp(WidgetTester tester,
-    {GroupCredentials? group, bool fonts = true, Object? forecast, DateTime? forecastNow}) async {
+    {GroupCredentials? group, bool fonts = true, Object? forecast, DateTime? forecastNow, StoreReview? storeReview}) async {
   SharedPreferences.setMockInitialValues({});
   final dir = Directory.systemTemp.createTempSync('ski-track-');
   late ShotApp out;
@@ -71,7 +72,7 @@ Future<ShotApp> makeTrackApp(WidgetTester tester,
         ? null
         : await weatherServiceWith(forecast, dir: dir, now: forecastNow ?? DateTime.now());
     final app = useApp(App.forTesting(settings, db, tracking, friends, tiles, AreaDownloader(tiles), PisteService(dir),
-        weather: weather));
+        weather: weather, storeReview: storeReview));
     await friends.init(dir);
     out = ShotApp(app, tracking, db, tiles);
   });

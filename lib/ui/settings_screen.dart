@@ -100,6 +100,11 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AdvancedSettingsScreen()));
   }
 
+  Future<void> _rate() async {
+    final ok = await app.reviews.openStoreListing();
+    if (!ok && mounted) showSnack(context, 'Could not open the store.');
+  }
+
   Future<void> _editName() async {
     final v = await promptText(context, title: 'Your name', initial: app.settings.displayName, maxLength: 32);
     if (v != null && v.isNotEmpty) await app.friends.renameSelf(v);
@@ -342,6 +347,15 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     subtitle: 'The short introduction, again',
                     onTap: () => Navigator.of(context)
                         .push(MaterialPageRoute<void>(builder: (route) => OnboardingScreen(onDone: () => Navigator.of(route).pop()))),
+                  ),
+                  ListRow(
+                    subtitleLines: 6,
+                    leading: const Icon(Icons.star_outline_rounded),
+                    title: 'Rate Fall Line',
+                    subtitle: Theme.of(context).platform == TargetPlatform.iOS
+                        ? 'Opens its page in the App Store'
+                        : 'Opens its page in Google Play',
+                    onTap: _rate,
                   ),
                   ListRow(
                     subtitleLines: 6,

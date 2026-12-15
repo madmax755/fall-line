@@ -29,6 +29,7 @@ import 'package:skitracker/ui/widgets.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_phone.dart';
+import 'support/fake_store_review.dart';
 import 'support/settings_app.dart';
 
 const _creds = GroupCredentials(
@@ -87,7 +88,7 @@ void main() {
         'HEALTH', 'Health Connect',
         'STRAVA', 'Strava',
         'YOUR DATA', 'Export all days', 'Share diagnostics',
-        'ABOUT', 'Fall Line: Ski Tracker', 'How it works', 'What leaves this phone', 'Map and data credits', 'Open-source licences',
+        'ABOUT', 'Fall Line: Ski Tracker', 'How it works', 'Rate Fall Line', 'What leaves this phone', 'Map and data credits', 'Open-source licences',
         'Advanced',
       ];
       double last = double.negativeInfinity;
@@ -539,6 +540,29 @@ void main() {
       await tester.tap(find.text('Open-source licences'));
       await settle(tester);
       expect(find.byType(LicensePage), findsOneWidget);
+    });
+
+    testWidgets('rate: opens the store listing, and says so when it cannot', (tester) async {
+      final store = FakeStoreReview();
+      usePhoneSize(tester);
+      await makeTestApp(tester, storeReview: store);
+      usePhone(fakePhone(manufacturer: 'Google'));
+      await pumpScreen(tester, const SettingsScreen(), inScaffold: true);
+      await reveal(tester, find.text('Rate Fall Line'));
+      expect(find.text('Opens its page in Google Play'), findsOneWidget);
+      await tester.tap(find.text('Rate Fall Line'));
+      await settle(tester);
+      expect(store.listings, 1);
+      // Never the review prompt itself from here.
+      expect((store.availabilityChecks, store.requests), (0, 0));
+      expect(find.byType(SnackBar), findsNothing);
+
+      store.fail = true;
+      await tester.tap(find.text('Rate Fall Line'));
+      await settle(tester);
+      expect(store.listings, 2);
+      expect(find.text('Could not open the store.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     test('credits name everyone whose data the app uses', () {
