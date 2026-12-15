@@ -9,13 +9,13 @@
     "ios": {
       "state": "coming-soon",
       "url": "https://apps.apple.com/app/id6847429282",
-      "note": "Submitted to the App Store on 15 December 2026 and awaiting Apple's review."
+      "note": "in App Store review"
     },
     "android": {
       "state": "testing",
       "url": "https://play.google.com/store/apps/details?id=com.maxkendall.skitracker",
       "testingUrl": "https://play.google.com/apps/testing/com.maxkendall.skitracker",
-      "note": "In closed testing on Google Play. Public release expected around early January 2027."
+      "note": "closed beta, public release early January 2027"
     }
   },
   "github": "https://github.com/madmax755/ski-tracker",

@@ -4,7 +4,7 @@
 Only needed when the store screenshots or the icon change; the results are
 committed, so the site build itself needs nothing but Node.
 
-  python3 site/tools/make-images.py [--shots DIR] [--icon FILE]
+  python3 site/tools/make-images.py [--shots DIR] [--icon FILE] [--og-only]
 
 Needs Pillow with WebP support and the Inter font (for the share picture).
 """
@@ -20,6 +20,7 @@ p = argparse.ArgumentParser()
 p.add_argument('--shots', default='/workspace/fall-line-appstore/final/iphone-6.9')
 p.add_argument('--icon', default='/workspace/fall-line-listing/icon-512.png')
 p.add_argument('--font', default='/usr/share/fonts/truetype/sand-box/google/Inter/Inter-VariableFont_opsz,wght.ttf')
+p.add_argument('--og-only', action='store_true', help='redraw only public/og.png')
 a = p.parse_args()
 
 NAMES = {'01': 'track', '02': 'lift', '03': 'map', '04': 'friends', '05': 'day', '06': 'directions', '07': 'history'}
@@ -31,16 +32,17 @@ for f in sorted(glob.glob(os.path.join(a.shots, '*.png'))):
     if not key: continue
     im = Image.open(f).convert('RGB')
     shots[key] = im
-    for w in (720, 360):
+    for w in (() if a.og_only else (720, 360)):
         h = round(im.height * w / im.width)
         im.resize((w, h), Image.LANCZOS).save(os.path.join(IMG, f'{key}-{w}.webp'), 'WEBP', quality=78, method=6)
         print(key, w, h)
 
 icon = Image.open(a.icon).convert('RGB')
-for size, name in ((512, 'icon-512.png'), (192, 'icon-192.png'), (180, 'apple-touch-icon.png')):
-    icon.resize((size, size), Image.LANCZOS).save(os.path.join(PUBLIC, name), optimize=True)
-icon.save(os.path.join(PUBLIC, 'favicon.ico'), sizes=[(16, 16), (32, 32), (48, 48)])
-icon.resize((96, 96), Image.LANCZOS).save(os.path.join(IMG, 'icon-96.png'), optimize=True)
+if not a.og_only:
+    for size, name in ((512, 'icon-512.png'), (192, 'icon-192.png'), (180, 'apple-touch-icon.png')):
+        icon.resize((size, size), Image.LANCZOS).save(os.path.join(PUBLIC, name), optimize=True)
+    icon.save(os.path.join(PUBLIC, 'favicon.ico'), sizes=[(16, 16), (32, 32), (48, 48)])
+    icon.resize((96, 96), Image.LANCZOS).save(os.path.join(IMG, 'icon-96.png'), optimize=True)
 
 # Share picture, 1200x630: the icon's gradient, the name, two real screens.
 W, H = 1200, 630
@@ -84,8 +86,8 @@ og.paste(ic, (70, 78), m)
 d.rounded_rectangle([70, 78, 181, 189], 26, outline=(255, 255, 255, 70), width=2)
 d.text((70, 222), 'Fall Line', font=font(104, 800), fill='white')
 d.text((74, 340), 'Ski Tracker', font=font(46, 500), fill=(200, 232, 244))
-d.text((74, 424), 'Free ski tracking for', font=font(34, 500), fill='white')
-d.text((74, 468), 'Android and iPhone.', font=font(34, 500), fill='white')
-d.text((74, 536), 'No ads · No account · Offline piste maps', font=font(24, 500), fill=(180, 222, 236))
+d.text((74, 424), 'The ski tracker', font=font(34, 500), fill='white')
+d.text((74, 468), "that's 100% free.", font=font(34, 700), fill=(125, 220, 255))
+d.text((74, 536), 'No ads · No account · No subscription', font=font(24, 500), fill=(180, 222, 236))
 og.convert('RGB').save(os.path.join(PUBLIC, 'og.png'), optimize=True)
 print('done')
