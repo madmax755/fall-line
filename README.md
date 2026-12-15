@@ -280,6 +280,8 @@ Play AAB (using the repo signing secrets), creates the GitHub Release with it, a
 to the Google Play internal track once `PLAY_SERVICE_ACCOUNT_JSON` is set. It then starts the
 separate **iOS release** workflow, which builds the unsigned IPA on macOS, attaches it to the Release and updates the SideStore source at
 `https://ski-tracker.maxkendall.com/ios/source.json`.
+It also starts the **iOS TestFlight** workflow, which builds a signed IPA and uploads it to
+App Store Connect for TestFlight (see [server/README-infra.md](server/README-infra.md)).
 
 Publishing a GitHub Release yourself (GitHub UI or `gh release create v1.0.13`) also starts Build
 for that tag. Build adds the AAB to that Release without changing its title or notes,

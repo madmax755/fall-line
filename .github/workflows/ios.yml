@@ -9,9 +9,12 @@ name: Build
 # vX.Y.Z tag (read at run time), bumped by the bump input. It builds
 # the signed Play AAB (since 9 Dec 2026 no APKs are built: the app is installed
 # from the Play Store), creates the GitHub Release with it, uploads the AAB to
-# the Play internal track (skipped while PLAY_SERVICE_ACCOUNT_JSON is missing), then starts the separate "iOS release"
-# workflow, which builds the unsigned IPA, attaches it to the Release and updates
-# the SideStore feed.
+# the Play internal track (skipped while PLAY_SERVICE_ACCOUNT_JSON is missing), then starts two separate
+# iOS workflows for the tag (neither for platforms=android or publish=false):
+#   "iOS release" (ios-release.yml) builds the unsigned IPA for SideStore,
+#     attaches it to the Release and updates the SideStore feed.
+#   "iOS TestFlight" (ios-testflight.yml) builds the signed IPA and uploads it
+#     to App Store Connect / TestFlight.
 # Manual run with a tag, or a published GitHub Release: does the same for that
 # tag. If the Release already exists, the assets are added to it (replaced with
 # --clobber if present). A Release whose tag is not vX.Y.Z fails in "Version and plan".
@@ -30,16 +33,17 @@ name: Build
 #              v1.0.13) that exact tag is built and published and bump is ignored.
 #   platforms  all (default): everything above.
 #              android: Android build, GitHub Release with the Android assets
-#                and the Play upload; the iOS release workflow is NOT started
-#                (no macOS minutes).
+#                and the Play upload; the iOS release and iOS TestFlight
+#                workflows are NOT started (no macOS minutes).
 #              ios: no Android build and no Play upload; the GitHub Release is
 #                still created (without Android assets) or reused, because the
-#                IPA is attached to it, and the iOS release workflow is started.
+#                IPA is attached to it, and the iOS release and iOS TestFlight
+#                workflows are started.
 #   publish    true (default): publish as described above.
 #              false: build-only test. No GitHub Release or tag is created or
-#                changed, nothing goes to Google Play and the iOS release
-#                workflow is not started. The Android build (unless
-#                platforms=ios) still runs.
+#                changed, nothing goes to Google Play or TestFlight and the
+#                iOS release and iOS TestFlight workflows are not started. The
+#                Android build (unless platforms=ios) still runs.
 #
 # Commands:
 #   Patch release (default): gh workflow run ios.yml -R madmax755/ski-tracker --ref main
@@ -55,8 +59,8 @@ name: Build
 # Every job here runs on the repo-scoped self-hosted runners on action-runner
 # (label ski-tracker-linux); none uses GitHub-hosted minutes. The Release and
 # Start iOS jobs need `gh` (GitHub CLI) on the runner's PATH (installed in
-# /usr/local/bin on action-runner). Only the iOS IPA is built on GitHub-hosted
-# macOS, in ios-release.yml. See server/README-infra.md.
+# /usr/local/bin on action-runner). Only the iOS IPAs are built on GitHub-hosted
+# macOS, in ios-release.yml and ios-testflight.yml. See server/README-infra.md.
 on:
   workflow_dispatch:
     inputs:
@@ -407,16 +411,19 @@ jobs:
           tracks: internal
           status: completed
 
-  # Starts the separate "iOS release" workflow, which has its own concurrency
-  # group, so a Mac queue there never holds up later Build runs. It starts once
-  # this run's GitHub Release job succeeded (every Build run is a release run: a
-  # manual run, blank tag = next version by bump, or a published GitHub Release). A manual
+  # Starts the separate "iOS release" (unsigned IPA for SideStore) and "iOS
+  # TestFlight" (signed IPA to TestFlight) workflows. Each has its own
+  # concurrency group, so a Mac queue there never holds up later Build runs.
+  # Both are always tried; the job fails afterwards if either did not start.
+  # This job runs once this run's GitHub Release job succeeded (every Build
+  # run is a release run: a manual run, blank tag = next version by bump, or a
+  # published GitHub Release). A manual
   # run also fills in a missing IPA when the Release already exists.
   # Never runs for platforms=android or publish=false (prepare's start_ios is
   # false then), so neither can start macOS work, not even through the
   # manual-run fallback below.
-  # The iOS workflow is always started from main, so it works for older tags too;
-  # it checks out the release tag itself.
+  # The iOS workflows are always started from main, so they work for older tags
+  # too; each checks out the release tag itself.
   start-ios:
     name: Start iOS build
     needs: [prepare, release]
@@ -432,7 +439,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Start the iOS release workflow
+      - name: Start the iOS release and iOS TestFlight workflows
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
@@ -452,8 +459,25 @@ jobs:
             RELEASE_RESULT=success
           fi
           if [[ -n "$RELEASE_TAG" && "$RELEASE_RESULT" == "success" ]]; then
-            gh workflow run ios-release.yml --ref main -f "tag=${RELEASE_TAG}"
-            echo "Started iOS release for ${RELEASE_TAG}"
+            # Try to start both, so one failing to start does not stop the
+            # other; fail afterwards if either did not start.
+            failed=""
+            if gh workflow run ios-release.yml --ref main -f "tag=${RELEASE_TAG}"; then
+              echo "Started iOS release for ${RELEASE_TAG}"
+            else
+              echo "::error::Could not start iOS release for ${RELEASE_TAG}. Run Actions → iOS release with the tag."
+              failed="$failed ios-release.yml"
+            fi
+            if gh workflow run ios-testflight.yml --ref main -f "tag=${RELEASE_TAG}"; then
+              echo "Started iOS TestFlight for ${RELEASE_TAG}"
+            else
+              echo "::error::Could not start iOS TestFlight for ${RELEASE_TAG}. Run Actions → iOS TestFlight with the tag."
+              failed="$failed ios-testflight.yml"
+            fi
+            if [[ -n "$failed" ]]; then
+              echo "::error::Not started:${failed}"
+              exit 1
+            fi
           else
-            echo "::warning::Release job result is '${RELEASE_RESULT}', so the iOS build for ${RELEASE_TAG:-this run} was not started. Run Actions → iOS release with the tag once the Release exists."
+            echo "::warning::Release job result is '${RELEASE_RESULT}', so the iOS builds for ${RELEASE_TAG:-this run} were not started. Run Actions → iOS release and Actions → iOS TestFlight with the tag once the Release exists."
           fi
