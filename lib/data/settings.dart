@@ -179,17 +179,16 @@ class AppSettings extends ChangeNotifier {
   /// Once per phone: a stored base map address that is the old default
   /// (OpenStreetMap's own tile servers, which the app no longer uses) becomes
   /// the present default. Any other stored address is the user's own choice
-  /// and stays, as does an OpenStreetMap address typed in after this ran.
+  /// and stays, as does an OpenStreetMap address typed in afterwards
+  /// ([setBaseTileUrl] marks the address as chosen by hand).
   Future<void> _migrateBaseTileUrl() async {
     if (_prefs.getInt('baseTileUrlMigration') == 1) return;
     final stored = _prefs.getString('baseTileUrl');
-    // Nothing stored: nothing to move, and nothing is written (an address
-    // set later is marked as looked at by [setBaseTileUrl]).
-    if (stored == null) return;
-    if (isLegacyOsmBaseTileUrl(stored)) {
-      await _prefs.setString('baseTileUrl', defaultBaseTileUrl);
-      await _prefs.setInt('baseTilesStaleBefore', DateTime.now().millisecondsSinceEpoch);
-    }
+    // Loading writes nothing unless there is something to move: a phone with
+    // no stored address, or one of the user's own, is left exactly as it is.
+    if (stored == null || !isLegacyOsmBaseTileUrl(stored)) return;
+    await _prefs.setString('baseTileUrl', defaultBaseTileUrl);
+    await _prefs.setInt('baseTilesStaleBefore', DateTime.now().millisecondsSinceEpoch);
     await _prefs.setInt('baseTileUrlMigration', 1);
   }
 

@@ -614,6 +614,9 @@ void main() {
         const notFetched = {
           // XML namespaces of the GPX format.
           'www.topografix.com', 'www.w3.org', 'www.garmin.com',
+          // The base map address of earlier versions: recognised in
+          // core/osm_tile_hosts.dart to move a phone off it, never fetched.
+          'tile.openstreetmap.org',
         };
         final address = RegExp(r"https?://([a-z0-9-]+(?:\.[a-z0-9-]+)+)");
         final built = RegExp(r"Uri\.https?\(\s*'([^']+)'");
@@ -626,6 +629,7 @@ void main() {
           }
         }
         expect(found.keys, contains(weatherHost), reason: 'the weather request is built for this host');
+        expect(found['tile.openstreetmap.org'], endsWith('osm_tile_hosts.dart'));
         for (final e in found.entries) {
           if (notFetched.contains(e.key)) continue;
           expect(listed, contains(e.key), reason: '${e.key} (in ${e.value}) is not in "What leaves this phone"');

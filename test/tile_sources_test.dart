@@ -75,7 +75,10 @@ void main() {
       final s = await load({'baseTileUrl': own});
       expect(s.baseTileUrl, own);
       expect(s.baseTilesStaleBefore, isNull);
-      expect((await SharedPreferences.getInstance()).getString('baseTileUrl'), own);
+      // Loading wrote nothing at all.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('baseTileUrl'), own);
+      expect(prefs.getKeys(), {'baseTileUrl'});
     }
   });
 
