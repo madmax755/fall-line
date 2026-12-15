@@ -142,25 +142,52 @@ jobs:
           echo "Pull request #$pr: $BRANCH_REF -> main"
           pr_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/pull/${pr}"
 
-          # The checks that passed in this run come from the push event. GitHub
-          # may also queue a pull_request run for a pull request opened with
-          # GITHUB_TOKEN, held for approval; approve it so it runs and reports.
-          approve_held_runs() {
-            local ids id
+          # Opening the pull request with GITHUB_TOKEN also creates a
+          # pull_request run of this workflow, triggered by github-actions[bot].
+          # The repo requires approval for runs by external contributors and
+          # counts the bot as one, so that run is held with no jobs. The pull
+          # request is then merged within seconds (the push run above already
+          # reported the required checks for this commit), the held run
+          # expires and GitHub marks it failed: "This workflow run required
+          # approval but was not approved before it expired", shown in the
+          # run list as "likely failed because of a workflow file issue".
+          # It would only repeat the tests that passed here, so delete it
+          # before merging; deleting a run also removes its check suite.
+          # Runs triggered by anyone else are never touched.
+          delete_held_runs() {
+            local ids id jobs found=1
             ids="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=pull_request&head_sha=${BRANCH_SHA}" \
-              --jq '.workflow_runs[] | select(.conclusion == "action_required") | .id' || true)"
+              --jq '.workflow_runs[]
+                | select(.path == ".github/workflows/tests.yml"
+                    and .triggering_actor.login == "github-actions[bot]"
+                    and (.conclusion == "action_required" or .conclusion == "failure"))
+                | .id' || true)"
             for id in $ids; do
-              if gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/approve" >/dev/null 2>&1; then
-                echo "Approved held pull_request run $id"
+              # A failed run is only deleted if it never had a job (expired).
+              jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" --jq '.total_count' || echo unknown)"
+              if [[ "$jobs" != "0" ]]; then
+                continue
+              fi
+              found=0
+              if gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" >/dev/null 2>&1; then
+                echo "Deleted held pull_request run $id (opened by github-actions[bot], no jobs)"
               else
-                echo "Could not approve held pull_request run $id (it may not need approval)"
+                echo "::warning::Could not delete held pull_request run $id"
               fi
             done
+            return "$found"
           }
+
+          # The held run appears a few seconds after the pull request is
+          # opened; wait up to a minute for it so it is gone before the merge.
+          for try in $(seq 1 12); do
+            if delete_held_runs; then break; fi
+            sleep 5
+          done
 
           merged=false
           for attempt in $(seq 1 40); do
-            approve_held_runs
+            delete_held_runs || true
             state="$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json state,mergeable,mergeStateStatus --jq '"\(.state) \(.mergeable) \(.mergeStateStatus)"')"
             echo "Attempt $attempt: PR #$pr state/mergeable/mergeStateStatus = $state"
             case "$state" in
@@ -186,6 +213,10 @@ jobs:
               "The tests passed on $BRANCH_REF but pull request #$pr could not be merged. Merge it by hand once its checks are green. $pr_url"
             exit 1
           fi
+
+          # In case the held run appeared only after the merge.
+          sleep 5
+          delete_held_runs || true
 
           git fetch origin main
           main_sha="$(git rev-parse origin/main)"
