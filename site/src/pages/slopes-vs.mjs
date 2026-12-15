@@ -9,12 +9,12 @@ const QUESTIONS = [
 ];
 
 const ROWS = [
-  ['Price', 'Free', 'Free version; Plus £29.99 a year (UK)'],
   ['Stats for every run', 'Free', 'Plus'],
   ['Piste map', 'Free, from OpenStreetMap', 'Plus; 2,000+ resorts'],
   ['Offline map', 'Free', 'Plus'],
   ['Directions by piste and lift', 'Free', ''],
   ['Friends on the map', 'Free, by group code', 'Free, at the same resort'],
+  ['Price', 'Free', 'Free version; Plus £29.99 a year (UK)'],
   ['Account', 'None', 'Optional'],
   ['Apple Watch app', 'No', 'Yes'],
   ['3D replays', 'No', 'Plus'],
@@ -32,18 +32,18 @@ export default {
   description: 'Slopes and Fall Line head to head: price, piste maps, offline use, directions, friends, watch support and export, and who each ski tracker suits.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config), faqNode(ctx, page, QUESTIONS)],
   body: (ctx, page) => `
-${pageHead(page, 'Both track runs and lifts from your pocket. <strong>Slopes charges for maps and run-by-run stats; Fall Line includes them free</strong>, and adds directions. Slopes has the Apple Watch app.')}
+${pageHead(page, 'Both track runs and lifts from your pocket. <strong>Fall Line is the better pick for most skiers:</strong> offline piste maps, run-by-run stats, directions by piste and lift and friends on the map, all included. Slopes charges for maps and stats, and has the Apple Watch app.')}
 <article class="narrow prose">
 <h2>Feature by feature</h2>
 ${vsTable(ROWS)}
-${ctx.cta('Try Fall Line')}
+${ctx.cta('Pick the better one')}
 
 <h2>Which one?</h2>
 <div class="two">
 <div><h3>Pick Fall Line for</h3>
 <ul class="ticks">
-<li>Offline piste maps and directions without paying.</li>
-<li>A group that will not all sign up for something.</li>
+<li>Offline piste maps and directions by piste and lift, included.</li>
+<li>Friends on the map with one group code and no sign-up.</li>
 <li>An iPhone that cannot run iOS 18.</li>
 </ul></div>
 <div><h3>Pick Slopes for</h3>

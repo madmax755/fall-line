@@ -8,15 +8,15 @@
 import { plain } from './layout.mjs';
 import { faq } from './data/faq.mjs';
 
-const SUMMARY = 'Fall Line: Ski Tracker is a 100% free ski and snowboard tracking app for Android and iPhone: no ads, no account, no subscription. It detects runs and lifts automatically, shows offline piste maps drawn from OpenStreetMap, gives directions by piste and lift, and shows a group of friends on the map. It is open source (GPL-3.0), made by Max Kendall in the UK.';
+const SUMMARY = 'Fall Line: Ski Tracker is a ski and snowboard tracking app for Android and iPhone that does it all: it detects runs and lifts automatically, shows offline piste maps drawn from OpenStreetMap, gives directions by piste and lift, and shows a group of friends on the map. It is also free: no ads, no account, no subscription. It is open source (GPL-3.0), made by Max Kendall in the UK.';
 
 const NOTES = {
   '/': 'What the app does, screenshots, where to get it',
   '/guides/': 'Index of the guides',
-  '/compare/': 'Ski tracking apps side by side: price, accounts, maps, friend location, export',
+  '/compare/': 'Ski tracking apps side by side: maps, directions, friend location, export, price, accounts',
   '/how-to-track-skiing-with-your-phone/': 'Seven setup steps, battery, offline use, how run and lift detection works',
   '/ski-with-friends-location-sharing/': 'Friend groups, meet-up points, what is shared and when it is deleted',
-  '/faq/': 'Price, accounts, offline use, coverage, battery, privacy, Strava, health apps',
+  '/faq/': 'What it does, offline use, coverage, battery, privacy, Strava, health apps, price, accounts',
 };
 
 const own = (pages) => pages.filter((p) => !p.slopesIntent);
@@ -27,6 +27,7 @@ export function llmsTxt(ctx, allPages) {
 
 > ${SUMMARY}
 
+- Does: automatic run and lift tracking, offline piste maps, directions by piste and lift, friends on the map.
 - Price: free. No ads, no in-app purchases, no subscription.
 - Account: none, including for friend groups (joined with a group code).
 - Platforms: Android 8.0 or later; iPhone with iOS 15 or later. No watch app.
@@ -62,6 +63,7 @@ Plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}.
 ## At a glance
 
 - Name: ${config.name} (short name: Fall Line)
+- What it is: a ski tracker with automatic run and lift detection, offline piste maps, directions by piste and lift and friends on the map, all in one app.
 - Price: free. No ads, no in-app purchases, no subscription.
 - Account: not needed for anything, including friend groups
 - Platforms: Android 8.0 or later, iPhone with iOS 15 or later. No Apple Watch or Wear OS app.

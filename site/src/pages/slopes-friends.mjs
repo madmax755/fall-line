@@ -25,7 +25,7 @@ export default {
   crumb: 'Slopes friend location',
   title: 'Is Slopes friend location sharing free? How it works',
   h1: 'Is Slopes friend location free?',
-  description: 'Finding friends is free in the Slopes ski app. Who can see you and when, how to add friends, and how Fall Line\'s no-account friend groups compare.',
+  description: 'Finding friends is free in the Slopes ski app. Who can see you and when, how to add friends, and how Fall Line\'s group codes and meet-up points compare.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config), faqNode(ctx, page, QUESTIONS)],
   body: (ctx, page) => `
 ${pageHead(page, '<strong>Yes. Finding friends is in Slopes\' free version.</strong> You see each other when you are friends in Slopes, both recording with sharing on, at the same resort.')}
@@ -33,7 +33,7 @@ ${pageHead(page, '<strong>Yes. Finding friends is in Slopes\' free version.</str
 <h2>Two ways to find your friends</h2>
 ${vsTable(ROWS)}
 
-<h2>Fall Line groups</h2>
+<h2>The better pick for a group</h2>
 <ul class="ticks">
 <li><strong>One code for the whole group.</strong> Paste it in the group chat and nobody signs up.</li>
 <li><strong>A shared meet-up point</strong>, with a countdown and directions by piste and lift.</li>
@@ -41,7 +41,7 @@ ${vsTable(ROWS)}
 <li><strong>Positions are forgotten after 2 hours.</strong></li>
 </ul>
 <p><a class="more" href="/ski-with-friends-location-sharing/">How Fall Line groups work</a></p>
-${ctx.cta('Find your friends, free')}
+${ctx.cta('Find your friends with Fall Line')}
 
 <h2>Quick answers</h2>
 ${qaList(QUESTIONS)}

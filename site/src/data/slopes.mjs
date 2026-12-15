@@ -51,7 +51,7 @@ export const footnote = (links) =>
 export const sources = (keys) => footnote(keys.map((k) => SRC[k]));
 
 const RELATED = [
-  ['/free-slopes-alternative/', 'Free alternative'],
+  ['/free-slopes-alternative/', 'Slopes alternative'],
   ['/slopes-vs-fall-line/', 'Slopes vs Fall Line'],
   ['/slopes-free-version-and-prices/', 'Slopes prices'],
   ['/slopes-for-android/', 'Slopes on Android'],

@@ -119,7 +119,7 @@ Sitemap: ${config.siteUrl}/sitemap.xml
 write('/site.webmanifest', JSON.stringify({
   name: config.name,
   short_name: config.shortName,
-  description: '100% free ski tracking app for Android and iPhone.',
+  description: 'The best ski tracker for Android and iPhone. And it\'s free.',
   start_url: '/',
   display: 'browser',
   background_color: '#082c4c',

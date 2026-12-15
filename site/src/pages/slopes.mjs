@@ -16,17 +16,17 @@ export default {
   path: '/free-slopes-alternative/',
   guide: true,
   slopesIntent: true,
-  crumb: 'Free alternative to Slopes',
-  title: 'A free alternative to Slopes: Fall Line ski tracker',
-  h1: 'A free alternative to Slopes',
-  description: 'Looking for a free Slopes alternative? Fall Line is a free ski tracker with offline piste maps, directions and friend location. No subscription, no account.',
+  crumb: 'Alternative to Slopes',
+  title: 'A better alternative to Slopes, and free: Fall Line ski tracker',
+  h1: 'A better alternative to Slopes. And it\'s free.',
+  description: 'Looking for a Slopes alternative? Fall Line includes offline piste maps, directions by piste and lift and friends on the map. And it is free, with no account.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx, page) => `
-${pageHead(page, '<strong>Fall Line has no paid tier.</strong> Offline piste maps, directions and stats for every run are free, with no ads, no account and no subscription.')}
+${pageHead(page, '<strong>Fall Line includes offline piste maps, stats for every run, directions by piste and lift and friends on the map.</strong> Slopes charges for maps and run stats. Fall Line has no paid tier, no ads and no account.')}
 <article class="narrow prose">
-<h2>What you stop paying for</h2>
+<h2>More included</h2>
 ${vsTable(ROWS)}
-${ctx.cta('Ski for free')}
+${ctx.cta('Get more. Pay nothing.')}
 
 <h2>Stay with Slopes for</h2>
 <ul class="ticks">

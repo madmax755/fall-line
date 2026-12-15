@@ -10,15 +10,18 @@ Plain HTML and one stylesheet. No JavaScript, no web fonts, no npm dependencies.
   stacked cards on phones (`cmpTable` in `src/layout.mjs`, `.cmp` in `src/style.css`). Store
   buttons are at least 56 px tall. The header is sticky and carries "Get the app", which jumps to the
   page's one call to action (`id="get"`).
-- **Sell in this order:** 100% free (no ads, no account, no subscription); automatic run and lift
-  tracking; offline piste maps; directions by piste and lift; friends on the map. Then history, health
-  apps, GPX export, open source.
+- **Sell in this order:** the best ski tracker first: automatic run and lift tracking; offline piste
+  maps; directions by piste and lift; friends on the map. Free (no ads, no account, no subscription)
+  comes second, as the bonus, never as the headline. Then history, health apps, GPX export, open
+  source. "Best" is a headline claim only: on the pages that name other apps, every claim about a
+  specific feature must be something the sources say.
 - **Short.** No page's main content may exceed 700 words (900 for `/compare/`, 500 for the home page);
   `check.mjs` enforces it. Plain, confident British English. No hedging, no disclaimer boxes: if a
   source does not say something, leave the cell or sentence out. `check.mjs` rejects "not stated",
   "who is writing" and similar.
-- **True.** No reviews, ratings, user numbers or awards, and no feature the repository does not have.
-  `check.mjs` rejects `aggregateRating` and `review` in JSON-LD.
+- **True.** No reviews, ratings, rankings, user numbers or awards, and no feature the repository does
+  not have. `check.mjs` rejects `aggregateRating` and `review` in JSON-LD, and "#1", "award", "rated"
+  and "stars" anywhere.
 
 ## Build and check
 
@@ -43,7 +46,7 @@ sources as small footnote links:
 
 | Page | For someone asking |
 |---|---|
-| `/free-slopes-alternative/` | whether there is a free alternative |
+| `/free-slopes-alternative/` | whether there is a better, free alternative |
 | `/slopes-vs-fall-line/` | how the two differ, feature by feature |
 | `/slopes-free-version-and-prices/` | what Slopes' free version includes and what its tiers and day passes cost |
 | `/slopes-for-android/` | whether Slopes is on Android, what is iPhone only, Wear OS |
@@ -81,7 +84,7 @@ site/
   src/style.css        the one stylesheet (light and dark)
   src/pages/*.mjs      one module per page; index.mjs lists them (`guide: true` puts a page
                        under the Guides breadcrumb)
-  src/data/faq.mjs     the twelve questions and answers (FAQ page, home teaser, FAQPage JSON-LD, llms-full.txt)
+  src/data/faq.mjs     the thirteen questions and answers (FAQ page, home teaser, FAQPage JSON-LD, llms-full.txt)
   src/data/compare.mjs facts about other apps and their sources (/compare/ and /apps-like-slopes/ only)
   src/data/slopes.mjs  Slopes prices and sources, and the shared parts of the Slopes guides
   src/llms.mjs         llms.txt and llms-full.txt

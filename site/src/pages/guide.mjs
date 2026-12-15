@@ -23,14 +23,14 @@ export default {
       '@type': 'HowTo',
       '@id': `${ctx.config.siteUrl}${page.path}#howto`,
       name: 'How to track a day of skiing with your phone',
-      description: 'Set a phone up to record a full ski day by GPS with the screen off, using the free Fall Line app.',
+      description: 'Set a phone up to record a full ski day by GPS with the screen off, using Fall Line, which finds every run and lift by itself. The app is free.',
       inLanguage: 'en-GB',
       tool: [{ '@type': 'HowToTool', name: 'A smartphone with GPS (Android 8.0 or later, or iPhone with iOS 15 or later)' }, { '@type': 'HowToTool', name: 'Fall Line: Ski Tracker (free)' }],
       step: STEPS.map(([name, text], i) => ({ '@type': 'HowToStep', position: i + 1, name, text, url: `${ctx.config.siteUrl}${page.path}#step-${i + 1}` })),
     },
   ],
   body: (ctx, page) => `
-${pageHead(page, 'Seven steps to a full day recorded from your pocket, then what to know about battery, signal and accuracy.', 'Updated 15 December 2026')}
+${pageHead(page, 'Seven steps to a full day recorded from your pocket, every run and lift found for you. Then battery, signal and accuracy.', 'Updated 15 December 2026')}
 <article class="narrow prose">
 <h2 id="steps">Seven steps</h2>
 <ol class="steps">
