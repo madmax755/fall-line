@@ -2,10 +2,11 @@ import { articleNode } from '../layout.mjs';
 
 export default {
   path: '/ski-with-friends-location-sharing/',
+  guide: true,
   crumb: 'Sharing location with friends',
   title: 'Share your location with friends while skiing: free and no account',
   h1: 'Sharing location with friends on the mountain',
-  description: 'See where your friends are on the ski slopes with Fall Line: group codes, live positions, meet-up points, and what is shared and deleted after 2 hours.',
+  description: 'See where your friends are on the mountain with Fall Line: group codes, live positions, meet-up points, and what is shared and deleted after 2 hours.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx) => {
     const { config, cta, figure } = ctx;
@@ -71,10 +72,10 @@ ${figure('friends', 'The Friends tab: the meet-up point, your sharing switch, qu
 <li><strong>It is not a safety device.</strong> Friend location is for finding each other on the pistes. It is no substitute for an avalanche transceiver off piste, or for calling the piste patrol or the emergency number in an emergency.</li>
 </ul>
 
-<h2>How it compares</h2>
-<p>Other ski apps have friend location too. Slopes, for example, includes opt-in location sharing in its free tier for friends recording at the same resort, per its help pages. What is different about Fall Line is that a group needs no accounts at all, and that offline piste maps and directions to the meet-up point are free as well. The <a href="/compare/">comparison page</a> has the details and sources.</p>
+<h2>What it costs and what it needs</h2>
+<p>Nothing, and very little. Friend groups are free, like the rest of Fall Line, and so are the offline piste map the positions are shown on and the directions to the meet-up point. A group needs no accounts at all: each person needs the app, the code, and mobile data while skiing.</p>
 
-<p>Related: <a href="/how-to-track-skiing-with-your-phone/">how to track skiing with your phone</a> and <a href="/faq/">questions and answers</a>.</p>
+<p>Related: <a href="/how-to-track-skiing-with-your-phone/">how to track skiing with your phone</a> <a href="/faq/">questions and answers</a> and <a href="/guides/">all guides</a>.</p>
 ${cta()}
 </article>
 `;

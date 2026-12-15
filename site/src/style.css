@@ -170,6 +170,9 @@ tbody th { font-weight: 650; min-width: 8.5rem; }
 .compare { min-width: 56rem; }
 .compare th:first-child { position: sticky; left: 0; background: var(--bg); min-width: 8.5rem; max-width: 11rem; }
 .compare td:nth-child(2), .compare thead th:nth-child(2) { background: var(--surface); font-weight: 550; }
+.guide-list { list-style: none; padding: 0; }
+.guide-list li { margin-bottom: .9rem; }
+.guide-list a { font-weight: 700; }
 .sources { font-size: .9rem; }
 .sources li { word-break: break-word; }
 

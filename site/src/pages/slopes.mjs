@@ -1,7 +1,10 @@
 import { articleNode } from '../layout.mjs';
+import { disclosure, priceTable, related, sourcesSection } from '../data/slopes.mjs';
 
 export default {
   path: '/free-slopes-alternative/',
+  guide: true,
+  slopesIntent: true,
   crumb: 'Free alternative to Slopes',
   title: 'A free alternative to Slopes: Fall Line ski tracker',
   h1: 'A free alternative to Slopes',
@@ -14,31 +17,21 @@ export default {
 <h1>A free alternative to Slopes</h1>
 <p class="meta">By ${config.author}, developer of Fall Line. Slopes details last checked ${config.comparisonChecked}.</p>
 <p class="lead">Slopes is a well-made ski tracker with a free tier and paid subscriptions. Fall Line is a newer app that does the core of the same job, plus offline maps and directions, with no paid tier at all. This page sets out honestly where each one is the better choice.</p>
+${disclosure(ctx)}
 
 <h2>In brief</h2>
 <ul>
 <li><strong>Fall Line is entirely free.</strong> No subscription, no day passes, no in-app purchases, no adverts.</li>
 <li><strong>No account.</strong> Not for recording, and not for friend groups either: friends join with a code.</li>
 <li><strong>Offline piste maps and directions are included.</strong> In Slopes, resort trail maps and offline maps are part of the paid tiers, per its Google Play listing.</li>
-<li><strong>Slopes does things Fall Line does not:</strong> an Apple Watch app, 3D replays, curated 2D and 3D maps for 2,000+ resorts (per its App Store listing), live resort status and a direct Strava connection.</li>
+<li><strong>Slopes does things Fall Line does not:</strong> an Apple Watch app, 3D replays, curated 2D and 3D maps for “2000+ resorts” (per its App Store listing), live resort status and a direct Strava connection.</li>
 <li><strong>Slopes is established; Fall Line is new.</strong> Fall Line was first released in December 2026 and is made by one person.</li>
 </ul>
 
 <h2>What Slopes costs</h2>
 <p>Slopes has a free tier which, per its Google Play listing, includes unlimited tracking, key statistics and summaries, finding friends, and Health Connect. Its paid tiers on the UK App Store in ${config.comparisonChecked} were:</p>
-<div class="table-wrap">
-<table>
-<thead><tr><th scope="col">Slopes purchase</th><th scope="col">UK price</th><th scope="col">US price</th></tr></thead>
-<tbody>
-<tr><th scope="row">Slopes Plus (a year)</th><td>£29.99</td><td>$34.99</td></tr>
-<tr><th scope="row">Slopes Plus, family</th><td>£49.99</td><td>$59.99</td></tr>
-<tr><th scope="row">Slopes Explore (a year)</th><td>£79.99</td><td>$79.99</td></tr>
-<tr><th scope="row">Single-day pass</th><td>£3.99</td><td>$3.99</td></tr>
-<tr><th scope="row">Seven day passes</th><td>£11.99</td><td>$11.99</td></tr>
-</tbody>
-</table>
-</div>
-<p class="small dim">Sources: the <a href="https://apps.apple.com/gb/app/slopes/id643351983" rel="noopener nofollow">UK</a> and <a href="https://apps.apple.com/us/app/slopes/id643351983" rel="noopener nofollow">US</a> App Store listings and <a href="https://getslopes.com/premium" rel="noopener nofollow">getslopes.com/premium</a>, read on 15 December 2026. Prices vary by country and change; check the listing for today's.</p>
+${priceTable()}
+<p>Day passes, family plans and the free trial are explained on the <a href="/slopes-free-version-and-prices/">Slopes prices page</a>.</p>
 <p>Fall Line has no price list. Everything in the app is free.</p>
 
 <h2>Feature by feature</h2>
@@ -50,7 +43,7 @@ export default {
 <tr><th scope="row">Speed, vertical, distance, season history</th><td>Free</td><td>Free for key statistics; fuller per-run statistics and analytics in Plus, per its website</td></tr>
 <tr><th scope="row">Piste maps</th><td>Free; OpenStreetMap data for any mapped ski area</td><td>Interactive 2D and 3D trail maps for 2,000+ resorts (per its App Store listing), in the paid tiers</td></tr>
 <tr><th scope="row">Offline maps</th><td>Free</td><td>Paid tiers</td></tr>
-<tr><th scope="row">Directions by piste and lift</th><td>Free</td><td>Route planner in the Explore tier (iPhone only), per its website</td></tr>
+<tr><th scope="row">Directions by piste and lift</th><td>Free</td><td>Not stated; the Explore tier has a planner for drawing routes (marked iOS on its plans page)</td></tr>
 <tr><th scope="row">Friends' live location</th><td>Free; group code, no account</td><td>Free; opt-in, for friends recording at the same resort</td></tr>
 <tr><th scope="row">Account</th><td>None</td><td>Optional</td></tr>
 <tr><th scope="row">Adverts</th><td>None</td><td>None</td></tr>
@@ -63,7 +56,7 @@ export default {
 </tbody>
 </table>
 </div>
-<p class="small dim">Slopes column from its website, help pages and store listings; full source list on the <a href="/compare/#sources">comparison page</a>.</p>
+<p class="small dim">Slopes column from its website, help pages and store listings; sources are listed <a href="#sources">below</a>. A longer table, with platforms and watch support, is on <a href="/slopes-vs-fall-line/">Slopes vs Fall Line</a>.</p>
 
 ${figure('map', 'Fall Line\'s piste map, drawn from OpenStreetMap, with a recorded track coloured by speed.')}
 
@@ -89,7 +82,11 @@ ${figure('map', 'Fall Line\'s piste map, drawn from OpenStreetMap, with a record
 <h2>Moving from Slopes</h2>
 <p>Slopes can export recordings as GPX files, per its <a href="https://slopes.helpscoutdocs.com/article/13-can-i-export-my-data" rel="noopener nofollow">help page</a>, and Fall Line can import GPX files (History → Import GPX). Imported days are analysed in the same way as days recorded by Fall Line, so runs, lifts and totals are worked out afresh and may differ a little from what Slopes showed.</p>
 
-<p>More detail: <a href="/compare/">all ski tracking apps compared</a>, <a href="/faq/">questions and answers</a>, and <a href="/ski-with-friends-location-sharing/">how friend groups work</a>.</p>
+<p>More about Fall Line: <a href="/faq/">questions and answers</a> and <a href="/ski-with-friends-location-sharing/">how friend groups work</a>.</p>
+
+${related('/free-slopes-alternative/')}
+
+${sourcesSection(ctx, ['plans', 'site', 'appStoreUk', 'appStoreUs', 'play', 'helpPremium', 'helpLocation', 'helpExport', 'strava'])}
 ${cta('Try Fall Line')}
 </article>
 `;

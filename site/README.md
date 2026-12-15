@@ -1,6 +1,6 @@
 # Fall Line website
 
-The public site at https://ski-tracker.maxkendall.com/ : six pages, a 404 page, and the files search
+The public site at https://ski-tracker.maxkendall.com/ : twelve pages, a 404 page, and the files search
 engines and AI assistants read (`sitemap.xml`, `robots.txt`, `llms.txt`, `llms-full.txt`, JSON-LD).
 Plain HTML and one stylesheet. No JavaScript, no web fonts, no npm dependencies.
 
@@ -15,11 +15,40 @@ cd site/dist && python3 -m http.server 8765   # look at it: http://127.0.0.1:876
 Node 20 or later, built-ins only. The build is deterministic: dates come from `src/config.json`, not
 from the clock.
 
+## Fall Line stands alone
+
+The site presents Fall Line on its own merits. It is not branded as an alternative to any other app,
+and no other ski app is named on the home page, the tracking and friends guides, the FAQ, the 404
+page, the header, the footer, `llms.txt` or `llms-full.txt`.
+
+The exception is a set of guides for people who are searching for the Slopes app. They are honest,
+sourced pages that also say where Fall Line fits:
+
+| Page | For someone asking |
+|---|---|
+| `/slopes-free-version-and-prices/` | what Slopes' free version includes and what its tiers, family plans and day passes cost |
+| `/slopes-vs-fall-line/` | how the two differ, feature by feature, and who each suits |
+| `/slopes-for-android/` | whether Slopes is on Android, what is iOS only, Wear OS |
+| `/slopes-friends-location-free/` | how Slopes' friend location works and whether it is free |
+| `/apps-like-slopes/` | which other ski trackers exist (a roundup of five) |
+| `/free-slopes-alternative/` | whether there is a free alternative |
+
+Those six (`slopesIntent: true` in the page module), the comparison table `/compare/` and the index
+`/guides/` (`otherApps: true`) are the only pages where the word "Slopes" may appear, in any sense
+and including link addresses. `check.mjs` fails otherwise, so the shared header and footer link only
+to `/guides/` and `/compare/`, and pages that are not Slopes guides must not link to one. To add a
+Slopes guide: write the page with a distinct question, title and H1, at least 500 words, the
+disclosure and Sources sections from `src/data/slopes.mjs`, mark it `guide: true` and
+`slopesIntent: true`, then add it to `src/pages/index.mjs`, `RELATED` in `src/data/slopes.mjs`, the
+list in `src/pages/guides.mjs` and `SLOPES_PAGES` in `check.mjs`.
+
 `check.mjs` verifies that every page has a unique title and description, a canonical, Open Graph and
 Twitter tags and JSON-LD that parses; that internal links, anchors and images resolve; that the
 sitemap lists exactly the pages; that robots.txt names every crawler; that JSON-LD and the home page
 do not claim a store that is not live; and that nothing is produced under `/privacy`, `/api`, `/j`,
-`/health`, `/strava` or `/ios`, which belong to the friend server and other directories on the host.
+`/health`, `/strava` or `/ios`, which belong to the friend server and other directories on the host. It also enforces the rule above,
+and that each Slopes guide has 500 words or more, a Sources section, a "checked <month>" statement,
+the not-affiliated disclosure, a Guides breadcrumb and links to the other Slopes guides.
 
 ## Layout
 
@@ -31,9 +60,11 @@ site/
   src/config.json      site URL, STORE STATES, dates, contact, IndexNow key
   src/layout.mjs       page shell, store buttons, JSON-LD helpers
   src/style.css        the one stylesheet (light and dark)
-  src/pages/*.mjs      one module per page; index.mjs lists them
+  src/pages/*.mjs      one module per page; index.mjs lists them (`guide: true` puts a page
+                       under the Guides breadcrumb)
   src/data/faq.mjs     questions and answers (FAQ page, home teaser, FAQPage JSON-LD, llms-full.txt)
-  src/data/compare.mjs facts about other apps and their sources (compare page, llms-full.txt)
+  src/data/compare.mjs facts about other apps and their sources (/compare/ and /apps-like-slopes/ only)
+  src/data/slopes.mjs  Slopes prices and sources, and the shared parts of the Slopes guides
   src/llms.mjs         llms.txt and llms-full.txt
   assets/img/          screenshots (WebP, 360 and 720 px wide) and the header icon; hashed into dist/assets/
   public/              copied as is: favicons, og.png (share picture), app icons, the IndexNow key file
@@ -53,21 +84,25 @@ One line each in `src/config.json`, then build, check and deploy:
 ```
 
 That changes the buttons on every page, the availability sentences in the FAQ, `llms.txt` and
-`llms-full.txt`, the comparison table's Fall Line column, and the JSON-LD (`downloadUrl` and
+`llms-full.txt`, the comparison table's Fall Line column, the availability sentences in the Slopes
+guides, and the JSON-LD (`downloadUrl` and
 `InStock` appear only for live stores). Also set `updated` to today's date (it is the sitemap's
 `lastmod` and the pages' `dateModified`). The `note` strings are shown only while a store is not live.
 
 Hand-written sentences that mention the December 2026 release state and are worth a read at the same
 time: the "Slopes is established; Fall Line is new" points in `src/pages/slopes.mjs`, "About Fall
-Line's own column" in `src/pages/compare.mjs`, and the small table on the home page.
+Line's own column" in `src/pages/compare.mjs`, the "Track record" row in `src/pages/slopes-vs.mjs`,
+and the Fall Line sections of `src/pages/apps-like-slopes.mjs` and `src/pages/slopes-android.mjs`.
 
 ## Keeping the comparison honest
 
 `src/data/compare.mjs` holds what other apps' own websites and store listings said on 15 December
 2026, with the source of each. Prices and tiers change: re-read the sources before each season,
 update the cells and `SOURCES`, and set `comparisonChecked` in `config.json`. Say "not stated" where
-a source says nothing; never guess. The Slopes price table in `src/pages/slopes.mjs` and the small
-table in `src/pages/home.mjs` repeat a few of those figures.
+a source says nothing; never guess. Slopes' prices are in
+`src/data/slopes.mjs` (`PRICES`, with the source list `SRC`); the Slopes guides in `src/pages/`
+quote some of them in sentences, as do `src/pages/apps-like-slopes.mjs` for the other apps, so
+search those files for an old figure when one changes.
 
 The site must stay true to the app: no reviews, ratings, user numbers or awards, and no feature the
 repository does not have. `check.mjs` rejects `aggregateRating` and `review` in JSON-LD.

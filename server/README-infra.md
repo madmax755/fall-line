@@ -360,11 +360,6 @@ Then, and not before, run *Actions → Build* for the app.
 
 ## Website
 
-**Status: pending.** The site is built and checked in the repository (`site/`), and the **Deploy
-site** workflow exists, but as of 15 December 2026 the two server steps below have not been applied:
-`https://ski-tracker.maxkendall.com/` still answers with the friend server's JSON 404. Remove this
-paragraph once they are done.
-
 The public website is a static directory, like the SideStore files and the privacy page. It does not
 go through the Node friend server.
 
@@ -374,7 +369,7 @@ go through the Node friend server.
 | Source in repo | `site/` (see [`../site/README.md`](../site/README.md)); built into `site/dist/` |
 | Deploy | **Deploy site** workflow (`.github/workflows/deploy-site.yml`) on the `server1-ski-tracker` runner: `node site/build.mjs`, `node site/check.mjs`, `rsync -a --delete site/dist/ /var/www/ski-tracker-site/`, then it checks that `/`, `/privacy/` and `/health` answer 200. No sudo. Runs on pushes to `main` that change `site/`, or by hand |
 | Deployed commit | `/var/www/ski-tracker-site/DEPLOYED.txt` |
-| Pages | `/`, `/free-slopes-alternative/`, `/compare/`, `/how-to-track-skiing-with-your-phone/`, `/ski-with-friends-location-sharing/`, `/faq/`, `/404.html` |
+| Pages | `/`, `/guides/`, `/how-to-track-skiing-with-your-phone/`, `/ski-with-friends-location-sharing/`, `/faq/`, `/compare/`, `/apps-like-slopes/`, `/slopes-free-version-and-prices/`, `/slopes-vs-fall-line/`, `/slopes-for-android/`, `/slopes-friends-location-free/`, `/free-slopes-alternative/`, `/404.html` |
 | Other files | `/assets/*` (hashed names), `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/llms-full.txt`, `/site.webmanifest`, favicons, `/og.png`, the IndexNow key `/a4ef8129b6686a048afedf2520e53b5d.txt` |
 
 The build refuses to write anything under `/privacy`, `/api`, `/j`, `/health`, `/strava` or `/ios`,

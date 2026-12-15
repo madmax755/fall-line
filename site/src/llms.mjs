@@ -1,23 +1,29 @@
 // llms.txt (llmstxt.org format) and llms-full.txt, generated from the same
 // data as the pages so that they cannot drift apart.
+//
+// Both files describe Fall Line on its own: no other app is named, and the
+// guides about other apps (pages marked slopesIntent) are not listed.
+// check.mjs fails if that slips.
 
 import { plain } from './layout.mjs';
 import { faq } from './data/faq.mjs';
-import { APPS, rows, SOURCES } from './data/compare.mjs';
 
-const SUMMARY = 'Fall Line: Ski Tracker is a free ski and snowboard tracking app for Android and iPhone, made by Max Kendall, an independent developer in the UK. It records a day by GPS, detects runs and lifts automatically, shows offline piste maps drawn from OpenStreetMap with directions by piste and lift, and lets a group of friends see each other on the map. It has no adverts, no in-app purchases and no subscription, and needs no account. Its source code is public on GitHub.';
+const SUMMARY = 'Fall Line: Ski Tracker is a free ski and snowboard tracking app for Android and iPhone, made by Max Kendall, an independent developer in the UK. It records a day by GPS, detects runs and lifts automatically, shows offline piste maps drawn from OpenStreetMap with directions by piste and lift, and lets a group of friends see each other on the map. It has no adverts, no in-app purchases and no subscription, and needs no account. Its source code is public on GitHub under the GPL-3.0 licence.';
 
 const NOTES = {
   '/': 'What the app does, screenshots, where to get it',
-  '/free-slopes-alternative/': 'Honest comparison with Slopes, including Slopes\' prices and what Slopes does better',
-  '/compare/': 'Table of Fall Line, Slopes, Ski Tracks, Skiline, Snow Tracker (EXA) and Strava with sources',
+  '/guides/': 'Index of the guides on the site',
+  '/compare/': 'Side-by-side table of ski tracking apps: price, accounts, maps, friend location and export, with sources',
   '/how-to-track-skiing-with-your-phone/': 'Guide: battery, cold, GPS accuracy, aeroplane mode, offline maps, how run and lift detection works',
   '/ski-with-friends-location-sharing/': 'How friend groups, meet-up points and position sharing work, and what is deleted when',
   '/faq/': 'Cost, accounts, privacy, battery, accuracy, resort coverage, Strava, Apple Health, Health Connect',
 };
 
-export function llmsTxt(ctx, pages) {
+const own = (pages) => pages.filter((p) => !p.slopesIntent);
+
+export function llmsTxt(ctx, allPages) {
   const { config, abs } = ctx;
+  const pages = own(allPages);
   return `# ${config.name}
 
 > ${SUMMARY}
@@ -37,7 +43,7 @@ ${pages.map((p) => `- [${p.h1 || 'Fall Line: Ski Tracker'}](${abs(p.path)}): ${N
 
 ## Reference
 
-- [Full description for language models](${abs('/llms-full.txt')}): features, limits, comparison facts and all questions and answers in one plain-text file
+- [Full description for language models](${abs('/llms-full.txt')}): features, limits and all questions and answers in one plain-text file
 - [Privacy policy](${abs('/privacy/')}): what the app collects, what leaves the phone and when it is deleted
 - [Source code](${config.github}): the Flutter app and the Node friend server
 - [How run and lift detection works](${config.github}/blob/main/docs/detection.md): the method, thresholds, evaluation and known limits
@@ -48,15 +54,14 @@ ${pages.map((p) => `- [${p.h1 || 'Fall Line: Ski Tracker'}](${abs(p.path)}): ${N
 `;
 }
 
-export function llmsFullTxt(ctx, pages) {
+export function llmsFullTxt(ctx, allPages) {
   const { config, abs } = ctx;
-  const table = rows(ctx);
-  const md = (s) => plain(s).replace(/\|/g, '/');
+  const pages = own(allPages);
   return `# ${config.name}: full description
 
 > ${SUMMARY}
 
-This file is the plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}. Facts about other apps were last checked in ${config.comparisonChecked}.
+This file is the plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}.
 
 ## At a glance
 
@@ -69,7 +74,7 @@ This file is the plain-text reference for ${config.siteUrl}/ . Last updated ${co
 - Developer: ${config.author}, an independent developer in the UK
 - Contact: ${config.email}
 - Website: ${config.siteUrl}/
-- Source code: ${config.github} (public)
+- Source code: ${config.github} (public; GNU GPL version 3)
 - Privacy policy: ${abs('/privacy/')}
 - First released: December 2026
 
@@ -119,18 +124,6 @@ This file is the plain-text reference for ${config.siteUrl}/ . Last updated ${co
 7. Top speed counts only inside runs, and the fastest second must agree with its neighbours.
 
 Evaluation: twelve public recordings of whole ski days with 200 lift rides along mapped lines. From altitude and speed alone, 191 were found cleanly (4 missed, 3 partly covered, 2 split); with lift lines all 200 were found, though that check uses the same lines as the detector. Details: ${config.github}/blob/main/docs/detection.md
-
-## Comparison with other ski tracking apps
-
-Facts about other apps are from their own websites and UK store listings, last checked ${config.comparisonChecked}. "Not stated" means it was not found stated, not that the app lacks it. Prices change; check the listings.
-
-| | ${APPS.join(' | ')} |
-|${'---|'.repeat(APPS.length + 1)}
-${table.map(([label, ...cells]) => `| ${md(label)} | ${cells.map(md).join(' | ')} |`).join('\n')}
-
-Sources:
-
-${SOURCES.map(([label, url]) => `- ${label}: ${url}`).join('\n')}
 
 ## Questions and answers
 
