@@ -12,6 +12,7 @@ const STEPS = [
 
 export default {
   path: '/how-to-track-skiing-with-your-phone/',
+  guide: true,
   crumb: 'How to track skiing with your phone',
   title: 'How to track skiing with your phone: GPS, battery and offline maps',
   h1: 'How to track skiing with your phone',

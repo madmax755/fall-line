@@ -8,11 +8,10 @@ export default {
 <p class="lead">There is nothing at this address. These are the marked runs:</p>
 <ul>
 <li><a href="/">Fall Line: Ski Tracker home</a></li>
-<li><a href="/compare/">Ski tracking apps compared</a></li>
-<li><a href="/free-slopes-alternative/">A free alternative to Slopes</a></li>
 <li><a href="/how-to-track-skiing-with-your-phone/">How to track skiing with your phone</a></li>
 <li><a href="/ski-with-friends-location-sharing/">Sharing location with friends on the mountain</a></li>
 <li><a href="/faq/">Questions and answers</a></li>
+<li><a href="/guides/">All guides</a></li>
 <li><a href="/privacy/">Privacy policy</a></li>
 </ul>
 </article>

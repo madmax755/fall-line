@@ -17,6 +17,17 @@ const RESERVED = ['api', 'health', 'j', 'strava', 'privacy', 'ios', 'tiles'];
 // Links to these are fine although the site does not produce them.
 const EXTERNAL_PATHS = ['/privacy/'];
 
+// Fall Line is presented on its own. The word "Slopes" (the name of another
+// app, and in any other sense too, so that nobody has to judge) may appear only
+// on the guides written for people searching for that app, on the comparison
+// table and on the guides index. Not in the home page, the other guides, the
+// FAQ, the 404, the shared header and footer (so not in links from them
+// either), the llms files, robots.txt, the manifest or the stylesheet.
+const SLOPES_PAGES = ['/free-slopes-alternative/', '/slopes-free-version-and-prices/', '/slopes-vs-fall-line/',
+  '/slopes-for-android/', '/apps-like-slopes/', '/slopes-friends-location-free/'];
+const SLOPES_ALLOWED = [...SLOPES_PAGES, '/compare/', '/guides/'];
+const OWN_PAGES = ['/', '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/'];
+
 const problems = [];
 const bad = (where, what) => problems.push(`${where}: ${what}`);
 
@@ -117,15 +128,34 @@ for (const f of htmlFiles) {
     if (!types.includes('WebSite')) bad(f, 'JSON-LD has no WebSite');
     if (path !== '/' && !types.includes('BreadcrumbList')) bad(f, 'JSON-LD has no BreadcrumbList');
   }
-  if (path === '/faq/') {
-    const faq = nodes.find((n) => n['@type'] === 'FAQPage');
-    if (!faq || !faq.mainEntity?.length) bad(f, 'no FAQPage with questions');
-    else {
-      for (const q of faq.mainEntity) {
-        if (!q.name || !q.acceptedAnswer?.text) bad(f, 'FAQ question without a name or answer');
-        else if (!html.includes(`>${q.name}</h3>`)) bad(f, `FAQ question is in JSON-LD but not on the page: ${q.name}`);
-      }
+  const faq = nodes.find((n) => n['@type'] === 'FAQPage');
+  if (path === '/faq/' && !faq) bad(f, 'no FAQPage with questions');
+  if (faq) {
+    if (!faq.mainEntity?.length) bad(f, 'FAQPage without questions');
+    for (const q of faq.mainEntity || []) {
+      if (!q.name || !q.acceptedAnswer?.text) bad(f, 'FAQ question without a name or answer');
+      else if (!html.includes(`>${q.name}</h3>`)) bad(f, `FAQ question is in JSON-LD but not on the page: ${q.name}`);
     }
+  }
+
+  // Stand-alone branding: the whole file is searched, so this covers the
+  // title, description, Open Graph, JSON-LD, body text and link addresses.
+  if (!SLOPES_ALLOWED.includes(path)) {
+    const m = html.match(/.{0,50}slopes.{0,30}/i);
+    if (m) bad(f, `mentions "Slopes", which only the Slopes guides, /compare/ and /guides/ may do: …${m[0].replace(/\s+/g, ' ')}…`);
+  }
+  // The Slopes guides must be real pages: sourced, dated and not thin.
+  if (SLOPES_PAGES.includes(path)) {
+    const main = (html.match(/<main id="main">([\s\S]*?)<\/main>/) || [])[1] || '';
+    const words = main.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+    if (words < 500) bad(f, `has ${words} words (a Slopes guide needs at least 500)`);
+    if (!/<h2 id="sources">/.test(html)) bad(f, 'no Sources section');
+    if (!new RegExp(`[Cc]hecked ${config.comparisonChecked}`).test(main)) bad(f, `does not say "checked ${config.comparisonChecked}"`);
+    if (!/not affiliated/.test(main)) bad(f, 'does not say that Fall Line is not affiliated with the other app');
+    for (const p of [...SLOPES_PAGES, '/compare/', '/guides/']) {
+      if (p !== path && !html.includes(`href="${p}`)) bad(f, `does not link ${p}`);
+    }
+    if (!html.includes('<li><a href="/guides/">Guides</a></li>')) bad(f, 'no Guides breadcrumb');
   }
   if (path === '/') {
     const app = nodes.find((n) => n['@type'] === 'MobileApplication');
@@ -190,7 +220,7 @@ for (const f of ['/index.html', '/404.html', '/robots.txt', '/sitemap.xml', '/ll
   '/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/og.png', `/${config.indexNowKey}.txt`]) {
   if (!fileSet.has(f)) bad(f, 'missing');
 }
-for (const p of ['/', '/free-slopes-alternative/', '/compare/', '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/']) {
+for (const p of [...OWN_PAGES, ...SLOPES_ALLOWED]) {
   if (!pagePaths.includes(p)) bad(p, 'page missing');
 }
 
@@ -228,7 +258,19 @@ if (fileSet.has('/llms.txt')) {
   for (const m of llms.matchAll(/\]\((https?:\/\/[^)]+)\)/g)) {
     if (m[1].startsWith(SITE) && !resolves(m[1].slice(SITE.length))) bad('/llms.txt', `broken link ${m[1]}`);
   }
-  for (const p of pagePaths) if (!llms.includes(`(${SITE}${p})`)) bad('/llms.txt', `does not link ${p}`);
+  for (const p of pagePaths) {
+    if (!SLOPES_PAGES.includes(p) && !llms.includes(`(${SITE}${p})`)) bad('/llms.txt', `does not link ${p}`);
+  }
+}
+// Every text file that is not a page, except the sitemap (which must list the
+// Slopes guides by their addresses).
+for (const f of files.filter((x) => /\.(txt|css|webmanifest|svg|json)$/.test(x))) {
+  const m = readFileSync(join(DIST, f), 'utf8').match(/.{0,50}slopes.{0,30}/i);
+  if (m) bad(f, `mentions "Slopes": …${m[0]}…`);
+}
+if (fileSet.has('/guides/index.html')) {
+  const guides = readFileSync(join(DIST, 'guides/index.html'), 'utf8');
+  for (const p of pagePaths) if (p !== '/' && p !== '/guides/' && !guides.includes(`href="${p}"`)) bad('/guides/', `does not list ${p}`);
 }
 for (const f of ['/llms.txt', '/llms-full.txt']) {
   if (fileSet.has(f) && /undefined|\[object Object\]|<[a-z]+[ >]/.test(readFileSync(join(DIST, f.slice(1)), 'utf8'))) bad(f, 'template leak or HTML in the text');

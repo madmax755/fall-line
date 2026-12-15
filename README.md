@@ -1,7 +1,7 @@
 # Fall Line: Ski Tracker
 
-**Fall Line is a free ski tracking app for Android and iPhone: a free alternative to Slopes and Ski
-Tracks, with its source code public in this repository.** It records your ski or snowboard day by GPS
+**Fall Line is a free ski tracking app for Android and iPhone, with its source code public in this
+repository under the GPL-3.0 licence.** It records your ski or snowboard day by GPS
 with the screen off, works out by itself which parts were lifts and which were runs, shows the track
 on an offline piste map drawn from OpenStreetMap, gives directions by piste and lift, and lets a
 group of friends see each other on the mountain. No adverts, no in-app purchases, no subscription and
@@ -9,7 +9,8 @@ no account.
 
 **🌐 Website: [ski-tracker.maxkendall.com](https://ski-tracker.maxkendall.com/)** ·
 [FAQ](https://ski-tracker.maxkendall.com/faq/) ·
-[Compared with Slopes, Ski Tracks and others](https://ski-tracker.maxkendall.com/compare/) ·
+[Guides](https://ski-tracker.maxkendall.com/guides/) ·
+[Ski tracking apps compared](https://ski-tracker.maxkendall.com/compare/) ·
 [Privacy policy](https://ski-tracker.maxkendall.com/privacy/)
 
 <p>

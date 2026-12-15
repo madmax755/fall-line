@@ -100,24 +100,21 @@ ${shot('day')}
 </div>
 </section>
 
-<section class="section" id="compare">
+<section class="section" id="different">
 <div class="wrap">
-<p class="eyebrow">Compare</p>
-<h2>How it compares with other ski trackers</h2>
-<p class="lead">Slopes, Ski Tracks and others are established apps with features Fall Line lacks, such as watch apps. Fall Line's difference is that everything in it is free, with no account.</p>
-<div class="table-wrap">
-<table>
-<thead><tr><th scope="col"></th><th scope="col">Fall Line</th><th scope="col">Slopes</th><th scope="col">Ski Tracks</th></tr></thead>
-<tbody>
-<tr><th scope="row">Price</th><td>Free, nothing to buy</td><td>Free tier; Plus £29.99 a year</td><td>Free download; premium £49.99 a year</td></tr>
-<tr><th scope="row">Offline piste maps</th><td>Yes, free</td><td>In the paid tiers</td><td>Yes; free or premium not stated</td></tr>
-<tr><th scope="row">Account</th><td>None needed</td><td>Optional</td><td>Offered for backup</td></tr>
-<tr><th scope="row">Watch app</th><td>No</td><td>Apple Watch</td><td>Apple Watch</td></tr>
-</tbody>
-</table>
-</div>
-<p class="small dim">Other apps' details are from their websites and UK store listings, last checked ${config.comparisonChecked}. Sources are on the comparison page.</p>
-<p><a class="more" href="/compare/">Full comparison of ski tracking apps</a> · <a class="more" href="/free-slopes-alternative/">Fall Line as a free alternative to Slopes</a></p>
+<p class="eyebrow">Why Fall Line</p>
+<h2>What makes Fall Line different</h2>
+<p class="lead">Fall Line is made by one skier and sells nothing. That shapes what it is.</p>
+<ul class="grid">
+<li class="card"><h3>All of it is free</h3><p>No subscription, no day passes, no in-app purchases, no paid tier. Offline maps, directions, run-by-run statistics and friend groups are simply part of the app.</p></li>
+<li class="card"><h3>No adverts, no analytics</h3><p>Nothing in the app shows adverts or measures what you do. It earns nothing, so there is nothing to sell you and nobody to sell you to.</p></li>
+<li class="card"><h3>No account, anywhere</h3><p>There is no sign-up screen. Recording, history, maps and directions work straight away, and a friend group is joined with a code.</p></li>
+<li class="card"><h3>Maps for any mapped ski area</h3><p>Pistes and lifts come from OpenStreetMap, so there is no resort list to be on. Save an area on Wi-Fi and the map works with no signal.</p></li>
+<li class="card"><h3>Directions worked out on the phone</h3><p>Routes by piste and lift are calculated on your phone from the saved map, so they work offline and nobody learns where you are going.</p></li>
+<li class="card"><h3>Your days stay on your phone</h3><p>Recordings are not uploaded anywhere. Export them as GPX whenever you like; friend positions are forgotten by the server after 2 hours.</p></li>
+<li class="card"><h3>Open source</h3><p>The app and its server are free software under the GPL-3.0 licence, with the <a href="${config.github}" rel="noopener">source code on GitHub</a>, so every claim here can be checked.</p></li>
+<li class="card"><h3>Honest about its limits</h3><p>Fall Line is new, has no watch app, and its maps are as complete as OpenStreetMap is for your resort. The <a href="/faq/">questions page</a> says what it cannot do.</p></li>
+</ul>
 </div>
 </section>
 
@@ -128,11 +125,24 @@ ${shot('day')}
 <div class="faq-teaser">
 ${teaser.map((i) => `<details><summary>${i.q}</summary>${i.a}</details>`).join('\n')}
 </div>
-<p style="margin-top:1.2rem"><a class="more" href="/faq/">All questions and answers</a> · <a class="more" href="/how-to-track-skiing-with-your-phone/">How to track skiing with your phone</a></p>
+<p style="margin-top:1.2rem"><a class="more" href="/faq/">All questions and answers</a></p>
 </div>
 </section>
 
-<section class="section">
+<section class="section" id="guides" aria-labelledby="guides-h">
+<div class="narrow">
+<p class="eyebrow">Guides</p>
+<h2 id="guides-h">Before you go</h2>
+<ul class="guide-list">
+<li><a href="/how-to-track-skiing-with-your-phone/">How to track skiing with your phone</a><br><span class="dim">Battery and cold, GPS accuracy, aeroplane mode and offline maps.</span></li>
+<li><a href="/ski-with-friends-location-sharing/">Sharing location with friends on the mountain</a><br><span class="dim">Group codes, meet-up points, and what is shared and deleted.</span></li>
+<li><a href="/compare/">Ski tracking apps compared</a><br><span class="dim">Price, accounts, maps and export, side by side, with sources.</span></li>
+</ul>
+<p><a class="more" href="/guides/">All guides</a></p>
+</div>
+</section>
+
+<section class="section alt">
 <div class="narrow">
 <h2>Get Fall Line</h2>
 <p>Free, with no adverts, no in-app purchases and no account. Made by ${config.author}, an independent developer in the UK. Questions and bug reports are welcome at <!--email_off--><a href="mailto:${config.email}">${config.email}</a><!--/email_off--> or on <a href="${config.github}" rel="noopener">GitHub</a>.</p>

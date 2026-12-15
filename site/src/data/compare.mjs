@@ -1,3 +1,6 @@
+// Used only by /compare/ and /apps-like-slopes/: the rest of the site, and the
+// llms files, present Fall Line on its own and name no other app.
+//
 // Facts about other ski tracking apps, as published by their makers or their
 // store listings. Checked on 15 December 2026. When re-checking, update the
 // cells, the SOURCES list and "comparisonChecked" in config.json together.
@@ -80,7 +83,7 @@ export function rows(ctx) {
       'Not stated for ski resorts'],
     ['Directions by piste and lift',
       'Yes, worked out on the phone',
-      'A route planner in the Explore tier (iPhone only), per their website',
+      'Not stated. The Explore tier has a planner for drawing routes (marked iOS on their plans page)',
       'Not stated',
       'Not stated',
       'Not stated',

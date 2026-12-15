@@ -3,6 +3,8 @@ import { APPS, rows, SOURCES } from '../data/compare.mjs';
 
 export default {
   path: '/compare/',
+  guide: true,
+  otherApps: true,
   crumb: 'Ski tracking apps compared',
   title: 'Ski tracking apps compared: Fall Line, Slopes, Ski Tracks, Skiline',
   h1: 'Ski tracking apps compared',
@@ -67,7 +69,7 @@ ${SOURCES.map(([label, url]) => `<li>${label}: <a href="${url}" rel="noopener no
 <li>Fall Line: <a href="${config.github}" rel="noopener">source code and documentation</a> and the <a href="/privacy/">privacy policy</a></li>
 </ul>
 
-<p>See also: <a href="/free-slopes-alternative/">Fall Line as a free alternative to Slopes</a> and <a href="/how-to-track-skiing-with-your-phone/">how to track skiing with your phone</a>.</p>
+<p>See also: <a href="/apps-like-slopes/">apps like Slopes</a>, <a href="/slopes-vs-fall-line/">Slopes vs Fall Line</a>, <a href="/slopes-free-version-and-prices/">Slopes prices and the free version</a>, <a href="/slopes-for-android/">Slopes on Android</a>, <a href="/slopes-friends-location-free/">Slopes friend location sharing</a>, <a href="/free-slopes-alternative/">Fall Line as a free alternative to Slopes</a> and <a href="/guides/">all guides</a>.</p>
 ${cta('Try Fall Line')}
 </div>
 </article>

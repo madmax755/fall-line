@@ -90,7 +90,8 @@ jobs:
               fail=1
             fi
           done
-          if [[ "$fail" == "0" ]] && ! curl -sS -m 20 "$SITE_URL/" | grep -q '<title>Fall Line'; then
+          body="$(curl -sS -m 20 "$SITE_URL/" || true)"
+          if [[ "$fail" == "0" ]] && ! grep -q '<title>Fall Line' <<<"$body"; then
             echo "::error::$SITE_URL/ answered 200 but is not the website. Is the nginx change from server/README-infra.md (Website) applied?"
             fail=1
           fi

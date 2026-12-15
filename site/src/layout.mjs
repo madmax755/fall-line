@@ -12,10 +12,10 @@ export const plain = (html) => String(html)
   .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 export const NAV = [
-  ['/compare/', 'Compare'],
-  ['/free-slopes-alternative/', 'Slopes alternative'],
+  ['/#features', 'Features'],
   ['/how-to-track-skiing-with-your-phone/', 'Tracking guide'],
   ['/ski-with-friends-location-sharing/', 'Friends'],
+  ['/guides/', 'Guides'],
   ['/faq/', 'FAQ'],
 ];
 
@@ -28,6 +28,10 @@ export const SHOTS = {
   directions: 'Fall Line directions by piste and lift with step-by-step instructions and arrival time',
   history: 'Fall Line History screen: season totals, a chart against last season and days by month',
 };
+
+// Pages with `guide: true` get the breadcrumb Fall Line › Guides › page.
+// Pages with `slopesIntent` or `otherApps` are the only ones that may name
+// another app; nothing in this shared shell may do so.
 
 /** Builds the helpers every page gets. `asset` maps a source asset to its hashed URL. */
 export function makeCtx(config, asset) {
@@ -144,9 +148,10 @@ function breadcrumbNode(page, config) {
     '@type': 'BreadcrumbList',
     '@id': `${config.siteUrl}${page.path}#breadcrumb`,
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Fall Line', item: `${config.siteUrl}/` },
-      { '@type': 'ListItem', position: 2, name: page.crumb, item: `${config.siteUrl}${page.path}` },
-    ],
+      ['Fall Line', '/'],
+      ...(page.guide ? [['Guides', '/guides/']] : []),
+      [page.crumb, page.path],
+    ].map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${config.siteUrl}${path}` })),
   };
 }
 
@@ -191,9 +196,9 @@ export function renderPage(page, ctx, cssHref) {
     : '';
   const icon = asset('img/icon-96.png');
   const nav = NAV.map(([href, label]) =>
-    `<li><a href="${href}"${href === page.path ? ' aria-current="page"' : ''}>${label}</a></li>`).join('');
+    `<li><a href="${href}"${href === page.path || (href === '/guides/' && page.guide && !NAV.some(([h]) => h === page.path)) ? ' aria-current="page"' : ''}>${label}</a></li>`).join('');
   const crumbs = (!isHome && !is404)
-    ? `<nav class="crumbs narrow" aria-label="Breadcrumb"><ol><li><a href="/">Fall Line</a></li><li aria-current="page">${esc(page.crumb)}</li></ol></nav>`
+    ? `<nav class="crumbs narrow" aria-label="Breadcrumb"><ol><li><a href="/">Fall Line</a></li>${page.guide ? '<li><a href="/guides/">Guides</a></li>' : ''}<li aria-current="page">${esc(page.crumb)}</li></ol></nav>`
     : '';
   const preload = page.preloadShot
     ? `<link rel="preload" as="image" type="image/webp" href="${asset(`img/${page.preloadShot}-360.webp`)}" imagesrcset="${asset(`img/${page.preloadShot}-360.webp`)} 360w, ${asset(`img/${page.preloadShot}-720.webp`)} 720w" imagesizes="(min-width: 52rem) 300px, 80vw" fetchpriority="high">`
@@ -256,17 +261,15 @@ ${page.body(ctx)}
 <div><h2>Guides</h2><ul>
 <li><a href="/how-to-track-skiing-with-your-phone/">How to track skiing with your phone</a></li>
 <li><a href="/ski-with-friends-location-sharing/">Sharing location with friends on the mountain</a></li>
-</ul></div>
-<div><h2>Compare</h2><ul>
 <li><a href="/compare/">Ski tracking apps compared</a></li>
-<li><a href="/free-slopes-alternative/">A free alternative to Slopes</a></li>
+<li><a href="/guides/">All guides</a></li>
 </ul></div>
 <div><h2>Contact</h2><ul>
 <li><a href="${config.github}" rel="noopener">Source code on GitHub</a></li>
 <li><!--email_off--><a href="mailto:${config.email}">${config.email}</a><!--/email_off--></li>
 </ul></div>
 </div>
-<p class="legal">Made by ${esc(config.author)}, an independent developer in the UK. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors. Other app names are trademarks of their owners; Fall Line is not affiliated with them.</p>
+<p class="legal">Made by ${esc(config.author)}, an independent developer in the UK. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.${page.slopesIntent || page.otherApps ? ' Other app names are trademarks of their owners; Fall Line is not affiliated with them.' : ''}</p>
 </div>
 </footer>
 </body>
