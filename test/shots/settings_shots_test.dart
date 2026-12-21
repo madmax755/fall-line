@@ -10,6 +10,7 @@ import 'package:skitracker/ui/settings/advanced_screen.dart';
 
 import '../support/fake_account_server.dart';
 import '../support/fake_phone.dart';
+import '../support/fake_tip_store.dart';
 import 'support.dart';
 
 void main() {
@@ -22,7 +23,7 @@ void main() {
 
   testWidgets('settings: top, scrolled, credits', (tester) async {
     shotPhone(tester);
-    final app = await makeShotApp(tester, group: shotCreds);
+    final app = await makeShotApp(tester, group: shotCreds, tipStore: FakeTipStore());
     usePhone(fakePhone(
         manufacturer: 'OnePlus', model: 'CPH2581', os: 'Android 15', battery: false, notifications: false));
     await tester.runAsync(() => app.app.settings.setSetupConfirmed('background-activity', true));
@@ -38,6 +39,11 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
     await shot(tester, 'settings_scrolled_3');
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+    await settleShot(tester);
+    await tester.scrollUntilVisible(find.text('Support Fall Line'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Support Fall Line'));
+    await shot(tester, 'settings_tip_jar');
+    await tester.tapAt(const Offset(200, 20));
     await settleShot(tester);
     await tester.tap(find.text('Map and data credits'));
     await shot(tester, 'settings_credits');
@@ -153,6 +159,8 @@ void main() {
     await tester.pageBack();
     await shot(tester, 'settings_account_signed_in');
     await tester.scrollUntilVisible(find.text('What leaves this phone'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('What leaves this phone'));
+    await tester.pump();
     await tester.tap(find.text('What leaves this phone'));
     await settleShot(tester);
     await tester.scrollUntilVisible(find.text('Account and backup'), 300, scrollable: find.byType(Scrollable).last);

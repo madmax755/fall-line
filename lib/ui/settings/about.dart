@@ -221,6 +221,14 @@ List<DataFlow> dataFlows(AppSettings s, {bool accounts = true}) => [
             ? 'Not connected: nothing is sent.'
             : 'Disconnect Strava in Settings. Nothing is ever uploaded without a tap.',
       ),
+      const DataFlow(
+        icon: Icons.favorite_outline,
+        purpose: 'Optional tips',
+        hosts: ['buy.itunes.apple.com', 'play.google.com'],
+        tells: 'Only if you buy a tip in Settings. The store takes the payment; Fall Line never sees a card number. '
+            'A tip unlocks nothing. Opening this sheet asks the store for the three tip products and their prices.',
+        off: 'Do not buy a tip: nothing is sent for this.',
+      ),
       DataFlow(
         icon: Icons.favorite_border,
         purpose: healthStoreName,

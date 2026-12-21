@@ -21,6 +21,8 @@ import 'ratings.dart';
 import 'ski_router.dart';
 import 'recorder_link.dart';
 import 'review_prompt.dart';
+import 'tip_jar.dart';
+import 'tip_store.dart';
 import 'tile_cache.dart';
 import 'tracking_service.dart';
 import 'slope_status_service.dart';
@@ -53,6 +55,9 @@ class App {
   /// The store's review prompt after a good day, and the store listing.
   final ReviewPrompter reviews;
 
+  /// Optional consumable tips. Unlocks nothing.
+  final TipJar tips;
+
   /// Lift speeds learned from recorded rides.
   late final LiftSpeedLearner liftSpeeds =
       LiftSpeedLearner(stored: settings.liftSpeeds, save: settings.setLiftSpeeds);
@@ -66,7 +71,7 @@ class App {
 
   App._(this.settings, this.db, this.tracking, this.friends, this.tiles, this.downloader, this.pistes, this.diagnostics,
       this.weather, this.slopeStatus, this.ratings, this.health, this.strava, this.account, this.liftNotifier,
-      this.reviews);
+      this.reviews, this.tips);
 
   /// Assemble an app from parts without touching any plugin (widget tests).
   @visibleForTesting
@@ -79,9 +84,11 @@ class App {
       AccountService? account,
       LiftAlertNotifier? liftNotifier,
       StoreReview? storeReview,
+      TipStore? tipStore,
       DateTime Function()? now})
       : liftNotifier = liftNotifier ?? LiftAlertNotifier(),
         reviews = ReviewPrompter(settings, store: storeReview ?? const NoStoreReview(), now: now),
+        tips = TipJar(store: tipStore ?? const NoTipStore()),
         diagnostics = Diagnostics(db, source: 'app'),
         weather = weather ?? WeatherService(Directory.systemTemp, enabled: false),
         slopeStatus = slopeStatus ?? SlopeStatusService(Directory.systemTemp, enabled: false),
@@ -165,7 +172,8 @@ class App {
     // among it is first written down as deleted, for the server to be told.
     unawaited(account.noteDeletions().then((_) => db.purgeDeleted()).then((_) {}, onError: (_) {}));
     final app = App._(settings, db, tracking, friends, tiles, AreaDownloader(tiles), pistes, diagnostics, weather, slopeStatus,
-        ratings, health, strava, account, liftNotifier, ReviewPrompter(settings));
+        ratings, health, strava, account, liftNotifier, ReviewPrompter(settings), TipJar());
+    unawaited(app.tips.start());
     // The first day of use is never one to be asked for a review on.
     unawaited(settings.noteFirstUse(DateTime.now()).catchError((Object _) {}));
     app._followAccount();

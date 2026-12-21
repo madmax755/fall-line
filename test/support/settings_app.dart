@@ -17,6 +17,7 @@ import 'package:skitracker/services/piste_service.dart';
 import 'package:skitracker/services/review_prompt.dart';
 import 'package:skitracker/services/strava.dart';
 import 'package:skitracker/services/tile_cache.dart';
+import 'package:skitracker/services/tip_store.dart';
 import 'package:skitracker/services/tracking_service.dart';
 import 'package:skitracker/ui/theme.dart';
 
@@ -62,6 +63,7 @@ Future<TestApp> makeTestApp(
   AccountService Function(AppSettings settings, AppDatabase db)? account,
   bool notificationsAllowed = true,
   StoreReview? storeReview,
+  TipStore? tipStore,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final dir = Directory.systemTemp.createTempSync('ski-settings-test-');
@@ -75,12 +77,13 @@ Future<TestApp> makeTestApp(
     final friends = SpyFriends(settings, tracking);
     final tiles = TileStore(Directory('${dir.path}/tiles'));
     app = useApp(App.forTesting(settings, database, tracking, friends, tiles, AreaDownloader(tiles), PisteService(dir),
-        strava: strava?.call(settings), account: account?.call(settings, database), liftNotifier: FakeLiftNotifier(permitted: notificationsAllowed), storeReview: storeReview));
+        strava: strava?.call(settings), account: account?.call(settings, database), liftNotifier: FakeLiftNotifier(permitted: notificationsAllowed), storeReview: storeReview, tipStore: tipStore));
     await friends.init(dir);
   });
   addTearDown(() {
     app.friends.dispose();
     app.account.dispose();
+    app.tips.dispose();
     dir.deleteSync(recursive: true);
   });
   return TestApp(app, dir);

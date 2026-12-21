@@ -35,6 +35,7 @@ morning, put the phone in your pocket, and look at the day on the way home.
 - Your recorded days stay on your phone unless you choose to back them up
 - No account needed. An optional one (your email and a code, no password) backs up your days and brings them back on a new phone
 - No adverts, no analytics
+- Optional tips in Settings; they unlock nothing
 - Works with Health Connect and Apple Health for heart rate, if you switch it on
 - Kilometres or miles
 

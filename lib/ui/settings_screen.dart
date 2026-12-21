@@ -16,6 +16,7 @@ import 'settings/lift_alerts.dart';
 import 'settings/offline_maps_row.dart';
 import 'settings/setting_rows.dart';
 import 'settings/strava_row.dart';
+import 'settings/tip_jar_sheet.dart';
 import 'setup_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -356,6 +357,13 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         ? 'Opens its page in the App Store'
                         : 'Opens its page in Google Play',
                     onTap: _rate,
+                  ),
+                  ListRow(
+                    subtitleLines: 6,
+                    leading: const Icon(Icons.favorite_outline),
+                    title: 'Support Fall Line',
+                    subtitle: 'Optional tips. The app stays free, with nothing locked.',
+                    onTap: () => showTipJarSheet(context),
                   ),
                   ListRow(
                     subtitleLines: 6,

@@ -41,7 +41,7 @@ only you have.
    `com.maxkendall.skitracker`, enrol in Play App Signing with the existing upload key, fill the
    forms from `google-play-forms.md`, record the background-location video, and run the closed test
    (new personal accounts: 12 testers for 14 days) before applying for production.
-3. **Apple:** join the Developer Program, register the bundle id with the HealthKit capability,
+3. **Apple:** join the Developer Program, register the bundle id with the HealthKit and In-App Purchase capabilities,
    create a distribution certificate and profile, and add signing to the iOS build job (it builds an
    unsigned IPA today). Test on a real iPhone through TestFlight before submitting: background
    recording, Apple Health and notifications have not been run on a device.

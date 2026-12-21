@@ -47,8 +47,12 @@ In the app it is under Settings → Account (shown when signed in) → Delete ac
 confirm. Say so in the review notes.
 
 ## Capabilities and purpose strings
-HealthKit (read heart rate; write workouts and distance), background mode "Location updates". The
-purpose strings are in `ios/Runner/Info.plist`; read them once on a device for sense.
+HealthKit (read heart rate; write workouts and distance), background mode "Location updates", and
+In-App Purchase. The purpose strings are in `ios/Runner/Info.plist`; read them once on a device for sense.
+
+OWNER: create three consumable products in App Store Connect, ids `tip_small`, `tip_medium` and
+`tip_large` (about £2, £5 and £10). Enable the In-App Purchase capability on the App ID. Until those
+products are approved the app shows that tips are unavailable; nothing else changes.
 
 ## Review notes (paste into "Notes")
 
@@ -69,6 +73,8 @@ Fall Line: Ski Tracker records a ski day by GPS and tells runs from lifts.
 - Away from a ski area the map shows no pistes; to see them, open Map and move to Val Thorens,
   France (45.297, 6.580), or use Settings → Map → Offline maps.
 - Live lift status covers the Three Valleys (France) only and is labelled unofficial.
+- Optional tips: Settings → About → Support Fall Line. Three consumable products (`tip_small`,
+  `tip_medium`, `tip_large`). A tip unlocks nothing. There is no external payment link.
 
 OWNER (not for pasting): App Review normally wants a way into anything behind a sign-in. There is
 no password to give them. Either say in the notes that any email address works and the code arrives
