@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Map tiles and friend sharing. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional tips through Google Play Billing. The in_app_purchase plugin
+         also merges this permission; it is listed here so it is visible. -->
+    <uses-permission android:name="com.android.vending.BILLING" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Health Connect, only once switched on in Settings: heart rate from a
          watch's app (read), and ski days as workouts (write). -->

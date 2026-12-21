@@ -174,7 +174,7 @@ export function appNode(config, ctx) {
       'Offline piste and lift maps from OpenStreetMap',
       'On-device directions by piste and lift',
       'Friend groups with live positions, meet-up points and statuses',
-      'Free: no ads, no account needed, no subscription, no in-app purchases',
+      'Free: no ads, no account needed, no subscription, no paid features',
       'Season history and personal bests',
       'Apple Health and Health Connect (heart rate, workouts)',
       'GPX export and import',

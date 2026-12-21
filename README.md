@@ -4,8 +4,8 @@
 repository under the GPL-3.0 licence.** It records your ski or snowboard day by GPS
 with the screen off, works out by itself which parts were lifts and which were runs, shows the track
 on an offline piste map drawn from OpenStreetMap, gives directions by piste and lift, and lets a
-group of friends see each other on the mountain. No adverts, no in-app purchases, no subscription and
-no account.
+group of friends see each other on the mountain. No adverts, no subscription, no paid features and
+no account. Optional tips in Settings unlock nothing.
 
 **🌐 Website: [falllineapp.co.uk](https://falllineapp.co.uk/)** ·
 [FAQ](https://falllineapp.co.uk/faq/) ·
@@ -133,6 +133,9 @@ rest of this page is for developers and testers.
   days and three times in all) the app lets the App Store or Google Play show its own review
   prompt; the store decides whether it appears. Settings → About → *Rate Fall Line* opens the
   store page. The app sends nothing for this itself.
+- **Optional tips:** Settings → About → *Support Fall Line* offers three consumable tips through
+  the App Store or Google Play (`tip_small`, `tip_medium`, `tip_large`). They unlock nothing. Prices
+  are the store's localised prices. There is no other payment link in the app.
 - Dark, high-contrast UI with big numbers. Everything except friends, the forecast, the optional
   backup and fetching new map data works with no signal at all.
 

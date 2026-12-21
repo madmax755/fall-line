@@ -26,6 +26,7 @@ import 'package:skitracker/services/app.dart';
 import 'package:skitracker/services/friends_service.dart';
 import 'package:skitracker/services/piste_service.dart';
 import 'package:skitracker/services/tile_cache.dart';
+import 'package:skitracker/services/tip_store.dart';
 import 'package:skitracker/services/tracking_service.dart';
 import 'package:skitracker/ui/theme.dart';
 
@@ -194,7 +195,9 @@ class ShotApp {
 /// Build the app's services with no plugins behind them. [account]: the
 /// account service to use instead of one that never asks a server.
 Future<ShotApp> makeShotApp(WidgetTester tester,
-    {GroupCredentials? group, AccountService Function(AppSettings, AppDatabase)? account}) async {
+    {GroupCredentials? group,
+    AccountService Function(AppSettings, AppDatabase)? account,
+    TipStore? tipStore}) async {
   SharedPreferences.setMockInitialValues({});
   final dir = Directory.systemTemp.createTempSync('ski-shots-');
   late ShotApp out;
@@ -209,13 +212,14 @@ Future<ShotApp> makeShotApp(WidgetTester tester,
     final friends = FriendsService(settings, tracking);
     final tiles = OfflineTiles(Directory(tileDir ?? '${dir.path}/tiles'));
     final app = useApp(App.forTesting(settings, db, tracking, friends, tiles, AreaDownloader(tiles), PisteService(dir),
-        liftNotifier: FakeLiftNotifier(), account: account?.call(settings, db)));
+        liftNotifier: FakeLiftNotifier(), account: account?.call(settings, db), tipStore: tipStore));
     await friends.init(dir);
     out = ShotApp(app, tracking, db, tiles);
   });
   addTearDown(() {
     out.app.friends.dispose();
     out.app.account.dispose();
+    out.app.tips.dispose();
     dir.deleteSync(recursive: true);
   });
   return out;

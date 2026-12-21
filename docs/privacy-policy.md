@@ -1,6 +1,6 @@
 # Fall Line: Ski Tracker privacy policy
 
-_Last updated: 15 December 2026_
+_Last updated: 21 December 2026_
 
 Fall Line: Ski Tracker records your ski days on your phone. You do not need an account. If you choose
 to make one, your recorded days are also backed up to the app's server. There is no advertising and no
@@ -45,6 +45,7 @@ or back your days up with an account (both below).
 | Friends | The friend server set in the app | See below | Do not join a group, switch off "Share my position", or leave the group |
 | Account and backup, if you sign in | The same server as for friends; and, for the sign-in email, an email delivery provider | Your email address, to sign in. While you are signed in, the full track of each finished ski day. See below | Do not make an account, or delete it |
 | Strava, if you connect it | Strava; and, while connecting, the friend server | Only a day you tap Upload on: its track, times, heights and heart rate, as one activity in your Strava account. Connecting goes through Strava's own page; the friend server passes the sign-in on to the app and renews it, and keeps none of it | Do not connect Strava, or disconnect it in Settings |
+| Optional tips, if you buy one | The App Store or Google Play | The store handles the payment. Fall Line never sees a card number. Opening Support Fall Line asks the store for the tip products and their prices. A tip unlocks nothing | Do not buy a tip |
 
 Each of these services receives your IP address, as any internet request does. The app's Settings
 page "What leaves this phone" lists the same, with the actual server names.

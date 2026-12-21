@@ -88,7 +88,7 @@ void main() {
         'HEALTH', 'Health Connect',
         'STRAVA', 'Strava',
         'YOUR DATA', 'Export all days', 'Share diagnostics',
-        'ABOUT', 'Fall Line: Ski Tracker', 'How it works', 'Rate Fall Line', 'What leaves this phone', 'Map and data credits', 'Open-source licences',
+        'ABOUT', 'Fall Line: Ski Tracker', 'How it works', 'Rate Fall Line', 'Support Fall Line', 'What leaves this phone', 'Map and data credits', 'Open-source licences',
         'Advanced',
       ];
       double last = double.negativeInfinity;

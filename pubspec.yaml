@@ -62,6 +62,7 @@ dependencies:
   raw_gnss:
     path: packages/raw_gnss
   in_app_review: ^2.0.12
+  in_app_purchase: ^3.3.2
 
 dev_dependencies:
   flutter_test:

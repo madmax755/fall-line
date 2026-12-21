@@ -13,6 +13,11 @@ https://falllineapp.co.uk/privacy/
 ## App content → Ads
 No ads.
 
+## In-app products
+OWNER: create three consumable products in Play Console, ids `tip_small`, `tip_medium` and
+`tip_large` (about £2, £5 and £10). They unlock nothing. Until they are active the app shows that
+tips are unavailable.
+
 ## App content → App access
 Everything except the optional backup works without an account. For friends features, give
 reviewers a group code: `4XXD-1VFT`.

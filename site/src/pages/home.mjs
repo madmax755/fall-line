@@ -59,7 +59,7 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <p>All of it. Nothing to sell you.</p>
 </div>
 <ul class="trio">
-<li>${icon('tag')}<h3>No subscription</h3><p>No paid tier and no in-app purchases.</p></li>
+<li>${icon('tag')}<h3>No subscription</h3><p>No paid tier. Optional tips unlock nothing.</p></li>
 <li>${icon('noads')}<h3>No ads</h3><p>No adverts and no analytics.</p></li>
 <li>${icon('nouser')}<h3>No account needed</h3><p>Install it and press start.</p></li>
 </ul>
