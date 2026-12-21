@@ -174,7 +174,7 @@ export function appNode(config, ctx) {
       'Offline piste and lift maps from OpenStreetMap',
       'On-device directions by piste and lift',
       'Friend groups with live positions, meet-up points and statuses',
-      'Free: no ads, no account needed, no subscription, no paid features',
+      'Free: no ads, no account needed, no subscription, no paid tier, no locked features',
       'Season history and personal bests',
       'Apple Health and Health Connect (heart rate, workouts)',
       'GPX export and import',
@@ -327,6 +327,7 @@ ${closing}
 <li><a href="/faq/">FAQ</a></li>
 <li><a href="/privacy/">Privacy</a></li>
 <li><a href="${config.github}" rel="noopener">GitHub</a></li>
+<li><a href="${esc(config.donate)}" target="_blank" rel="noopener noreferrer">Support Fall Line</a></li>
 <li><!--email_off--><a href="mailto:${config.email}">Contact</a><!--/email_off--></li>
 </ul>
 <p class="legal">Made by ${esc(config.author)} in the UK. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors.${trademark}</p>

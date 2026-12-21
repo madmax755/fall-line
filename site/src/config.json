@@ -2,7 +2,7 @@
   "siteUrl": "https://falllineapp.co.uk",
   "name": "Fall Line: Ski Tracker",
   "shortName": "Fall Line",
-  "updated": "2026-12-15",
+  "updated": "2026-12-21",
   "published": "2026-12-15",
   "comparisonChecked": "December 2026",
   "stores": {
@@ -19,6 +19,7 @@
     }
   },
   "github": "https://github.com/madmax755/ski-tracker",
+  "donate": "https://donate.stripe.com/3cI3cu9tgcXi5E33eKcEw00",
   "email": "support@falllineapp.co.uk",
   "author": "Max Kendall",
   "indexNowKey": "a4ef8129b6686a048afedf2520e53b5d"

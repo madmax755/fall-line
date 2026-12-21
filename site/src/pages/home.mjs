@@ -1,4 +1,4 @@
-import { appNode, icon } from '../layout.mjs';
+import { appNode, esc, icon } from '../layout.mjs';
 import { faq } from '../data/faq.mjs';
 
 // What we sell, in this order: tracking, offline maps, directions, friends.
@@ -59,10 +59,23 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <p>All of it. Nothing to sell you.</p>
 </div>
 <ul class="trio">
-<li>${icon('tag')}<h3>No subscription</h3><p>No paid tier. Optional tips unlock nothing.</p></li>
+<li>${icon('tag')}<h3>No subscription</h3><p>No paid tier, no subscriptions, and no locked features.</p></li>
 <li>${icon('noads')}<h3>No ads</h3><p>No adverts and no analytics.</p></li>
 <li>${icon('nouser')}<h3>No account needed</h3><p>Install it and press start.</p></li>
 </ul>
+</div>
+</section>
+
+<section class="section" id="support">
+<div class="wrap">
+<div class="support">
+<div>
+<p class="eyebrow">Optional</p>
+<h2>Support Fall Line</h2>
+<p>Fall Line is 100% free: no paywalls, no subscriptions, no locked features. Tips are optional. £5 suggested, if you fancy it. It helps cover map tiles, servers and ongoing development.</p>
+</div>
+<a class="btn btn-support" href="${esc(config.donate)}" target="_blank" rel="noopener noreferrer">${icon('heart', 22)} Support Fall Line</a>
+</div>
 </div>
 </section>
 

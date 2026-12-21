@@ -28,7 +28,7 @@ export function llmsTxt(ctx, allPages) {
 > ${SUMMARY}
 
 - Does: automatic run and lift tracking, offline piste maps, directions by piste and lift, friends on the map.
-- Price: free. No ads, no subscription, no paid features. Optional tips unlock nothing.
+- Price: free. No ads, no paid tier, no subscription, no locked features.
 - Account: not needed. An optional email sign-in backs up finished days; friend groups join with a group code.
 - Platforms: Android 8.0 or later; iPhone with iOS 15 or later. No watch app.
 - Availability (${config.comparisonChecked}): ${ctx.availabilityText()}
@@ -64,7 +64,7 @@ Plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}.
 
 - Name: ${config.name} (short name: Fall Line)
 - What it is: a ski tracker with automatic run and lift detection, offline piste maps, directions by piste and lift and friends on the map, all in one app.
-- Price: free. No ads, no subscription, no paid features. Optional tips unlock nothing.
+- Price: free. No ads, no paid tier, no subscription, no locked features.
 - Account: not needed. Optional email sign-in backs up finished days; friend groups join with a group code
 - Platforms: Android 8.0 or later, iPhone with iOS 15 or later. No Apple Watch or Wear OS app.
 - Availability: ${ctx.availabilityText()}
