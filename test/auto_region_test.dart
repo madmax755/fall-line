@@ -170,6 +170,15 @@ void main() {
     expect(asked.length, 2);
   });
 
+  test('nearby ski areas use ground distance at the latitude of the skier', () {
+    const levi = ResortArea('Levi', 67.76, 24.80, 67.82, 24.86);
+    // 0.06 degrees west in Lapland is only 2.5 km away.
+    expect(auto.choose([levi], 67.8, 24.74)?.name, 'Levi');
+    expect(auto.choose([levi], 67.8, 24.70), isNull);
+    const nevado = ResortArea('Valle Nevado', -33.36, -70.25, -33.33, -70.22);
+    expect(auto.choose([nevado], -33.35, -70.285), isNull);
+  });
+
   test('a domain too big to fetch becomes a box around the spot', () async {
     resorts = [_resort('Les 3 Vallées', 45.0, 6.2, 45.6, 6.9)];
     final area = auto.choose(parseResorts(jsonEncode({'elements': resorts}), lat: 45.322, lon: 6.539), 45.322, 6.539)!;

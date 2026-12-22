@@ -187,7 +187,10 @@ on the second day) is gondola descent that used to be counted as skiing.
   for 90 % of its length, never more than 8 m to either side of its own mean, under 10 m/s (15
   under a cable car), with dense fixes, would be taken for a ride down. Real descents under lift
   lines wandered 12 m or more (one 8.3 m, on a platter) against 6.2 m at most for real rides, so
-  the margin is real but not wide.
+  the margin is real but not wide. Even a shorter stretch can look like a ride in progress
+  until more fixes arrive. On a simulated run below a gondola at Niseko, five of ten replays
+  with GPS errors still showed an extra lift 35 seconds after stopping. With a full minute
+  of fixes at the bottom, all ten showed the descent as a run.
 - **Walking up along a line.** 150 m uphill along a lift line at more than 0.75 m/s, gaining 15 m
   and covering a quarter of the line (so: a short tow), counts as a ride.
 - **Chairs ridden down** steeper than 5 % are not recognised by their line (so that skiing under

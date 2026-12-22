@@ -149,6 +149,14 @@ void main() {
     expect(index.nearest(45.3350, 6.5300, MapWayKind.piste, namedOnly: false)?.id, 4);
   });
 
+  test('a map tap in Lapland can reach across several longitude cells', () {
+    const slope = Piste(id: 1, name: '8.3', coords: [67.79, 24.8041, 67.81, 24.8041]);
+    final index = PisteIndex([slope]);
+    // About 93 m away, two cells east of the tap.
+    expect(index.nearest(67.8, 24.8019, MapWayKind.piste, maxDistanceM: 100), slope);
+    expect(index.nearest(67.8, 24.8019, MapWayKind.piste, maxDistanceM: 90), isNull);
+  });
+
   test('runs are named after the pistes they follow, in order; lifts after the lift', () {
     final index = PisteIndex(parseOverpass(overpassFixture()));
     // Down Jerusalem then Biolley, 10 m off the centre line.

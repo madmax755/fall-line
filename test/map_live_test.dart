@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skitracker/core/motion_classifier.dart';
@@ -382,9 +384,54 @@ void main() {
   });
 
   group('data', () {
+    testWidgets('a queued piste tile starts the offline save when it arrives without another pan', (tester) async {
+      final s = await makeApp(tester, const Size(412, 892), pistes: false);
+      const here = LatLng(50.1154, -122.9475);
+      MapPrefs.instance.lastCenter = here;
+      final pistes = s.app.pistes;
+      final regions = OfflineRegions.of(s.app);
+      final whistler = jsonDecode(File('test/fixtures/resort_lines.json').readAsStringSync())['Whistler'];
+      await tester.runAsync(() async {
+        await pistes.load();
+        await regions.load();
+      });
+      var requests = 0;
+      pistes.serverUrl = () => 'https://friends.example.org';
+      pistes.client = MockClient((req) async {
+        if (req.url.path != '/api/pistes/9/81/173') return http.Response('{"ways":[]}', 200);
+        requests++;
+        if (requests == 1) return http.Response('queued', 202, headers: {'retry-after': '2'});
+        return http.Response.bytes(utf8.encode(jsonEncode(whistler)), 200);
+      });
+      final focus = ValueNotifier<String?>(null);
+      addTearDown(focus.dispose);
+      await show(tester, Scaffold(body: MapScreen(focusMember: focus)));
+      await tester.pump(const Duration(seconds: 1));
+      expect(pistes.pendingAt(here.latitude, here.longitude), isTrue);
+      expect(regions.regions, isEmpty);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(requests, 2);
+      expect(pistes.covers(here.latitude, here.longitude), isTrue);
+      expect(regions.regions.single.bounds.contains(here.latitude, here.longitude), isTrue);
+      regions.cancel();
+      await settle(tester);
+    });
+
     testWidgets('saved maps only: nothing is fetched while browsing, the map says so, and switching back fills it in',
         (tester) async {
       final s = await makeApp(tester, const Size(412, 915));
+      final requests = <Uri>[];
+      s.app.pistes.serverUrl = () => 'https://friends.example.org';
+      s.app.pistes.client = MockClient((req) async {
+        requests.add(req.url);
+        return http.Response('{"ways":[]}', 200);
+      });
+      await tester.runAsync(() async {
+        await s.app.pistes.load();
+        await OfflineRegions.of(s.app).load();
+      });
+      MapPrefs.instance.lastCenter = const LatLng(-44.874, 168.949);
       MapPrefs.instance.setSavedMapsOnly(true);
       await show(tester, const HomeShell());
       await tester.tap(find.text('Map'));
@@ -392,6 +439,7 @@ void main() {
       await settle(tester);
       expect(s.tiles.allowNetwork, isFalse);
       expect(s.tiles.missing, isEmpty); // not one request
+      expect(requests, isEmpty);
       expect(s.tiles.refusals, greaterThan(0));
       expect(find.text('Saved maps only'), findsOneWidget);
       expect(find.text('Map offline'), findsNothing);
@@ -415,6 +463,7 @@ void main() {
       // having to change. (This test's server is down, which the map says.)
       await settle(tester);
       expect(s.tiles.missing, isNotEmpty);
+      expect(requests.map((u) => u.path), contains('/api/pistes/9/496/327'));
       expect(find.text('Saved maps only'), findsNothing);
       expect(s.tiles.offline, isTrue);
       // Said once: by the friends' bar when it is offline too, else by the map.
@@ -431,6 +480,12 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final s = await makeApp(tester, size);
+      // Let disk reads finish before checking the offer after a failed fetch.
+      s.app.pistes.client = MockClient((_) async => throw const SocketException('offline'));
+      await tester.runAsync(() async {
+        await s.app.pistes.load();
+        await OfflineRegions.of(s.app).load();
+      });
       // Looking at the next valley, which has no piste data; today's runs
       // give the legend its speed scale as well.
       MapPrefs.instance

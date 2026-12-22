@@ -173,12 +173,17 @@ class PisteIndex {
 
   /// Nearest way of [kind] within [maxDistanceM] of the point, or null.
   MapWay? nearest(double lat, double lon, MapWayKind kind, {double maxDistanceM = 60, bool namedOnly = true}) {
-    final r = _row(lat), c = _col(lon);
+    // A cell can be narrower than a tap's reach in northern resorts. Use
+    // the same metre scale as distanceToSegment to include every candidate.
+    final dLat = maxDistanceM / earthRadiusM * 180 / math.pi;
+    final dLon = dLat / math.cos(lat.clamp(-85.0, 85.0) * math.pi / 180);
+    final r0 = _row(lat - dLat), r1 = _row(lat + dLat);
+    final c0 = _col(lon - dLon), c1 = _col(lon + dLon);
     MapWay? best;
     double bestD = maxDistanceM;
-    for (int dr = -1; dr <= 1; dr++) {
-      for (int dc = -1; dc <= 1; dc++) {
-        final list = _cells[_key(r + dr, c + dc)];
+    for (int r = r0; r <= r1; r++) {
+      for (int c = c0; c <= c1; c++) {
+        final list = _cells[_key(r, c)];
         if (list == null) continue;
         for (final ref in list) {
           final w = ref.way;

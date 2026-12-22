@@ -148,20 +148,20 @@ const _dropWords = {
 
 const _expand = {'bd': 'boulevard', 'blvd': 'boulevard', 'st': 'saint', 'ste': 'sainte', 'n': '', 'no': '', 'fred': 'frederic'};
 
+// Ratings and piste chains use these keys worldwide. Keep letters, their
+// combining marks and numbers in every script, even for a name like Плато 1.
+final _wordBreaks = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
+
 /// A name reduced to what two spellings of it have in common: "Bd de la Tête"
 /// and "Boulevard Tête", "TSD BECCA" and "Becca", "Sources." and "Sources".
 String slopeNameKey(String name) {
   final b = StringBuffer();
   for (final r in name.toLowerCase().runes) {
     final ch = String.fromCharCode(r);
-    final plain = _accents[ch] ?? ch;
-    for (final u in plain.codeUnits) {
-      final alnum = (u >= 0x30 && u <= 0x39) || (u >= 0x61 && u <= 0x7a);
-      b.writeCharCode(alnum ? u : 0x20);
-    }
+    b.write(_accents[ch] ?? ch);
   }
   final words = <String>[];
-  for (var w in b.toString().split(' ')) {
+  for (var w in b.toString().split(_wordBreaks)) {
     if (w.isEmpty) continue;
     w = _expand[w] ?? w;
     if (w.isEmpty || _dropWords.contains(w)) continue;

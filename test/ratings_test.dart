@@ -33,6 +33,18 @@ void main() {
     expect(again.starsFor('Jerusalem', 46.9, 10.2), 2);
   });
 
+  test('ratings keep local names distinct, even when the run numbers match', () async {
+    final r = RatingsService(dir);
+    await r.rate('コリーズフォリー', 42.89, 140.70, 5);
+    await r.rate('Плато 1', 41.76, 23.44, 4);
+    await r.rate('Чалин валог 1', 41.79, 23.46, 2);
+    final again = RatingsService(dir);
+    await again.load();
+    expect(again.starsFor('コリーズフォリー', 42.89, 140.70), 5);
+    expect(again.starsFor('ПЛАТО 1', 41.76, 23.44), 4);
+    expect(again.starsFor('Чалин валог 1', 41.79, 23.46), 2);
+  });
+
   test('a damaged file is an empty start, not a crash', () async {
     File('${dir.path}/piste_ratings.json').writeAsStringSync('{"ratings":[{"n":3},{"n":"x","s":9,"lat":1,"lon":1}, 7');
     final r = RatingsService(dir);

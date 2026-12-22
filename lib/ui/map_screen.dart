@@ -255,6 +255,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       _follow(me, jump: true);
     }
     _catchUp = false;
+    _autoArea();
   }
 
   void _setCovered(bool covered) {
@@ -264,6 +265,9 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
       return;
     }
     setState(() => _covered = covered);
+    // A server tile may arrive on a retry after the first request returned
+    // "queued". The map now has the lines but still needs the offline area.
+    if (covered) _autoAsked = null;
     _autoArea();
   }
 
@@ -284,24 +288,18 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     if (mounted) setState(() {});
   }
 
-  /// No pistes for what the map shows: save the ski area there by itself.
-  /// Where I am when that is what is missing, else the middle of a map
-  /// zoomed in far enough to mean a place rather than a country.
+  /// Save the ski area in view. A recording's last fix can be in another
+  /// resort, so only prefer it while the map is following that recording.
   void _autoArea() {
-    if (_covered || !_shown || !_ready || !app.settings.autoPisteMaps) return;
+    if (!_shown || !_ready || !app.settings.autoPisteMaps || !app.settings.showPisteOverlay) return;
+    final prefs = MapPrefs.instance;
+    if (!prefs.loaded || prefs.savedMapsOnly) return;
     final now = DateTime.now();
     if (_autoAsked != null && now.difference(_autoAsked!) < const Duration(seconds: 5)) return;
-    final pistes = app.pistes;
-    final fix = app.tracking.lastFix;
     final camera = _controller.camera;
-    final LatLng at;
-    if (fix != null && (!pistes.covers(fix.lat, fix.lon) || _auto.regions.savedRegionAt(fix.lat, fix.lon) == null)) {
-      at = LatLng(fix.lat, fix.lon);
-    } else if (camera.zoom >= 12) {
-      at = camera.center;
-    } else {
-      return;
-    }
+    final fix = _followMe && app.tracking.isRecording ? _me : null;
+    if (fix == null && camera.zoom < 12) return;
+    final at = fix ?? camera.center;
     _autoAsked = now;
     unawaited(_auto.consider(at.latitude, at.longitude));
   }
@@ -353,6 +351,14 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
     final own = d.ownFix;
     if (own != null && !app.tracking.isRecording) {
       MapPrefs.instance.rememberFix(own, background: !_shown);
+      // On a new phone the map can be ready before the first foreground
+      // fix. Replace just the untouched Alps overview, once. A saved area,
+      // a place the skier chose and an explicit follow all take precedence.
+      if (_shown && !_opened && !_touched && _followMe && !_idleFollow && phase == DirectionsPhase.none &&
+          _controller.camera.center == fallbackMapCenter && _controller.camera.zoom == fallbackMapZoom) {
+        _opened = true;
+        _follow(own, jump: true);
+      }
       if (_followMe && _idleFollow && _shown && own != _idleAt) {
         final first = _idleAt == null;
         _idleAt = own;

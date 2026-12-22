@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/day_profile.dart';
 import '../core/format.dart';
-import '../core/geo.dart';
 import '../core/motion_classifier.dart';
 import '../core/pistes.dart';
+import '../core/slope_status.dart';
 import '../core/weather.dart';
 import '../data/database.dart';
 import '../services/app.dart';
@@ -293,11 +293,14 @@ class _TrackScreenState extends State<TrackScreen> with WidgetsBindingObserver, 
   /// mountain's weather.
   bool _showConditions(App app) {
     if (!app.weather.enabled) return false;
+    // Use the newest live fix, whether from recording or the map. Nearby
+    // resorts outside the Three Valleys can be well within 40 km.
+    final here = widget.directions?.myFix();
+    if (here != null) return slopeStatusCovers(here.lat, here.lon);
     final fix = app.tracking.lastFix;
     final at = fix != null ? LatLng(fix.lat, fix.lon) : MapPrefs.instance.lastFix;
     if (at == null) return true;
-    const home = WeatherPlace.threeValleys;
-    return haversine(at.latitude, at.longitude, home.lat, home.lon) <= 40000;
+    return slopeStatusCovers(at.latitude, at.longitude);
   }
 
   @override
