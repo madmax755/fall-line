@@ -342,6 +342,36 @@ void main() {
     });
   });
 
+  testWidgets('first map without a recording leaves the Alps when a fix arrives in Whistler', (tester) async {
+    await makeApp(tester);
+    MapPrefs.instance
+      ..lastCenter = null
+      ..lastZoom = null;
+    final ctl = StreamController<RawFix>.broadcast();
+    addTearDown(ctl.close);
+    final dirs = DirectionsController(testApp, clock: () => now, positions: () => ctl.stream);
+    addTearDown(dirs.dispose);
+    final focus = ValueNotifier<String?>(null);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(inApp(MaterialApp(
+      theme: buildTheme(),
+      home: Scaffold(body: MapScreen(focusMember: focus, directions: dirs)),
+    )));
+    await settle(tester);
+    final controller = controllerOf(tester);
+    expect(controller.camera.zoom, fallbackMapZoom);
+    const here = LatLng(50.1154, -122.9475);
+    ctl.add(RawFix(lat: here.latitude, lon: here.longitude, alt: 687, accuracy: 8, speed: 0, heading: 0, t: 0));
+    await settle(tester);
+    expect(controller.camera.center, here);
+    expect(controller.camera.zoom, greaterThanOrEqualTo(12));
+    // The opening move does not turn on continuous following.
+    controller.move(const LatLng(50.11, -122.93), 15);
+    ctl.add(RawFix(lat: 50.115, lon: -122.947, alt: 700, accuracy: 8, speed: 0, heading: 0, t: 1000));
+    await settle(tester);
+    expect(controller.camera.center, const LatLng(50.11, -122.93));
+  });
+
   testWidgets('nothing recording: the map finds my position and goes there', (tester) async {
     await makeApp(tester);
     s.tracking.lastFix = null;

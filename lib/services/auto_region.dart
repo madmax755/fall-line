@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/geo.dart';
 import '../core/pistes.dart';
 import '../core/route_places.dart';
 import '../core/tile_math.dart';
@@ -95,9 +96,8 @@ class AutoRegion extends ChangeNotifier {
     String? nearest;
     for (final r in found) {
       final box = GeoBounds(south: r.south, west: r.west, north: r.north, east: r.east);
-      final dLat = nearKm / 111.32, dLon = nearKm / (111.32 * 0.7);
-      final near = GeoBounds(south: box.south - dLat, west: box.west - dLon, north: box.north + dLat, east: box.east + dLon);
-      if (!near.contains(lat, lon)) continue;
+      final distance = groundDistanceM(lat, lon, lat.clamp(box.south, box.north), lon.clamp(box.west, box.east));
+      if (distance > nearKm * 1000) continue;
       nearest ??= r.name;
       if (!box.contains(lat, lon)) continue;
       final bounds = box.expanded(0.06);
@@ -149,7 +149,7 @@ class AutoRegion extends ChangeNotifier {
     double best = double.infinity;
     for (final pl in pistes.places) {
       if (pl.kind != PlaceKind.village || !box.contains(pl.lat, pl.lon)) continue;
-      final d = (pl.lat - lat) * (pl.lat - lat) + (pl.lon - lon) * (pl.lon - lon) * 0.5;
+      final d = groundDistanceM(lat, lon, pl.lat, pl.lon);
       if (d < best) {
         best = d;
         name = pl.name;

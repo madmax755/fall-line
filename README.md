@@ -343,6 +343,12 @@ node --test server/test/*.test.js
 node site/build.mjs && node site/check.mjs      # the website, into site/dist/ (see site/README.md)
 ```
 
+For a quick check outside the Three Valleys, run `flutter test test/resort_coverage_test.dart`.
+It simulates a lift ride and descent at ten resorts across Europe, North America, Japan, Chile
+and New Zealand using saved OpenStreetMap lines and terrain heights. It checks tracking with
+and without a piste map, matching names and finding a route. It also replays each trip with
+ten patterns of GPS errors and missing fixes. The fixes are synthetic and the test runs offline.
+
 Since 8 Dec 2026, pushes to `main` or a `claude/**` branch and pull requests only run tests, in
 the **Tests** workflow (`.github/workflows/tests.yml`): `flutter analyze`, `flutter test` and the
 server tests. Docs-only changes (`docs/`, `*.md`) skip it, and a newer push to the same branch or
@@ -510,9 +516,14 @@ run `./gradlew --stop` in `android/` after building.
   coarse overview elsewhere; pistes and lifts are drawn everywhere regardless. Settings → Advanced
   takes another tile URL; if that is one of OpenStreetMap's own servers, saving an area leaves the
   base map out, as their usage policy asks. See [`server/tiles/README.md`](server/tiles/README.md).
-  Piste data comes from the friend server, or from Overpass where it has none.
+  Piste data comes from the friend server, or from Overpass where it has none. The first request
+  for an area can take a few minutes. Save it on Wi-Fi before heading out. Where OpenStreetMap
+  has only the outlines of slopes, as on much of Cairngorm, the map can draw those slopes but
+  directions need downhill lines to follow.
 - Piste colours follow the European convention (green, blue, red, black).
-- The mountain forecast covers the Three Valleys only.
+- The mountain forecast and live lift and piste opening reports cover the Three Valleys only.
+- History groups seasons from July to June. A Southern Hemisphere trip spanning 1 July
+  can appear in two seasons.
 - Friend groups do not use accounts: the join code is the only secret.
 - **Accounts and backup** exist only on a server that has them switched on. The backup holds
   recorded days and nothing else: settings, piste ratings, saved places and offline maps are not in

@@ -139,6 +139,13 @@ void main() {
     await settle(tester);
     expect(find.byType(ConditionsCard), findsNothing);
 
+    // La Plagne is within 40 km but in a different ski area.
+    tracking
+      ..lastFix = const TrackPoint(t: 0, lat: 45.505, lon: 6.677, alt: 1970)
+      ..poke();
+    await settle(tester);
+    expect(find.byType(ConditionsCard), findsNothing);
+
     // Back in the valley.
     tracking
       ..lastFix = const TrackPoint(t: 0, lat: 45.32, lon: 6.54, alt: 1850, speed: 0, accuracy: 5)
