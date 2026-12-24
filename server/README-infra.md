@@ -213,18 +213,18 @@ built the IPA too.
 
   ```bash
   # Patch release (default; Android, Play, iOS):
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main
+  gh workflow run ios.yml -R madmax755/fall-line --ref main
   # Minor release:
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f bump=minor
+  gh workflow run ios.yml -R madmax755/fall-line --ref main -f bump=minor
   # Major release:
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f bump=major
+  gh workflow run ios.yml -R madmax755/fall-line --ref main -f bump=major
   # Android-only variants (no macOS minutes) add -f platforms=android, e.g.:
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f platforms=android
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f bump=minor -f platforms=android
+  gh workflow run ios.yml -R madmax755/fall-line --ref main -f platforms=android
+  gh workflow run ios.yml -R madmax755/fall-line --ref main -f bump=minor -f platforms=android
   # Build-only test that publishes nothing:
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f platforms=android -f publish=false
+  gh workflow run ios.yml -R madmax755/fall-line --ref main -f platforms=android -f publish=false
   # Advanced: publish one exact tag (bump ignored):
-  gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f tag=v1.0.13
+  gh workflow run ios.yml -R madmax755/fall-line --ref main -f tag=v1.0.13
   ```
 - A Release that Build creates with `GITHUB_TOKEN` does not start Build again. Pushing a bare
   `v*` tag no longer starts anything.
@@ -272,7 +272,7 @@ built the IPA too.
   `APP_STORE_CONNECT_API_KEY_BASE64` (the `AuthKey_<KEYID>.p8` file, base64),
   `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` and `APPLE_TEAM_ID`. The key is written
   to the Mac only for the job and deleted at the end. To retry one version:
-  `gh workflow run ios-testflight.yml -R madmax755/ski-tracker --ref main -f tag=v1.2.9`.
+  `gh workflow run ios-testflight.yml -R madmax755/fall-line --ref main -f tag=v1.2.9`.
 
 The two `ski-tracker-linux` runners share `PUB_CACHE` and `GRADLE_USER_HOME` under `/opt/ski-tracker-ci`.
 Both caches lock their files, so sharing them is safe. Within one run only `android` uses them, and
@@ -282,7 +282,7 @@ its own `GRADLE_USER_HOME` and `PUB_CACHE` in its `.env` file. `action-runner` a
 runners, and one Android build already uses about 1.3 GB for the Kotlin daemon plus Gradle, so more
 `ski-tracker-linux` runners would mostly add load.
 
-List the runners with `gh api repos/madmax755/ski-tracker/actions/runners`. From the Grok Bot box,
+List the runners with `gh api repos/madmax755/fall-line/actions/runners`. From the Grok Bot box,
 SSH straight to `action-runner` is refused (its key is not accepted there). Go through server1 and
 use quotes so the whole command runs on `action-runner`:
 `ssh server1 "ssh root@100.92.207.53 'systemctl status actions.runner.madmax755-ski-tracker.ski-tracker-linux-2.service'"`.

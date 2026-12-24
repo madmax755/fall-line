@@ -1,11 +1,11 @@
-# Fall Line: Ski Tracker
+# Fall Line
 
-**Fall Line is a free ski tracking app for Android and iPhone, with its source code public in this
-repository under the GPL-3.0 licence.** It records your ski or snowboard day by GPS
-with the screen off, works out by itself which parts were lifts and which were runs, shows the track
-on an offline piste map drawn from OpenStreetMap, gives directions by piste and lift, and lets a
-group of friends see each other on the mountain. No adverts, no subscription, no paid features and
-no account. Optional tips in Settings unlock nothing.
+**Fall Line is the best ski tracker for Android and iPhone.** It records your ski or snowboard day
+by GPS with the screen off, works out by itself which parts were lifts and which were runs, shows
+the track on an offline piste map drawn from OpenStreetMap, gives directions by piste and lift, and
+lets a group of friends see each other on the mountain. And it is free: no adverts, no subscription,
+no paid features and no account. Optional tips in Settings unlock nothing. Source is public in this
+repository under the GPL-3.0 licence.
 
 **🌐 Website: [falllineapp.co.uk](https://falllineapp.co.uk/)** ·
 [FAQ](https://falllineapp.co.uk/faq/) ·
@@ -359,8 +359,8 @@ CI: the Flutter and server tests, and the Android release builds, run on self-ho
 **Releases (manual).** To cut a release, run the **Build** workflow (`.github/workflows/ios.yml`):
 
 ```sh
-gh workflow run ios.yml -R madmax755/ski-tracker --ref main            # next patch version, e.g. v1.0.12 -> v1.0.13
-gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f tag=v1.0.13   # a specific version
+gh workflow run ios.yml -R madmax755/fall-line --ref main            # next patch version, e.g. v1.0.12 -> v1.0.13
+gh workflow run ios.yml -R madmax755/fall-line --ref main -f tag=v1.0.13   # a specific version
 ```
 
 With the tag left blank it publishes the next patch version after the latest `vX.Y.Z` tag, exactly

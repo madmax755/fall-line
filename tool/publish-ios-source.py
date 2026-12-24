@@ -165,7 +165,7 @@ def empty_source(meta: dict, base_url: str) -> dict:
             "new version tags appear as an Update button on the phone."
         ),
         "iconURL": f"{base_url}/icon.png",
-        "website": "https://github.com/madmax755/ski-tracker",
+        "website": "https://github.com/madmax755/fall-line",
         "tintColor": TINT_COLOR,
         "nsfw": False,
         "featuredApps": [meta["bundle_id"]],

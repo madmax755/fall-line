@@ -46,15 +46,15 @@ name: Build
 #                Android build (unless platforms=ios) still runs.
 #
 # Commands:
-#   Patch release (default): gh workflow run ios.yml -R madmax755/ski-tracker --ref main
-#   Minor release:           gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f bump=minor
-#   Major release:           gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f bump=major
+#   Patch release (default): gh workflow run ios.yml -R madmax755/fall-line --ref main
+#   Minor release:           gh workflow run ios.yml -R madmax755/fall-line --ref main -f bump=minor
+#   Major release:           gh workflow run ios.yml -R madmax755/fall-line --ref main -f bump=major
 #   Android-only variants add -f platforms=android, e.g.
-#     gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f bump=minor -f platforms=android
+#     gh workflow run ios.yml -R madmax755/fall-line --ref main -f bump=minor -f platforms=android
 #   Build-only test that publishes nothing (stamped with the bumped version, no tag made):
-#     gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f platforms=android -f publish=false
+#     gh workflow run ios.yml -R madmax755/fall-line --ref main -f platforms=android -f publish=false
 #   Advanced: publish one exact tag:
-#     gh workflow run ios.yml -R madmax755/ski-tracker --ref main -f tag=v1.0.13
+#     gh workflow run ios.yml -R madmax755/fall-line --ref main -f tag=v1.0.13
 #
 # Every job here runs on the repo-scoped self-hosted runners on action-runner
 # (label ski-tracker-linux); none uses GitHub-hosted minutes. The Release and
