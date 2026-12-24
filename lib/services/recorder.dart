@@ -196,7 +196,7 @@ class Recorder {
   DayStats get todayStats => DayStats.combine([_earlierToday, analyzer.analysis.stats]);
 
   /// What the ongoing notification should say right now.
-  ({String title, String text}) get notice {
+  RecordingNotice get notice {
     _analyseIfStale(const Duration(seconds: 10));
     final a = analyzer.analysis;
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -227,6 +227,7 @@ class Recorder {
     return recordingNotice(
       day: day,
       activity: act,
+      speedMps: a.tailSpeed,
       nowMs: now,
       lift: lift,
       lastRun: lastRun,

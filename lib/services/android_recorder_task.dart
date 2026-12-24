@@ -5,6 +5,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/format.dart' as format;
+import '../core/recording_notice.dart';
 import '../data/database.dart';
 import '../data/settings.dart';
 import 'barometer.dart';
@@ -31,7 +32,8 @@ class RecorderTaskHandler extends TaskHandler {
   final Battery _battery = Battery();
   int? _batteryPercent;
   DateTime _batteryReadAt = DateTime.fromMillisecondsSinceEpoch(0);
-  String? _shownText;
+  RecordingNotice? _shown;
+  final _sinceUpdate = Stopwatch();
   bool _stopping = false;
   final LiftAlertNotifier _liftAlerts = LiftAlertNotifier();
 
@@ -99,7 +101,7 @@ class RecorderTaskHandler extends TaskHandler {
     );
     _recorder = recorder;
     await recorder.start(by: bySystem ? 'Android (service restart)' : 'the app');
-    _showStats();
+    await _showStats();
   }
 
   @override
@@ -120,17 +122,23 @@ class RecorderTaskHandler extends TaskHandler {
       }
     }
     await recorder.tick(batteryPercent: _batteryPercent);
-    _showStats();
+    await _showStats();
   }
 
-  void _showStats() {
+  Future<void> _showStats() async {
     final recorder = _recorder;
-    if (recorder == null || !recorder.isRunning) return;
-    final n = recorder.notice;
-    final shown = '${n.title}\n${n.text}';
-    if (shown == _shownText) return;
-    _shownText = shown;
-    unawaited(FlutterForegroundTask.updateService(notificationTitle: n.title, notificationText: n.text));
+    if (_stopping || recorder == null || !recorder.isRunning) return;
+    // GPS and sharing still tick independently. Only refresh the shade for
+    // changed numbers, at most once every ten seconds even if ticks overlap.
+    if (_sinceUpdate.isRunning && _sinceUpdate.elapsed < const Duration(seconds: 10)) return;
+    final notice = recorder.notice;
+    if (notice == _shown) return;
+    _sinceUpdate
+      ..reset()
+      ..start();
+    final result = await FlutterForegroundTask.updateService(notificationTitle: notice.title, notificationText: notice.text);
+    // A failed update can be retried with the same numbers on a later tick.
+    if (result is ServiceRequestSuccess) _shown = notice;
   }
 
   @override

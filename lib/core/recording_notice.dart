@@ -6,6 +6,8 @@ import 'format.dart';
 import 'lift_progress.dart';
 import 'motion_classifier.dart';
 
+typedef RecordingNotice = ({String title, String text});
+
 /// "~4 min" until [at]; "<1 min" when nearly there.
 String _in(int at, int nowMs) {
   final s = (at - nowMs) / 1000;
@@ -14,31 +16,32 @@ String _in(int at, int nowMs) {
   return min < 60 ? '~$min min' : '~${min ~/ 60} h ${(min % 60).toString().padLeft(2, '0')}';
 }
 
-/// The day in a line: "6 runs · 4,210 m · top 58.6 mph".
+/// The day in a line: "6 runs · ↓ 4,210 m · top 58.6 mph".
 String _day(DayStats day) {
   final r = day.runCount == 1 ? '1 run' : '${day.runCount} runs';
   final top = day.runCount > 0 && day.topSpeed > 0 ? ' · top ${formatSpeed(day.topSpeed)} $speedUnit' : '';
-  return '$r · ${formatMetres(day.verticalDescentM)} m$top';
+  return '$r · ↓ ${formatMetres(day.verticalDescentM)} m$top';
 }
 
 /// The notification's title and text.
 ///
 /// * On a mapped lift: its name and when the top is reached (and the next
 ///   mid-station before it), or that it has stopped.
-/// * Skiing: which run of the day this is.
+/// * Skiing: run number and current speed in the chosen units.
 /// * Standing after a run: that run's drop, time and top speed.
 ///
 /// [lift] is the progress up the lift being ridden as last worked out (its
 /// arrival times are clock times, so it stays good between analyses);
 /// [lastRun] the newest finished run of this recording; [runNumber] which
 /// run of the day is being skied.
-({String title, String text}) recordingNotice({
+RecordingNotice recordingNotice({
   required DayStats day,
   required Activity activity,
   required int nowMs,
   LiftProgress? lift,
   Segment? lastRun,
   int? runNumber,
+  double? speedMps,
   String appName = 'Fall Line',
 }) {
   final text = _day(day);
@@ -63,6 +66,9 @@ String _day(DayStats day) {
       }
     case Activity.skiing:
       title = runNumber == null ? 'Skiing' : 'Skiing · run $runNumber';
+      if (speedMps != null && speedMps.isFinite && speedMps > 0) {
+        title += ' · ${toSpeedUnit(speedMps).round()} $speedUnit';
+      }
     case Activity.idle:
       if (lastRun != null) {
         final name = lastRun.name == null || lastRun.name!.isEmpty ? 'Last run' : lastRun.name!;

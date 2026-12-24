@@ -24,7 +24,7 @@ void main() {
     final n = recordingNotice(day: day, activity: Activity.lift, nowMs: now, lift: p);
     final min = ((course.lengthM - 100) / 5 / 60).round();
     expect(n.title, min < 1 ? '${way.name} · top in <1 min' : '${way.name} · top in ~$min min');
-    expect(n.text, '6 runs · 4,210 m · top 94.3 km/h');
+    expect(n.text, '6 runs · ↓ 4,210 m · top 94.3 km/h');
     // The same progress a little later: less time left, nothing worked out anew.
     final later = recordingNotice(day: day, activity: Activity.lift, nowMs: p.arriveAt! - 5000, lift: p);
     expect(later.title, '${way.name} · at the top');
@@ -36,6 +36,18 @@ void main() {
     expect(recordingNotice(day: day, activity: Activity.lift, nowMs: now).title, 'On a lift');
   });
 
+  test('skiing shows whole current speed above the day totals, in the chosen units', () {
+    const one = DayStats(runCount: 1, verticalDescentM: 412.6, topSpeed: 20);
+    RecordingNotice skiing(double speed) =>
+        recordingNotice(day: one, activity: Activity.skiing, nowMs: now, runNumber: 1, speedMps: speed);
+    expect(skiing(14.3).title, 'Skiing · run 1 · 51 km/h');
+    expect(skiing(14.3).text, '1 run · ↓ 413 m · top 72.0 km/h');
+    expect(skiing(double.nan).title, 'Skiing · run 1');
+    format.useMiles = true;
+    expect(skiing(14.3).title, 'Skiing · run 1 · 32 mph');
+    expect(skiing(14.3).text, '1 run · ↓ 413 m · top 44.7 mph');
+  });
+
   test('skiing, and standing after a run, in the units the app is set to', () {
     expect(recordingNotice(day: day, activity: Activity.skiing, nowMs: now, runNumber: 7).title, 'Skiing · run 7');
     final run = Segment(
@@ -43,12 +55,12 @@ void main() {
     format.useMiles = true;
     final n = recordingNotice(day: day, activity: Activity.idle, nowMs: now, lastRun: run);
     expect(n.title, 'Last run · 1,068 m · 6:31 · 58.6 mph');
-    expect(n.text, '6 runs · 4,210 m · top 58.6 mph');
+    expect(n.text, '6 runs · ↓ 4,210 m · top 58.6 mph');
   });
 
   test('nothing to say yet: the app\'s name and that it records', () {
     final n = recordingNotice(day: DayStats.empty, activity: Activity.idle, nowMs: now);
     expect(n.title, 'Fall Line');
-    expect(n.text, 'Recording · 0 runs · 0 m');
+    expect(n.text, 'Recording · 0 runs · ↓ 0 m');
   });
 }
