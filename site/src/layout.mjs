@@ -65,7 +65,7 @@ export function makeCtx(config, asset) {
     : `<span class="btn ${cls}">${icon(glyph, 22)}<span><small>${small}</small>${big}</span></span>`;
   const androidButton = () => android.state === 'live'
     ? btn('btn-store', android.url, 'play', 'Get it on', 'Google Play')
-    : btn('btn-secondary', android.betaRequestUrl, 'play', 'Android closed beta', 'Request Android beta');
+    : `<!--email_off-->${btn('btn-secondary', android.betaRequestUrl, 'play', 'Android closed beta', 'Request Android beta')}<!--/email_off-->`;
   const iosButton = () => ios.state === 'live'
     ? btn('btn-store', ios.url, 'phone', 'Download on the', 'App Store')
     : btn('btn-soon', null, 'phone', 'Coming soon on the', 'App Store');

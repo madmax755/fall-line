@@ -11,7 +11,7 @@ export function faq(ctx) {
       : `On iPhone it is in App Store review and coming soon.`,
     android.state === 'live'
       ? `On Android, <a href="${esc(android.url)}" rel="noopener">from Google Play</a>.`
-      : `On Android, <a href="${esc(android.betaRequestUrl)}">email ${esc(config.email)}</a> to join the closed beta; the public release is in early January 2027.`,
+      : `On Android, <!--email_off--><a href="${esc(android.betaRequestUrl)}">email ${esc(config.email)}</a><!--/email_off--> to join the closed beta; the public release is in early January 2027.`,
   ].join(' ');
 
   return [

@@ -251,6 +251,14 @@ for (const f of htmlFiles) {
   }
   if (/<script(?![^>]*application\/ld\+json)/.test(html)) bad(f, 'unexpected <script>');
   if (/\$\{|undefined|\[object Object\]|NaN/.test(html)) bad(f, 'template leak (${...}, undefined, [object Object] or NaN in the output)');
+  // Cloudflare Email Obfuscation rewrites unprotected mailto hrefs to
+  // /cdn-cgi/l/email-protection#... and injects a decoder script. The site
+  // is meant to work with no JavaScript, so every mailto must sit inside
+  // <!--email_off--> ... <!--/email_off-->.
+  const outsideEmailOff = html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, '');
+  if (/href="mailto:/i.test(outsideEmailOff)) {
+    bad(f, 'mailto link is outside <!--email_off--> ... <!--/email_off--> (Cloudflare would obfuscate it)');
+  }
 }
 
 // 2. Required files.
