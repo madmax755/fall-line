@@ -53,11 +53,15 @@ gives the same result as the full pass, with and without lift lines.
    80 m at a steady 2.5–8.5 m/s. It measures speed and bearing between fixes about 20 seconds
    apart, moving a boundary past an isolated GPS jump. At least 90 % of fixes must lie within
    12 m of the line and the receiver's course must agree when available. For rides of at least
-   3 minutes on grades of 15 % or more, the fastest block may be up to 1.3 times the slowest
+   3 minutes on steep grades (drop at least 15 % of the distance plus 5 m for altitude
+   error), the fastest block may be up to 1.3 times the slowest
    and the displacement must be at least 99 % of the block path length. Shorter or gentler
-   descents (at least 2 minutes and 12 % grade) need six or more blocks, a speed ratio at most
-   1.2 and straightness of at least 99.5 %. After six steady blocks the final block can slow
-   to the usual 1.3 ratio as the cabin enters the station. A flat cat track stays skiing.
+   descents (at least 2 minutes and 12 % grade) need six or more cruising blocks, a speed
+   ratio at most 1.2 and straightness of at least 99.5 %. The classifier keeps the longest
+   steady stretch through station braking. A slower block at either end may use the 1.3
+   ratio, then the classifier follows movement fix by fix for up to one block each way.
+   Below that steep grade the cruise speed limit is 5.75 m/s, to keep faster glides on blue
+   pistes out of the lift count.
 9. **Live state.** The newest segment plus a provisional rule (climbing for the last 20 s → "on a
    lift") so the display reacts before a lift is formally confirmed.
 
@@ -85,12 +89,16 @@ that kind runs (drag lifts 5.5 m/s, chairs 6.5, gondolas 10, cable cars and funi
   must have fixes at most 10 seconds apart. Normally the pass covers at least 90 % of the line.
 
 **Downhill rides.** The order of the mapped points makes no difference. A descent steeper
-than 5 % (allowing 5 m of altitude error) cannot be a ride on a surface tow. On a chair it
-needs steady cable speed. With that evidence a chair or cabin ride can cover as little as
-80 % of the line, allowing for lost GPS reception at the stations. Steady speed means at
-least four well-sampled 20-second blocks, a median speed of at least 2 m/s, and at least
-80 % of block speeds within 12 % of that median. This helps distinguish a ride from skiing
-under a chair at the same average speed.
+than 5 % (allowing 5 m of altitude error) cannot be a ride on a surface tow or a lift
+of unknown type. Steady cable speed allows a cabin ride on any grade to cover as little
+as 80 % of the line, allowing for lost GPS reception at the stations. Steady speed means
+at least four well-sampled 20-second blocks, a median speed of at least 2 m/s, and at
+least 80 % of block speeds within 12 % of that median.
+
+A descending chair needs that steady speed, at least 80 % coverage, a median speed of
+at most 5.5 m/s and an average distance from the line of at most 8 m. The unmapped
+fallback skips descents that follow a chair or tow for at least 80 % of their duration.
+This keeps a rejected pass from reappearing as an unnamed gondola.
 
 **Sections and neighbours.** Lifts mapped in sections are one lift when the next pass starts
 within 5 min, goes the same way (both climbing or both not), and the two lines end at the same
@@ -110,9 +118,11 @@ runs and the lifts found by their climb.
 **Live.** `IncrementalAnalyzer` takes the same lines. A lift is frozen only once nothing on any
 line can still change it: every pass that began before the lift's end (or within 5 min after
 it, where a next section could start) must be over. A pass still in progress can show as
-a lift before it reaches the required share of the line. Steady cable speed keeps even a
-steep descent eligible for that provisional label. Once the pass ends the full rule applies.
-Setting the lines in the middle of a recording re-classifies it once from the start.
+a lift before it reaches the required share of the line. On a descent beyond 5 m of
+altitude slack only cabins are eligible for that provisional label. Once the pass ends
+the full rule applies. Setting the lines in the middle of a recording re-classifies it
+once from the start. Each result retains its own smoothed tail so earlier chart profiles
+keep their values across updates.
 
 **In the app.** `TrackingService` builds the lines from the piste index of all saved areas and
 classifies today, the live recording and every day opened from History with them; when piste
@@ -182,6 +192,8 @@ on the second day) is gondola descent that used to be counted as skiing.
 ## Known limits
 
 - **Without a map**, rides down grades below 12 % or faster than 8.5 m/s can count as skiing.
+  On a 12–15 % slope this also applies above 5.75 m/s. A slow, straight glide that matches
+  the speed and path of a cabin can still look like a ride.
   A lift that gains under 25 m is missed, a flat lead-in can be left out of the lift, and
   two lifts back to back on one line may count as one.
 - **Piste data that arrives late.** The recorder reads the lift lines when it starts: an area

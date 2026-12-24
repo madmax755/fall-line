@@ -125,10 +125,19 @@ class ClassifierConfig {
   final double downLiftMinStraightness;
   final double downLiftMaxLateralM;
 
-  /// Minimum average steepness (drop / distance). Holding a slow, constant
-  /// speed in a straight line on a slope this steep is only possible in a
-  /// cabin; gentle cat tracks, where skiers do glide steadily, are excluded.
+  /// Minimum average grade (drop / horizontal distance). Below the steep
+  /// grade, a steady glide is plausible, so only accept slower cabins.
   final double downLiftMinGrade;
+  final double downLiftSteepGrade;
+  final double downLiftGradeSlackM;
+  final double downLiftGentleMaxSpeed;
+
+  /// Only long, steep rides can use the full speed and straightness
+  /// tolerances. Otherwise require a steady cruise between the stations.
+  final int downLiftSustainedMs;
+  final int downLiftMinCruiseBlocks;
+  final double downLiftCruiseSpeedRatio;
+  final double downLiftCruiseStraightness;
 
   /// A skier has no engine: the speed at a fix cannot exceed what the speed
   /// [speedGainMinMs]..[speedGainMaxMs] earlier plus the height lost since
@@ -198,6 +207,13 @@ class ClassifierConfig {
     this.downLiftMinStraightness = 0.99,
     this.downLiftMaxLateralM = 12,
     this.downLiftMinGrade = 0.12,
+    this.downLiftSteepGrade = 0.15,
+    this.downLiftGradeSlackM = 5,
+    this.downLiftGentleMaxSpeed = 5.75,
+    this.downLiftSustainedMs = 180000,
+    this.downLiftMinCruiseBlocks = 6,
+    this.downLiftCruiseSpeedRatio = 1.2,
+    this.downLiftCruiseStraightness = 0.995,
     this.speedGainMinMs = 10000,
     this.speedGainMaxMs = 30000,
     this.speedGainSlackM = 10,

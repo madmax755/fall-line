@@ -99,12 +99,12 @@ class MotionClassifier {
     int cursor = start;
     for (final l in lifts) {
       final q = _queueStart(pts, cum, cursor, l.start);
-      _classifyRegion(pts, alt, cum, speed, cursor, q, segments);
+      _classifyRegion(pts, alt, cum, speed, cursor, q, segments, onLines);
       _addQueue(pts, alt, q, l.start, segments);
       segments.add(_liftSegment(pts, alt, cum, speed, l.start, l.end, name: l.name, queueMs: pts[l.start].t - pts[q].t));
       cursor = l.end;
     }
-    _classifyRegion(pts, alt, cum, speed, cursor, n - 1, segments);
+    _classifyRegion(pts, alt, cum, speed, cursor, n - 1, segments, onLines);
 
     return TrackAnalysis(
       points: pts,
@@ -709,10 +709,11 @@ class MotionClassifier {
   /// Classify the fixes [a]..[b] (inclusive) that lie between two uphill
   /// lifts: first carve out any lift ridden downhill, then runs and idle time.
   void _classifyRegion(List<TrackPoint> pts, List<double> alt, List<double> cum, List<double> speed,
-      int a, int b, List<Segment> out) {
+      int a, int b, List<Segment> out, TrackOnLines? onLines) {
     int cursor = a;
     if (config.detectDownLifts) {
       for (final d in _findDownLifts(pts, alt, cum, a, b)) {
+        if (onLines?.followsOpenLift(alt, d.start, d.end) ?? false) continue;
         final q = _queueStart(pts, cum, cursor, d.start);
         _classifyBetweenLifts(pts, alt, cum, speed, cursor, q, out);
         _addQueue(pts, alt, q, d.start, out);
@@ -764,7 +765,9 @@ class MotionClassifier {
       }
       int j = i;
       double minV = v[i], maxV = v[i], path = len[i];
-      double minBeforeLast = minV;
+      double minAfterFirst = double.infinity;
+      int cruiseEnd = -1;
+      double cruisePath = 0, cruiseMax = 0;
       while (j + 1 < m) {
         final nv = v[j + 1];
         if (!speedOk(nv)) break;
@@ -772,31 +775,57 @@ class MotionClassifier {
         if (hi > lo * config.downLiftSpeedRatio) break;
         final dev = ((brg[j + 1] - brg[i] + 540) % 360 - 180).abs();
         if (dev > config.downLiftMaxBearingDevDeg) break;
-        minBeforeLast = minV;
+        minAfterFirst = math.min(minAfterFirst, nv);
         minV = lo;
         maxV = hi;
         j++;
         path += len[j];
+
+        // Remember the longest steady prefix. Once there are enough full
+        // blocks, the first may include acceleration out of the station.
+        final blocks = j - i + 1;
+        final required = config.downLiftMinCruiseBlocks;
+        final cruiseMin = blocks > required ? minAfterFirst : minV;
+        if (blocks >= required && maxV <= cruiseMin * config.downLiftCruiseSpeedRatio) {
+          cruiseEnd = j;
+          cruisePath = path;
+          cruiseMax = maxV;
+        }
       }
       int s = edge[i], e = edge[j + 1];
-      final net = haversine(pts[s].lat, pts[s].lon, pts[e].lat, pts[e].lon);
-      final duration = pts[e].t - pts[s].t;
+      double netDistance() => haversine(pts[s].lat, pts[s].lon, pts[e].lat, pts[e].lon);
+      double net = netDistance();
+      // A few metres of altitude drift at the ends of a glide must not
+      // promote it into the faster, steep-cable speed range.
+      bool steep() => alt[s] - alt[e] >= net * config.downLiftSteepGrade + config.downLiftGradeSlackM;
+      final sustained = pts[e].t - pts[s].t >= config.downLiftSustainedMs && steep();
+      if (!sustained) {
+        if (cruiseEnd < 0) {
+          i++;
+          continue;
+        }
+        // Keep one slower block within the overall ratio. Further braking
+        // can be picked up by the fix-by-fix extension below.
+        if (cruiseEnd < j && v[cruiseEnd + 1] < cruiseMax) {
+          cruiseEnd++;
+          cruisePath += len[cruiseEnd];
+        }
+        j = cruiseEnd;
+        path = cruisePath;
+        e = edge[j + 1];
+        net = netDistance();
+        if (net < path * config.downLiftCruiseStraightness ||
+            (!steep() && cruiseMax > config.downLiftGentleMaxSpeed)) {
+          i++;
+          continue;
+        }
+      }
       final drop = alt[s] - alt[e];
-      // Short lines and gentler valley approaches are more easily confused
-      // with gliding. Demand six measured blocks, tighter speed agreement
-      // and an almost perfectly straight path for these rides.
-      final sustained = duration >= 180000 && drop >= net * 0.15;
-      // Once six full blocks agree, the last may already include braking
-      // into the station. It still has to satisfy the overall speed ratio.
-      final blocks = j - i + 1;
-      final cruiseMin = blocks > 6 ? minBeforeLast : minV;
-      final steady = blocks >= 6 && maxV <= cruiseMin * 1.2 && net >= path * 0.995;
-      if (duration >= config.minDownLiftDurationMs &&
+      if (pts[e].t - pts[s].t >= config.minDownLiftDurationMs &&
           drop >= config.minDownLiftDropM &&
           net > 0 &&
           net >= path * config.downLiftMinStraightness &&
           drop >= net * config.downLiftMinGrade &&
-          (sustained || steady) &&
           _followsStraightLine(pts, s, e)) {
         // Blocks are coarse: grow the ends fix by fix while the motion still
         // matches (still moving, no gap), up to one block each way.

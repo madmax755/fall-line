@@ -79,6 +79,16 @@ void main() {
       }
     });
 
+    test('a gentle gondola ride with missing terminal fixes still has a mapped name', () {
+      final k = TrackSketch();
+      final top = k.here;
+      k.straight(alongM: 1020, gainM: -41, speed: 5, bearing: 200);
+      k.stand(90);
+      final a = _withLines(k, [liftLine('Valley', LiftType.gondola, [towards(top, 200, 1200), top])]);
+      expect(a.lifts.single.name, 'Valley');
+      expect(a.runs, isEmpty);
+    });
+
     test('a steep gondola descent stays a lift before reaching the valley station', () {
       final k = TrackSketch();
       final top = k.here;
@@ -320,6 +330,35 @@ void main() {
   });
 
   group('skiing near a lift line is never a ride', () {
+    test('steady skiing under a chair stays a run while recording and after stopping', () {
+      // Follow part of a long chair at its speed, or all of it faster.
+      for (final (speed, length) in [(4.0, 1800.0), (6.0, 960.0)]) {
+        final k = TrackSketch();
+        final top = k.here;
+        final lines = LiftLines([liftLine('Chair', LiftType.chairLift, [towards(top, 180, length), top])]);
+        k.straight(alongM: 960, gainM: -200, speed: speed, bearing: 180);
+        for (final n in [90, 145, k.points.length]) {
+          final a = _classifier.analyze(k.points.sublist(0, n), lines: lines);
+          expect(a.liveActivity(a.points.last.t), Activity.skiing, reason: '$speed m/s, $n fixes');
+          expect(a.lifts, isEmpty);
+        }
+        k.stand(90);
+        final a = _classifier.analyze(k.points, lines: lines);
+        expect(a.runs, hasLength(1));
+        expect(a.lifts, isEmpty);
+      }
+    });
+
+    test('a steep descent on an unknown surface lift is never a cabin ride', () {
+      final k = TrackSketch();
+      final top = k.here;
+      k.straight(alongM: 1200, gainM: -300, speed: 5, bearing: 180);
+      final ways = [liftLine('Unknown', LiftType.other, [k.here, top])];
+      expect(_withLines(k, ways).lifts, isEmpty);
+      k.stand(60);
+      expect(_withLines(k, ways).lifts, isEmpty);
+    });
+
     // Ride a chair, come back down right under it, ride it again.
     // Measured under real chairs: 1137 m in 84 s (Zirmbahn), 1548 m in four
     // minutes (Lärchenhanglift I), 734 m in 213 s, the chair's own speed

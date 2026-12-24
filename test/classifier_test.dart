@@ -219,6 +219,46 @@ void main() {
       }
     });
 
+    for (final speeds in <List<double>>[
+      [5, 5, 5, 5, 5, 5, 4, 3.9],
+      [4, 5, 5, 5, 5, 5, 5],
+    ]) {
+      test('keeps the whole 13% ride through station speed changes $speeds', () {
+        // One fix at the start, then a fix each second. Align the speed
+        // changes exactly with the classifier's block boundaries.
+        final k = TrackSketch(jitterM: 0, altNoiseM: 0)..stand(1);
+        for (final v in speeds) {
+          k.straight(alongM: v * 20, gainM: -v * 20 * 0.13, speed: v, bearing: 180);
+        }
+        final a = classifier.analyze(k.points);
+        expect(a.runs, isEmpty);
+        expect(a.lifts.single.startIndex, 0);
+        expect(a.lifts.single.endIndex, k.points.length - 1);
+      });
+    }
+
+    test('steady straight skiing on blue pistes and gentle cat tracks stays skiing', () {
+      for (final speed in [6.0, 7.5, 8.0]) {
+        for (final grade in [0.10, 0.11, 0.12, 0.13, 0.14]) {
+          final k = TrackSketch()..straight(alongM: speed * 201, gainM: -speed * 201 * grade, speed: speed, bearing: 180);
+          for (final n in [121, 201]) {
+            final a = classifier.analyze(k.points.sublist(0, n));
+            expect(a.lifts, isEmpty, reason: '$speed m/s on grade $grade after $n fixes');
+            expect(a.stats.runCount, 1);
+          }
+        }
+      }
+    });
+
+    test('altitude drift on a 14% glide does not qualify a shorter stretch as a steep cable', () {
+      for (final seed in [43, 65]) {
+        final k = TrackSketch(seed: seed)..straight(alongM: 1206, gainM: -168.84, speed: 6, bearing: 180);
+        final a = classifier.analyze(k.points);
+        expect(a.lifts, isEmpty, reason: 'seed $seed');
+        expect(a.runs, hasLength(1));
+      }
+    });
+
     test('a steady valley gondola on a 13% grade is a lift without map or receiver speed', () {
       for (final seed in [1, 2, 3, 7, 42]) {
         final k = TrackSketch(seed: seed, bare: true)

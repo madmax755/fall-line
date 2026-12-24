@@ -252,9 +252,11 @@ class TrackOnLines {
   static const double _machineSpreadM = 8;
   static const double _machineSampledShare = 0.75;
 
-  /// A steep descent under a chair needs extra evidence. Under a drag lift
-  /// it is always skiing. Allow some slack for altitude error.
-  static const double _maxOpenAirDescent = 0.05;
+  /// Allow some altitude error on flat tows, and reserve the fastest
+  /// chair speeds for uphill travel where the evidence is stronger.
+  static const double _maxSurfaceDescent = 0.05;
+  static const double _maxDownChairSpeed = 5.5;
+  static const double _steadyRideShare = 0.8;
   static const double _altitudeSlackM = 5;
 
   /// Sections of one lift meet at a station: their lines end within this.
@@ -289,14 +291,32 @@ class TrackOnLines {
     if ((p.typicalSpeed > 0 ? p.typicalSpeed : p.speed) > _topSpeed(p.way.type)) return false;
     if (p.gainM >= minRideGainM) return p.share >= minRideShare;
     if (p.lateralSpreadM > _machineSpreadM || p.sampledShare < _machineSampledShare) return false;
-    if (p.gainM < -(_maxOpenAirDescent * p.alongM + _altitudeSlackM)) {
-      if (_dragLifts.contains(p.way.type)) return false;
-      // GPS can disappear inside either terminal. Accept a little less of
-      // the line only with sustained, uniform motion along the cable.
-      if (p.steadySpeed && p.share >= 0.8) return true;
-      if (p.way.type == LiftType.chairLift) return false;
+    // Lost fixes inside terminals affect gentle and steep rides alike.
+    // Surface lifts (including unknown kinds) cannot carry a skier down.
+    final kind = p.way.type.liftClass;
+    if (kind == LiftClass.surface) {
+      return p.gainM >= -(_maxSurfaceDescent * p.alongM + _altitudeSlackM) && p.share >= _machineShare;
     }
-    return p.share >= _machineShare;
+    final steadyRide = p.steadySpeed && p.share >= _steadyRideShare;
+    if (kind == LiftClass.chair && p.gainM < -_altitudeSlackM) {
+      // Pistes often run directly under chairs. Prefer skiing at speeds
+      // near the uphill limit or at a sustained offset beside the cable.
+      return steadyRide && p.typicalSpeed <= _maxDownChairSpeed && p.meanLateralM <= _machineSpreadM;
+    }
+    return steadyRide || p.share >= _machineShare;
+  }
+
+  /// A descent already judged against a chair or tow shouldn't get a
+  /// second chance as an unmapped gondola. Ignore incidental crossings.
+  bool followsOpenLift(List<double> altitude, int start, int end) {
+    final duration = _pts[end].t - _pts[start].t;
+    for (final p in passes(altitude, from: start, minAlongM: minRideAlongM)) {
+      if (p.startIndex >= end) break;
+      if (p.way.type.liftClass == LiftClass.cabin) continue;
+      final overlap = math.min(_pts[end].t, p.endTime) - p.startTime;
+      if (overlap >= 0.8 * duration) return true;
+    }
+    return false;
   }
 
   /// A pass still going on at the newest fix counts for less than this.
@@ -314,9 +334,10 @@ class TrackOnLines {
     if (p.speed < _minRideSpeed) return false;
     if ((p.typicalSpeed > 0 ? p.typicalSpeed : p.speed) > _topSpeed(p.way.type)) return false;
     if (p.lateralSpreadM > _machineSpreadM || p.sampledShare < _machineSampledShare) return false;
-    // A descending cabin can be well below its starting altitude long
-    // before it reaches the other station. Demand the same speed evidence.
-    if (p.steadySpeed && p.way.type.liftClass != LiftClass.surface) return true;
+    // On the way down, wait for a confirmed pass under a chair. Only
+    // cabins can get a provisional label well below the top station.
+    if (p.way.type.liftClass != LiftClass.cabin) return p.gainM >= -_altitudeSlackM;
+    if (p.steadySpeed) return true;
     return p.gainM >= -(0.15 * p.alongM + 40);
   }
 
