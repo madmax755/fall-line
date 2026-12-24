@@ -244,6 +244,12 @@ void main() {
   });
 
   testWidgets('today has one day link across all three sections, with a separate stopped breakdown', (tester) async {
+    final handle = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     var opens = 0;
     Future<void> show(DayAnalysis day) => tester.pumpWidget(MaterialApp(
           theme: buildTheme(),
@@ -266,8 +272,33 @@ void main() {
     expect(opens, 4);
     await tester.tap(find.text('STOPPED'));
     await settle(tester);
-    expect(find.textContaining('Breaks', findRichText: true), findsOneWidget);
+    final breaks = find.textContaining('Breaks', findRichText: true);
+    expect(breaks, findsOneWidget);
+    await tester.tap(breaks);
+    await tester.tap(find.text('ON LIFTS'));
     expect(opens, 4);
+
+    final stopped = RegExp('^Stopped ');
+    void checkStopped(bool expanded) {
+      final node = tester.getSemantics(find.bySemanticsLabel(stopped));
+      expect(node.rect.height, greaterThanOrEqualTo(Sizes.tap));
+      expect(node, matchesSemantics(
+        label: node.label, isButton: true, hasTapAction: true, hasExpandedState: true, isExpanded: expanded,
+      ));
+    }
+
+    checkStopped(true);
+    tester.semantics.tap(find.semantics.byLabel(stopped));
+    await settle(tester);
+    checkStopped(false);
+    expect(breaks, findsNothing);
+    tester.semantics.tap(find.semantics.byLabel(stopped));
+    await settle(tester);
+    expect(breaks, findsOneWidget);
+    expect(opens, 4);
+    tester.semantics.tap(find.semantics.byLabel(RegExp('^Open today’s details')));
+    expect(opens, 5);
+    handle.dispose();
   });
 
   testWidgets('recording: state, current run, today, and the lift after it', (tester) async {
@@ -481,12 +512,26 @@ void main() {
   test('run bars centre on the downhill ribbon and stay clear of long stops', () {
     final run = Segment(type: SegmentType.run, startIndex: 0, endIndex: 10, startTime: 100, endTime: 1000);
     expect(runBarTime(run, []), 550);
+    expect(runBarTime(run, [(start: 220, end: 220, lift: false)]), 220);
     expect(runBarTime(run, [
+      (start: 1100, end: 1500, lift: false),
       (start: 0, end: 100, lift: true),
       (start: 110, end: 310, lift: false),
       (start: 880, end: 980, lift: false),
-      (start: 1100, end: 1500, lift: false),
     ]), 210);
+  });
+
+  test('close and coincident bars stay visible and inside the chart', () {
+    final bars = runBars([8, 8, 9.2, 120, 256, 256, 256, 256], 264, 16);
+    expect(bars, hasLength(8));
+    expect(bars[3], (centre: 120.0, width: 16.0));
+    var right = 0.0;
+    for (final bar in bars) {
+      expect(bar.width, greaterThanOrEqualTo(2));
+      expect(bar.centre - bar.width / 2, greaterThanOrEqualTo(right));
+      right = bar.centre + bar.width / 2;
+      expect(right, lessThanOrEqualTo(264));
+    }
   });
 
   testWidgets('recording before the first fix does not claim a speed', (tester) async {

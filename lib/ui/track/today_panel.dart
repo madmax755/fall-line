@@ -22,27 +22,14 @@ class TodayPanel extends StatelessWidget {
     final s = day.stats;
     final hm = DateFormat('HH:mm');
     String at(int ms) => hm.format(DateTime.fromMillisecondsSinceEpoch(ms));
-    return SurfaceCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      onTap: s.isEmpty ? null : onOpen,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: SectionHeader('TODAY',
-                    padding: EdgeInsets.zero, trailing: s.isEmpty ? null : '${at(s.firstTime)}–${at(s.lastTime)}'),
-              ),
-              if (!s.isEmpty) ...[
-                const SizedBox(width: Space.xs),
-                const Icon(Icons.chevron_right, size: 20, color: AppColors.textDim),
-              ],
-            ],
-          ),
-          const SizedBox(height: Space.sm + 2),
-          if (s.isEmpty)
+    if (s.isEmpty) {
+      return SurfaceCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SectionHeader('TODAY', padding: EdgeInsets.only(bottom: Space.sm + 2)),
             EmptyState(
               compact: true,
               icon: recording ? Icons.satellite_alt : Icons.downhill_skiing,
@@ -50,8 +37,61 @@ class TodayPanel extends StatelessWidget {
               message: recording
                   ? 'Runs, vertical and top speed build up here through the day.'
                   : 'Runs, vertical and top speed build up here once you start.',
-            )
-          else ...[
+            ),
+          ],
+        ),
+      );
+    }
+
+    void open() {
+      Haptics.tick();
+      onOpen();
+    }
+
+    // Only the header needs to announce the day link. The stats and chart
+    // remain readable on their own, with the same shortcut for touch users.
+    Widget dayLink(List<Widget> children, {bool primary = false}) => Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: open,
+            excludeFromSemantics: true,
+            canRequestFocus: primary,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: children,
+              ),
+            ),
+          ),
+        );
+
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          dayLink([
+            Semantics(
+              container: true,
+              button: true,
+              label: 'Open today’s details, ${at(s.firstTime)} to ${at(s.lastTime)}',
+              excludeSemantics: true,
+              onTap: open,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SectionHeader('TODAY',
+                        padding: EdgeInsets.zero, trailing: '${at(s.firstTime)}–${at(s.lastTime)}'),
+                  ),
+                  const SizedBox(width: Space.xs),
+                  const Icon(Icons.chevron_right, size: 20, color: AppColors.textDim),
+                ],
+              ),
+            ),
+            const SizedBox(height: Space.sm + 2),
             StatStrip(
               framed: false,
               flex: const [5, 7, 7],
@@ -68,17 +108,27 @@ class TodayPanel extends StatelessWidget {
                 InlineStat.number(label: 'Top speed', number: s.topSpeed, format: formatSpeed, unit: speedUnit, size: StatSize.hero),
               ],
             ),
-            const SizedBox(height: Space.md),
-            const Hairline(),
-            const SizedBox(height: Space.md),
             if (s.runCount > 0) ...[
+              const SizedBox(height: Space.md),
+              const Hairline(),
+              const SizedBox(height: Space.md),
               TodayChart(sessions: day.sessions),
-              const SizedBox(height: Space.sm),
             ],
-            TimeSplit(stats: s),
-            const SizedBox(height: Space.md),
-            const Hairline(),
-            const SizedBox(height: Space.md),
+          ], primary: true),
+          // No day tap target behind the legend, its expanded panel or divider.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (s.runCount == 0) ...[const Hairline(), const SizedBox(height: Space.md)],
+                TimeSplit(stats: s),
+                const SizedBox(height: Space.sm),
+                const Hairline(),
+              ],
+            ),
+          ),
+          dayLink([
             StatStrip(
               framed: false,
               stats: [
@@ -93,7 +143,7 @@ class TodayPanel extends StatelessWidget {
                 InlineStat.number(label: 'Highest', number: s.maxAltitudeM, format: formatMetres, unit: 'm', size: StatSize.compact),
               ],
             ),
-          ],
+          ]),
         ],
       ),
     );
@@ -134,7 +184,7 @@ class LastDayPanel extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textFaint),
+              const Icon(Icons.chevron_right, size: 20, color: AppColors.textDim),
             ],
           ),
         ),
