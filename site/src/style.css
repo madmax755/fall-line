@@ -83,14 +83,20 @@ code { font: 600 .92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* Store buttons (always on the dark gradient) */
-.stores { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; max-width: 25rem; }
+.stores { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; grid-template-columns: 1fr; gap: .6rem; max-width: 22rem; }
+@media (min-width: 28rem) {
+  .stores { grid-template-columns: 1fr 1fr; max-width: 25rem; }
+}
 .btn { display: flex; align-items: center; gap: .55rem; min-height: 56px; padding: .45rem .8rem; border-radius: 16px; text-decoration: none; font-weight: 700; font-size: 1.05rem; line-height: 1.15; letter-spacing: -.01em; }
 .btn .ic { flex: none; }
 .btn span { white-space: nowrap; }
 .btn small { display: block; font-size: .7rem; font-weight: 500; letter-spacing: 0; opacity: .8; white-space: nowrap; }
 .btn-store { background: #fff; color: #062543; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .45); }
 .btn-store:hover { background: #dff1f9; }
-.btn-soon { color: #fff; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); cursor: default; }
+.btn-soon, .btn-secondary { color: #fff; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.btn-soon { cursor: default; }
+.btn-secondary { cursor: pointer; }
+.btn-secondary:hover { background: rgba(255, 255, 255, .12); }
 .status { font-size: .8rem; line-height: 1.45; color: rgba(255, 255, 255, .72); margin: 0; max-width: 25rem; }
 .status a { color: #fff; }
 

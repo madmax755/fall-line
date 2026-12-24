@@ -65,7 +65,7 @@ export function makeCtx(config, asset) {
     : `<span class="btn ${cls}">${icon(glyph, 22)}<span><small>${small}</small>${big}</span></span>`;
   const androidButton = () => android.state === 'live'
     ? btn('btn-store', android.url, 'play', 'Get it on', 'Google Play')
-    : btn('btn-store', android.testingUrl, 'play', 'Join the beta on', 'Google Play');
+    : btn('btn-secondary', android.betaRequestUrl, 'play', 'Android closed beta', 'Request Android beta');
   const iosButton = () => ios.state === 'live'
     ? btn('btn-store', ios.url, 'phone', 'Download on the', 'App Store')
     : btn('btn-soon', null, 'phone', 'Coming soon on the', 'App Store');
@@ -73,19 +73,19 @@ export function makeCtx(config, asset) {
   /** One small line on where the stores stand; empty when both are live. */
   const storeStatus = () => {
     const notes = [];
-    if (android.state !== 'live') notes.push(`Android: ${esc(android.note)}, <a href="mailto:${config.email}?subject=Fall%20Line%20Android%20beta">ask to join</a>.`);
+    if (android.state !== 'live') notes.push(`Android: ${esc(android.note)}.`);
     if (ios.state !== 'live') notes.push(`iPhone: ${esc(ios.note)}.`);
     return notes.length ? `<p class="status">${notes.join(' ')}</p>` : '';
   };
 
   const storeButtons = () =>
-    `<ul class="stores" aria-label="Get the app"><li>${androidButton()}</li><li>${iosButton()}</li></ul>${storeStatus()}`;
+    `<ul class="stores" aria-label="Get the app"><li>${iosButton()}</li><li>${androidButton()}</li></ul>${storeStatus()}`;
 
   /** One sentence on availability, for llms.txt and FAQ answers. */
   const availabilityText = () => {
     const a = android.state === 'live'
       ? `On Android it is on Google Play (${android.url}).`
-      : `On Android it is in closed beta on Google Play, with the public release expected in early January 2027 (beta: ${android.testingUrl}).`;
+      : `On Android, email ${config.email} to join the closed beta (public release early January 2027).`;
     const i = ios.state === 'live'
       ? `On iPhone it is on the App Store (${ios.url}).`
       : `On iPhone it is in App Store review and cannot be downloaded yet.`;
@@ -139,13 +139,13 @@ export function personNode(config) {
 export function appNode(config, ctx) {
   const { ios, android } = config.stores;
   const live = [];
-  if (android.state === 'live') live.push(android.url);
   if (ios.state === 'live') live.push(ios.url);
+  if (android.state === 'live') live.push(android.url);
   const availability = live.length
     ? 'https://schema.org/InStock'
     : (android.state === 'testing' ? 'https://schema.org/LimitedAvailability' : 'https://schema.org/PreOrder');
   const status = [];
-  if (android.state !== 'live') status.push('Android: closed beta on Google Play');
+  if (android.state !== 'live') status.push('Android: closed beta, request access by email');
   if (ios.state !== 'live') status.push('iOS: in App Store review');
   const node = {
     '@type': 'MobileApplication',
