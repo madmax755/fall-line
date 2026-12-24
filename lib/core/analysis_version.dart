@@ -10,4 +10,5 @@
 /// 6: speed smoothed over three fixes, not five: short bursts keep their top speed.
 /// 7: stopped time split into lift queues, pauses on runs and the rest.
 /// 8: speed along the slope, not over the map; the fastest second of a run stands.
-const int analysisVersion = 8;
+/// 9: recognise more downhill aerialway rides, with or without lift lines.
+const int analysisVersion = 9;

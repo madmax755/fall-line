@@ -116,7 +116,7 @@ class _RunChartState extends State<RunChart> with AppState<RunChart> {
 
   void _scrubTo(double dx, double width) {
     final p = widget.profile;
-    if (p.length == 0) return;
+    if (p.length == 0 || !dx.isFinite) return;
     final local = p.indexAtDistance((dx / width).clamp(0.0, 1.0) * p.totalDistance);
     widget.scrub.value = widget.flatStart + local;
   }
@@ -154,6 +154,7 @@ class _RunChartState extends State<RunChart> with AppState<RunChart> {
         LayoutBuilder(
           builder: (context, box) {
             final width = box.maxWidth;
+            if (!width.isFinite || width <= 0) return const SizedBox.shrink();
             _reduce(width);
             return Semantics(
               label: 'Speed and altitude along the run. Top speed ${formatSpeed(p.topSpeed)} $speedUnitSpoken '
@@ -456,6 +457,7 @@ class _RunChartPainter extends CustomPainter {
       final dx = x(d * per);
       canvas.drawLine(Offset(dx, axisTop), Offset(dx, axisTop + 3), grid);
       final tp = layoutText(d == 0 ? '0' : '${(d / 1000).toStringAsFixed(decimals)} $distanceUnit', labelStyle, scaler);
+      if (tp.width > w) continue;
       final lx = (dx - tp.width / 2).clamp(0.0, w - tp.width);
       tp.paint(canvas, Offset(lx, axisTop + 5));
     }
@@ -535,6 +537,7 @@ class _RunChartPainter extends CustomPainter {
     final px = x(hs.peakDistance), py = hs.y(hs.hi, plotHeight);
     canvas.drawCircle(Offset(px, py), 2.5, Paint()..color = Colors.white);
     final peak = layoutText('${hs.hi}', monoStyle(size: 11, weight: FontWeight.w800, color: AppColors.text), scaler);
+    if (peak.height > h || peak.width + 6 > w) return;
     final right = px + 7 + peak.width + 3 <= w;
     final lx = right ? px + 7 : math.max(3.0, px - 7 - peak.width);
     final ly = (py - peak.height / 2).clamp(top, top + h - peak.height);

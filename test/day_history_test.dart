@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skitracker/core/day_profile.dart';
 import 'package:skitracker/core/day_import.dart';
 import 'package:skitracker/core/format.dart';
+import 'package:skitracker/core/incremental_analyzer.dart';
 import 'package:skitracker/core/motion_classifier.dart';
 import 'package:skitracker/core/season.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -351,6 +352,106 @@ void main() {
       expect(find.descendant(of: find.byType(DayChart), matching: find.text('Drag to explore')), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Highlighted on the map')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('scrubbing past the right edge between live updates reads the last classified fix', (tester) async {
+      final app = await makeApp(tester);
+      final day = dayOn(DateTime.now());
+      final points = day.sessions.single.points;
+      final live = IncrementalAnalyzer()..addAll(points.take(500));
+      final a = live.update();
+      final initial = DayAnalysis(day.day, [a], a.stats, 500);
+      record(app, initial);
+      await pumpDay(tester, app, initial);
+      final finder = find.byType(DayChart);
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      final chart = tester.getRect(finder);
+      final scrub = tester.widget<DayChart>(finder).scrub;
+
+      // The recorder delivers fixes more often than it reclassifies the day.
+      live.addAll(points.skip(500).take(3));
+      final g = await tester.startGesture(chart.center);
+      await g.moveBy(const Offset(30, 0));
+      await g.moveTo(chart.centerRight + const Offset(150, 0));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(scrub.value, 499);
+      expect(find.descendant(of: finder, matching: find.text('${formatMetres(a.altitude.last)} m')), findsOneWidget);
+      // Publish the new classification without lifting the finger.
+      final next = live.update();
+      record(app, DayAnalysis(day.day, [next], next.stats, 503));
+      await tester.pump();
+      expect(tester.widget<DayChart>(finder).profile.points, hasLength(503));
+      await g.moveTo(chart.center);
+      await g.moveTo(chart.centerRight + const Offset(100, 0));
+      await tester.pump();
+      expect(scrub.value, 502);
+      await g.up();
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('empty, single-fix and narrow day charts scrub safely with watch data', (tester) async {
+      final a = (await makeApp(tester)).app;
+      final day = syntheticDay();
+      final p = day.sessions.single.points.first;
+      final dir = Directory.systemTemp.createTempSync('ski-chart-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final watch = HealthService(dir, backend: _Watch([(p.t, 155)]), enabled: true);
+      useApp(App.forTesting(a.settings, a.db, a.tracking, a.friends, a.tiles, a.downloader, a.pistes, health: watch));
+      final scrub = ValueNotifier<int?>(null);
+      addTearDown(scrub.dispose);
+      Future<void> show(DayProfile profile, double width) async {
+        final chart = SizedBox(
+          width: width,
+          child: DayChart(profile: profile, selected: null, onSelect: (_) {}, scrub: scrub),
+        );
+        await tester.pumpWidget(inApp(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: chart)))));
+        await tester.pump();
+        await tester.drag(find.byType(DayChart), const Offset(200, 0));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
+
+      await show(DayProfile.empty, 300);
+      expect(scrub.value, isNull);
+      await show(DayProfile.of([const MotionClassifier().analyze([p])]), 300);
+      expect(scrub.value, 0);
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      // 26 px of plot, narrower than the clock labels and peak BPM.
+      await show(DayProfile.of(day.sessions), 56);
+      expect(watch.at(p.t), 155);
+      expect(scrub.value, day.sessions.single.points.length - 1);
+    });
+
+    testWidgets('rapid scrubbing and long pressing past both edges stay in the day', (tester) async {
+      final app = await makeApp(tester, size: const Size(320, 568), textScale: 1.3);
+      final day = named(syntheticDay());
+      await pumpDay(tester, app, day);
+      final finder = find.byType(DayChart);
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      final chart = tester.getRect(finder);
+      final scrub = tester.widget<DayChart>(finder).scrub;
+      final last = day.sessions.single.points.length - 1;
+      for (final longPress in [false, true]) {
+        final g = await tester.startGesture(chart.center);
+        if (longPress) await tester.pump(const Duration(milliseconds: 600));
+        for (int i = 0; i < 32; i++) {
+          await g.moveTo(chart.centerLeft - const Offset(100, 0));
+          expect(scrub.value, 0);
+          await g.moveTo(chart.center);
+          expect(scrub.value, inExclusiveRange(0, last));
+          await g.moveTo(chart.centerRight + const Offset(100, 0));
+          expect(scrub.value, last);
+          await tester.pump(const Duration(milliseconds: 8));
+          expect(tester.takeException(), isNull);
+        }
+        await g.up();
+        await settle(tester);
+      }
+      expect(find.byType(ErrorWidget), findsNothing);
     });
 
     testWidgets('the map opens full screen and steps through the day', (tester) async {

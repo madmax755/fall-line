@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'fused_altitude.dart';
 import 'lift_lines.dart';
 import 'motion_classifier.dart';
@@ -45,6 +47,8 @@ class IncrementalAnalyzer {
     if (identical(value, _lines)) return;
     _lines = value;
     _frozen.clear();
+    _frozenAltitude = [];
+    _frozenSpeed = [];
     _frozenStats = DayStats.empty;
     _cut = 0;
     _dirty = _points.isNotEmpty;
@@ -56,8 +60,9 @@ class IncrementalAnalyzer {
   /// Altitude per fix before smoothing. Causal, so it never changes once
   /// worked out, frozen or not, and needs no context window.
   final AltitudeFusion _fusion = AltitudeFusion();
-  final List<double> _altitude = [];
-  final List<double> _speed = [];
+  // Append only. Older classifications still reference these prefixes.
+  List<double> _frozenAltitude = [];
+  List<double> _frozenSpeed = [];
   final List<Segment> _frozen = [];
   DayStats _frozenStats = DayStats.empty;
 
@@ -116,21 +121,21 @@ class IncrementalAnalyzer {
     final tail = classifier.analyzeClean(tailPoints,
         start: _cut - ctx, lines: _lines, fused: ctx == 0 ? fused : fused.sublist(ctx));
 
-    // Global per-fix arrays: frozen values stay, the tail is replaced.
-    _altitude.length = _cut;
-    _speed.length = _cut;
-    for (int i = _cut; i < n; i++) {
-      _altitude.add(tail.altitude[i - ctx]);
-      _speed.add(tail.speed[i - ctx]);
-    }
+    // Each update owns its re-smoothed tail. Join it to a fixed extent of
+    // the settled data, so older profiles retain their values as well as
+    // their length. Both slices support indexed reads without a day copy.
+    List<double> series(List<double> frozen, List<double> values) => UnmodifiableListView(
+        _cut == 0 ? values : frozen.take(_cut).followedBy(values.skip(_cut - ctx)));
+
     final live = <Segment>[
       for (final s in tail.segments) _shift(s, ctx),
     ];
 
+    // add() appends fixes between updates. Publish only classified points.
     _analysis = TrackAnalysis(
-      points: _points,
-      altitude: _altitude,
-      speed: _speed,
+      points: UnmodifiableListView(_points.take(n)),
+      altitude: series(_frozenAltitude, tail.altitude),
+      speed: series(_frozenSpeed, tail.speed),
       segments: [..._frozen, ...live],
       stats: _join(_frozenStats, tail.stats),
       config: classifier.config,
@@ -155,7 +160,9 @@ class IncrementalAnalyzer {
     if (freezeUpTo >= 0) {
       final settled = live.sublist(0, freezeUpTo + 1);
       final newCut = settled.last.endIndex;
-      _frozenStats = _join(_frozenStats, classifier.statsFor(_points, _altitude, settled, _cut, newCut));
+      _frozenStats = _join(_frozenStats, classifier.statsFor(_points, _analysis.altitude, settled, _cut, newCut));
+      _frozenAltitude.addAll(tail.altitude.getRange(_cut - ctx, newCut - ctx));
+      _frozenSpeed.addAll(tail.speed.getRange(_cut - ctx, newCut - ctx));
       _frozen.addAll(settled);
       _cut = newCut;
     }

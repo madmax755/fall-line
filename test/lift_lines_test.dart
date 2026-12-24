@@ -55,6 +55,63 @@ void _expectNoLift(TrackAnalysis a, int fromMs, int toMs, {String? reason}) {
 
 void main() {
   group('a ride on a mapped lift is a lift from station to station', () {
+    test('a steady descent with missing station fixes follows the aerialway in either map direction', () {
+      for (final (type, speed) in [
+        (LiftType.gondola, 5.5),
+        (LiftType.cableCar, 11.0),
+        (LiftType.mixedLift, 5.0),
+        (LiftType.chairLift, 4.0),
+      ]) {
+        final k = TrackSketch(seed: 3);
+        final top = k.here;
+        k.straight(alongM: 120, gainM: -30, speed: speed, bearing: 200, recorded: false);
+        k.straight(alongM: 1260, gainM: -315, speed: speed, bearing: 200);
+        final bottom = towards(k.here, 200, 120);
+        k.stand(90); // End the provisional live ride.
+        for (final path in [[bottom, top], [top, bottom]]) {
+          final a = _withLines(k, [liftLine('Valley', type, path)]);
+          final why = '$type: ${_describe(a)}';
+          expect(a.lifts.map((l) => l.name), ['Valley'], reason: why);
+          expect(a.lifts.single.verticalGainM, closeTo(-315, 20), reason: why);
+          expect(a.stats.verticalDescentM, 0, reason: why);
+          expect(a.runs, isEmpty, reason: why);
+        }
+      }
+    });
+
+    test('a gentle gondola ride with missing terminal fixes still has a mapped name', () {
+      final k = TrackSketch();
+      final top = k.here;
+      k.straight(alongM: 1020, gainM: -41, speed: 5, bearing: 200);
+      k.stand(90);
+      final a = _withLines(k, [liftLine('Valley', LiftType.gondola, [towards(top, 200, 1200), top])]);
+      expect(a.lifts.single.name, 'Valley');
+      expect(a.runs, isEmpty);
+    });
+
+    test('a steep gondola descent stays a lift before reaching the valley station', () {
+      final k = TrackSketch();
+      final top = k.here;
+      k.straight(alongM: 1800, gainM: -630, speed: 6, bearing: 200);
+      final lines = LiftLines([liftLine('Valley', LiftType.gondola, [k.here, top])]);
+      for (final n in [100, 150, 200, 250, 300]) {
+        final a = _classifier.analyze(k.points.sublist(0, n), lines: lines);
+        expect(a.lifts.single.name, 'Valley', reason: 'after $n seconds');
+        expect(a.liveActivity(a.points.last.t), Activity.lift);
+      }
+    });
+
+    test('a short steep chair ride down counts even without the fallback', () {
+      final k = TrackSketch();
+      final top = k.here;
+      k.straight(alongM: 500, gainM: -160, speed: 5, bearing: 180);
+      final lines = LiftLines([liftLine('Chair', LiftType.chairLift, [k.here, top])]);
+      k.stand(60);
+      final a = const MotionClassifier(ClassifierConfig(detectDownLifts: false)).analyze(k.points, lines: lines);
+      expect(a.lifts.single.name, 'Chair');
+      expect(a.runs, isEmpty);
+    });
+
     test('a gentle valley gondola ridden down in three sections is one lift, not a run', () {
       for (final seed in _seeds) {
         final ways = <MapWay>[];
@@ -273,6 +330,35 @@ void main() {
   });
 
   group('skiing near a lift line is never a ride', () {
+    test('steady skiing under a chair stays a run while recording and after stopping', () {
+      // Follow part of a long chair at its speed, or all of it faster.
+      for (final (speed, length) in [(4.0, 1800.0), (6.0, 960.0)]) {
+        final k = TrackSketch();
+        final top = k.here;
+        final lines = LiftLines([liftLine('Chair', LiftType.chairLift, [towards(top, 180, length), top])]);
+        k.straight(alongM: 960, gainM: -200, speed: speed, bearing: 180);
+        for (final n in [90, 145, k.points.length]) {
+          final a = _classifier.analyze(k.points.sublist(0, n), lines: lines);
+          expect(a.liveActivity(a.points.last.t), Activity.skiing, reason: '$speed m/s, $n fixes');
+          expect(a.lifts, isEmpty);
+        }
+        k.stand(90);
+        final a = _classifier.analyze(k.points, lines: lines);
+        expect(a.runs, hasLength(1));
+        expect(a.lifts, isEmpty);
+      }
+    });
+
+    test('a steep descent on an unknown surface lift is never a cabin ride', () {
+      final k = TrackSketch();
+      final top = k.here;
+      k.straight(alongM: 1200, gainM: -300, speed: 5, bearing: 180);
+      final ways = [liftLine('Unknown', LiftType.other, [k.here, top])];
+      expect(_withLines(k, ways).lifts, isEmpty);
+      k.stand(60);
+      expect(_withLines(k, ways).lifts, isEmpty);
+    });
+
     // Ride a chair, come back down right under it, ride it again.
     // Measured under real chairs: 1137 m in 84 s (Zirmbahn), 1548 m in four
     // minutes (Lärchenhanglift I), 734 m in 213 s, the chair's own speed
