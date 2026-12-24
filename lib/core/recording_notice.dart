@@ -6,7 +6,49 @@ import 'format.dart';
 import 'lift_progress.dart';
 import 'motion_classifier.dart';
 
-typedef RecordingNotice = ({String title, String text});
+typedef RecordingNotice = ({
+  String title,
+  String text,
+  ({Activity activity, bool atStation, bool paused, bool miles}) state,
+});
+
+/// Serialize writes to the ongoing notification. The recorder ticks every
+/// five seconds, so allow a second of jitter on the usual two-tick interval.
+class RecordingNoticeUpdates {
+  final Future<bool> Function(RecordingNotice) send;
+  RecordingNoticeUpdates(this.send);
+
+  RecordingNotice? _shown, _attempted;
+  Duration _next = Duration.zero;
+  Future<void> _pending = Future.value();
+  bool _closed = false;
+  int _revision = 0;
+
+  Future<void> show(RecordingNotice notice, Duration elapsed) {
+    final revision = ++_revision;
+    _pending = _pending.then((_) async {
+      // A slow platform call may span several ticks. Only send the newest.
+      if (_closed || revision != _revision) return;
+      if (_shown?.title == notice.title && _shown?.text == notice.text) return;
+      if (elapsed < _next && notice.state == _attempted?.state) return;
+      // Back off even on failure, but retry the same content when due.
+      _next = elapsed + const Duration(seconds: 9);
+      _attempted = notice;
+      try {
+        if (await send(notice)) _shown = notice;
+      } catch (_) {
+        // A channel error must not break the queue or prevent Stop.
+      }
+    });
+    return _pending;
+  }
+
+  /// Discard queued writes and let any platform call in progress finish.
+  Future<void> close() {
+    _closed = true;
+    return _pending;
+  }
+}
 
 /// "~4 min" until [at]; "<1 min" when nearly there.
 String _in(int at, int nowMs) {
@@ -46,6 +88,7 @@ RecordingNotice recordingNotice({
 }) {
   final text = _day(day);
   String? title;
+  var atStation = false;
   switch (activity) {
     case Activity.lift:
       if (lift == null) {
@@ -56,6 +99,7 @@ RecordingNotice recordingNotice({
         if (lift.paused || top == null) {
           title = '$name · ${lift.paused ? 'stopped' : 'on the way up'}';
         } else if (top <= nowMs + 15000) {
+          atStation = true;
           title = '$name · at the top';
         } else if (mid != null && mid > nowMs + 15000) {
           title = '$name · mid ${_in(mid, nowMs)} · top ${_in(top, nowMs)}';
@@ -76,5 +120,9 @@ RecordingNotice recordingNotice({
             ' · ${formatSpeed(lastRun.maxSpeed)} $speedUnit';
       }
   }
-  return title == null ? (title: appName, text: 'Recording · $text') : (title: title, text: text);
+  return (
+    title: title ?? appName,
+    text: title == null ? 'Recording · $text' : text,
+    state: (activity: activity, atStation: atStation, paused: lift?.paused ?? false, miles: useMiles),
+  );
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skitracker/core/format.dart' as format;
 import 'package:skitracker/core/lift_lines.dart';
@@ -38,14 +40,98 @@ void main() {
 
   test('skiing shows whole current speed above the day totals, in the chosen units', () {
     const one = DayStats(runCount: 1, verticalDescentM: 412.6, topSpeed: 20);
-    RecordingNotice skiing(double speed) =>
+    RecordingNotice skiing(double? speed) =>
         recordingNotice(day: one, activity: Activity.skiing, nowMs: now, runNumber: 1, speedMps: speed);
     expect(skiing(14.3).title, 'Skiing · run 1 · 51 km/h');
     expect(skiing(14.3).text, '1 run · ↓ 413 m · top 72.0 km/h');
-    expect(skiing(double.nan).title, 'Skiing · run 1');
+    for (final speed in [null, 0.0, -1.0, double.nan, double.infinity, double.negativeInfinity]) {
+      expect(skiing(speed).title, 'Skiing · run 1', reason: 'speed $speed');
+    }
     format.useMiles = true;
     expect(skiing(14.3).title, 'Skiing · run 1 · 32 mph');
     expect(skiing(14.3).text, '1 run · ↓ 413 m · top 44.7 mph');
+  });
+
+  group('ongoing notification updates', () {
+    RecordingNotice skiing(double speed) =>
+        recordingNotice(day: day, activity: Activity.skiing, nowMs: now, runNumber: 6, speedMps: speed);
+    final sent = <RecordingNotice>[];
+    late RecordingNoticeUpdates updates;
+
+    setUp(() {
+      sent.clear();
+      updates = RecordingNoticeUpdates((n) async {
+        sent.add(n);
+        return true;
+      });
+    });
+
+    test('a tick just under ten seconds is due and duplicates do not restart the interval', () async {
+      await updates.show(skiing(10), Duration.zero);
+      await updates.show(skiing(11), const Duration(seconds: 5));
+      await updates.show(skiing(12), const Duration(milliseconds: 9999));
+      await updates.show(skiing(12), const Duration(seconds: 20));
+      await updates.show(skiing(13), const Duration(seconds: 21));
+      expect(sent, [skiing(10), skiing(12), skiing(13)]);
+    });
+
+    test('unit, activity and arrival changes bypass the numeric interval', () async {
+      await updates.show(skiing(12), Duration.zero);
+      format.useMiles = true;
+      await updates.show(skiing(12), const Duration(seconds: 1));
+      expect(sent.last.title, endsWith('27 mph'));
+      final ride = up();
+      final onLift = recordingNotice(day: day, activity: Activity.lift, nowMs: now, lift: ride);
+      final arrived = recordingNotice(day: day, activity: Activity.lift, nowMs: ride.arriveAt!, lift: ride);
+      await updates.show(onLift, const Duration(seconds: 5));
+      await updates.show(arrived, const Duration(seconds: 10));
+      final idle = recordingNotice(day: day, activity: Activity.idle, nowMs: now);
+      await updates.show(idle, const Duration(seconds: 15));
+      expect(sent.skip(2), [onLift, arrived, idle]);
+    });
+
+    test('failed writes back off and retry the same numbers', () async {
+      updates = RecordingNoticeUpdates((notice) async {
+        sent.add(notice);
+        return sent.length > 1;
+      });
+      for (final seconds in [0, 5, 10, 20]) {
+        await updates.show(skiing(10), Duration(seconds: seconds));
+      }
+      expect(sent, [skiing(10), skiing(10)]);
+    });
+
+    test('after a slow channel error only the newest pending stats are sent', () async {
+      final writing = Completer<bool>();
+      updates = RecordingNoticeUpdates((notice) async {
+        sent.add(notice);
+        return sent.length == 1 ? await writing.future : true;
+      });
+      final first = updates.show(skiing(10), Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final second = updates.show(skiing(11), const Duration(seconds: 10));
+      final latest = updates.show(skiing(12), const Duration(seconds: 20));
+      writing.completeError(StateError('channel unavailable'));
+      await Future.wait([first, second, latest]);
+      expect(sent, [skiing(10), skiing(12)]);
+    });
+
+    test('stop drains the active write and skips queued and later updates', () async {
+      final writing = Completer<bool>();
+      updates = RecordingNoticeUpdates((notice) {
+        sent.add(notice);
+        return writing.future;
+      });
+      final first = updates.show(skiing(10), Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final second = updates.show(skiing(11), const Duration(seconds: 10));
+      final closed = updates.close();
+      expect(sent, [skiing(10)]);
+      writing.complete(true);
+      await Future.wait([first, second, closed]);
+      await updates.show(skiing(12), const Duration(seconds: 20));
+      expect(sent, [skiing(10)]);
+    });
   });
 
   test('skiing, and standing after a run, in the units the app is set to', () {

@@ -227,7 +227,10 @@ void main() {
     test('the recording notice uses live downhill speed and totals from the same fixes', () async {
       final r = recorder((_) {});
       await r.start();
-      await feed([for (int i = 0; i <= 100; i++) fix(i)]);
+      await feed([for (int i = 0; i <= 70; i++) fix(i)]);
+      expect(r.notice.title, startsWith('Last run'));
+      // A new batch arrives well inside ten seconds of the previous read.
+      await feed([for (int i = 71; i <= 100; i++) fix(i)]);
       final notice = r.notice;
       expect(notice.title, 'Skiing · run 1 · 32 km/h');
       expect(r.todayStats.verticalDescentM, greaterThan(200));
