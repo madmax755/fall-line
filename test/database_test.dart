@@ -497,7 +497,9 @@ void main() {
       final db = AppDatabase();
       await db.open(factory: factory, path: path);
       expect(await db.db.getVersion(), AppDatabase.schemaVersion);
-      expect(await db.db.rawQuery('SELECT * FROM points ORDER BY id'), before);
+      expect(await db.db.rawQuery('SELECT * FROM points ORDER BY id'), [
+        for (final row in before) {...row, 'break_before': 0},
+      ]);
       expect((await db.events()).single.message, 'from v2');
       expect(await columns(db.db, 'sessions'), contains('alt_offset'));
       await db.close();
@@ -623,12 +625,19 @@ void main() {
 
       final db = AppDatabase();
       await db.open(factory: factory, path: path);
-      expect(await db.db.getVersion(), 5);
-      expect(AppDatabase.schemaVersion, 5);
+      expect(await db.db.getVersion(), AppDatabase.schemaVersion);
+      expect(AppDatabase.schemaVersion, 6);
+      for (final table in ['points', 'deleted_points']) {
+        before[table] = [for (final row in before[table]!) {...row, 'break_before': 0}];
+      }
       expect(await everything(db.db), before);
-      // What was there is defined exactly as it was; only the new table and its index are added.
+      // Aside from the break flag, only the new table and its index are added.
       final after = await db.db.rawQuery("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name");
-      expect(after.where((r) => !(r['name'] as String).contains('gnss_fixes')).toList(), schema);
+      expect([
+        for (final row in after)
+          if (!(row['name'] as String).contains('gnss_fixes'))
+            {...row, 'sql': (row['sql'] as String).replaceFirst(', break_before INTEGER NOT NULL DEFAULT 0', '')},
+      ], schema);
       expect(after.map((r) => r['name']).where((n) => (n as String).contains('gnss_fixes')), ['gnss_fixes', 'idx_gnss_fixes']);
       expect(await db.db.query('gnss_fixes'), isEmpty);
       expect((await db.db.rawQuery('PRAGMA integrity_check')).single.values.single, 'ok');
@@ -661,7 +670,7 @@ void main() {
       await old.close();
       db = AppDatabase();
       await db.open(factory: factory, path: path);
-      expect(await db.db.getVersion(), 5);
+      expect(await db.db.getVersion(), AppDatabase.schemaVersion);
       expect(await everything(db.db), before);
       expect((await db.db.query('gnss_fixes')).single['alt'], 2412.5);
       await db.close();

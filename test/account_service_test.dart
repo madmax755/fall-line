@@ -111,6 +111,32 @@ void main() {
   final day1 = DateTime(2026, 12, 3, 9), day2 = DateTime(2026, 12, 4, 9), day3 = DateTime(2026, 12, 5, 9);
   final keys = [dayKey(day1), dayKey(day2), dayKey(day3)];
 
+  test('merging changes the backup even at the same point count, and a trim syncs too', () async {
+    final phone = await newPhone();
+    final day = keys.first;
+    await record(phone.db, day1, 100);
+    await record(phone.db, day1.add(const Duration(hours: 3)), 90);
+    await signIn(phone);
+    final spans = await phone.db.recordingSpans(day);
+    server.log.clear();
+    expect(await phone.db.mergeRecordings(day, spans.first, spans.last), isTrue);
+    await phone.account.syncNow();
+    expect(count('PUT'), 1);
+
+    final restored = await newPhone();
+    await signIn(restored);
+    final merged = (await restored.db.tracksForDay(day)).single.points;
+    expect(continuousTracks(merged).map((p) => p.length), [100, 90]);
+    await restored.account.syncNow();
+    expect(count('PUT'), 1, reason: 'the restored fingerprint agrees with the uploaded one');
+
+    final span = (await phone.db.recordingSpans(day)).single;
+    expect(await phone.db.trimRecording(day, span, from: merged[20].t, to: merged[160].t), isTrue);
+    await phone.account.syncNow();
+    expect(count('PUT'), 2);
+    expect(continuousTracks(unpackDayFile(server.onlyDays[day]!).single).map((p) => p.length), [80, 61]);
+  });
+
   test('three days backed up; a new phone signs in and has the same days and points', () async {
     final old = await newPhone();
     // A real-sized day and two short ones, one of them in two recordings.

@@ -419,7 +419,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
   Future<LocalDays> localDays() async => LocalDays(
         days: {
           for (final d in await db.listDays())
-            d.day: dayFingerprint(points: d.pointCount, firstTime: d.firstTime, lastTime: d.lastTime),
+            d.day: dayFingerprint(points: d.pointCount, firstTime: d.firstTime, lastTime: d.lastTime, breaks: d.breaks),
         },
         open: await db.openRecordingDays(),
         recentlyDeleted: await db.recentlyDeletedDays(),

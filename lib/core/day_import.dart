@@ -16,7 +16,16 @@ class StoredSpan {
 
   /// The recording is still running.
   final bool active;
-  const StoredSpan(this.sessionId, this.firstTime, this.lastTime, this.pointCount, {this.active = false});
+
+  /// Editing a day must never change part of a recording on another date.
+  final bool otherDays;
+  const StoredSpan(this.sessionId, this.firstTime, this.lastTime, this.pointCount,
+      {this.active = false, this.otherDays = false});
+
+  bool get editable => !active && !otherDays;
+  bool get canTrim => editable && pointCount > 2 && firstTime < lastTime;
+  bool canMergeWith(StoredSpan next) =>
+      editable && next.editable && sessionId != next.sessionId && lastTime < next.firstTime;
 }
 
 /// Whether the part of an imported file that falls on one day can be stored.
@@ -216,7 +225,7 @@ ImportFile readImportFile(String name, List<int> bytes, {MotionClassifier classi
       if (pts.first.t < first) first = pts.first.t;
       if (pts.last.t > last) last = pts.last.t;
       n += pts.length;
-      stats.add(classifier.analyze(pts).stats);
+      stats.addAll(continuousTracks(pts).map((part) => classifier.analyze(part).stats));
     }
     days.add(ImportDay(day: day, points: n, firstTime: first, lastTime: last, stats: DayStats.combine(stats)));
   }

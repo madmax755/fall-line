@@ -67,10 +67,9 @@ class GpxImport {
 
   int get pointCount => tracks.fold(0, (n, t) => n + t.segments.fold(0, (m, s) => m + s.length));
 
-  /// The fixes grouped the way they should be classified.
-  ///
-  /// Our own export has one `<trk>` per recording and the app classifies each
-  /// recording on its own, so that is kept. Other apps split tracks and
+  /// One list per recording. In our own exports, each `<trk>` is one
+  /// recording and [continuousTracks] separates its stretches for
+  /// classification. Other apps split tracks and
   /// segments as they please (per pause, per lap, per signal loss): their
   /// whole file is one recording, in time order.
   List<List<TrackPoint>> get recordings {
@@ -224,6 +223,8 @@ GpxImport parseGpx(String xml, {double hdopToMetres = 5}) {
       accuracy: accuracy,
       heading: course,
       pressure: pressure,
+      // Only our own exports promise a hard break at every new segment.
+      breakBefore: creator == gpxCreator && seg.isEmpty && segments!.length > 1,
     ));
   }
 

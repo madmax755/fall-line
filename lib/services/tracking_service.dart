@@ -235,7 +235,9 @@ class TrackingService extends ChangeNotifier {
     int raw = 0;
     for (final t in tracks) {
       if (t.sessionId == excludeSession) continue;
-      earlier.add(_named(classifier.analyze(t.points, lines: _liftLines)));
+      for (final part in continuousTracks(t.points)) {
+        earlier.add(_named(classifier.analyze(part, lines: _liftLines)));
+      }
       raw += t.points.length;
     }
     _earlierToday = earlier;
@@ -514,13 +516,19 @@ class TrackingService extends ChangeNotifier {
     final sessions = <TrackAnalysis>[];
     int raw = 0;
     for (final t in tracks) {
-      sessions.add(_named(await _classifyStored(t.points)));
+      sessions.addAll(await analyseRecording(t.points));
       raw += t.points.length;
     }
     final stats = DayStats.combine(sessions.map((s) => s.stats));
     if (raw > 0) await db.saveDaySummary(day, raw, stats);
     return DayAnalysis(day, sessions, stats, raw);
   }
+
+  /// Used for both the trim preview and the saved day's analysis. A merged
+  /// recording still has independent stretches on the map and timeline.
+  Future<List<TrackAnalysis>> analyseRecording(List<TrackPoint> points) async => [
+        for (final part in continuousTracks(points)) _named(await _classifyStored(part)),
+      ];
 
   /// Classify stored days on a helper isolate, so opening a day or History
   /// recomputing a season does not freeze the screen. Off in tests, which

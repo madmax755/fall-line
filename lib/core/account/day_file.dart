@@ -29,15 +29,16 @@ List<List<TrackPoint>> unpackDayFile(List<int> bytes) {
 
 /// The fingerprint a day made of [recordings] has once stored.
 String? fingerprintOf(List<List<TrackPoint>> recordings) {
-  int n = 0, first = 0, last = 0;
+  int n = 0, first = 0, last = 0, breaks = 0;
   for (final r in recordings) {
     for (final p in r) {
       if (n == 0 || p.t < first) first = p.t;
       if (n == 0 || p.t > last) last = p.t;
+      if (p.breakBefore) breaks++;
       n++;
     }
   }
-  return n == 0 ? null : dayFingerprint(points: n, firstTime: first, lastTime: last);
+  return n == 0 ? null : dayFingerprint(points: n, firstTime: first, lastTime: last, breaks: breaks);
 }
 
 /// Whether a fix at [t] (epoch ms) can have been recorded on [day], wherever
