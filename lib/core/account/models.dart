@@ -124,8 +124,17 @@ class AccountSnapshot {
 /// points: how many there are, and the times of the first and the last. A
 /// merge keeps all three, so include breaks when present. Leave existing
 /// fingerprints alone for days without merges.
-String dayFingerprint({required int points, required int firstTime, required int lastTime, int breaks = 0}) =>
-    '$points:$firstTime:$lastTime${breaks == 0 ? '' : ':$breaks'}';
+String dayFingerprint({
+  required int points,
+  required int firstTime,
+  required int lastTime,
+  List<int> breakTimes = const [],
+}) {
+  final base = '$points:$firstTime:$lastTime';
+  if (breakTimes.isEmpty) return base;
+  // Independent of SQLite aggregation order and local session ids.
+  return '$base:b${(breakTimes.toList()..sort()).join(',')}';
+}
 
 /// What this phone remembers of its backup between runs. It belongs to one
 /// account ([accountId]): signing in to another starts from nothing.

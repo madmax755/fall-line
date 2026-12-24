@@ -44,6 +44,20 @@ enum ImportDayStatus {
 /// A fix the database can hold: its altitude column takes no "unknown".
 bool isStorable(TrackPoint p) => p.alt.isFinite && p.lat.isFinite && p.lon.isFinite;
 
+/// Filter before storage and fingerprinting. Carry a break forward if the
+/// first fix after it was unusable. Never start a recording with a break.
+List<TrackPoint> storableRecording(List<TrackPoint> raw) {
+  final kept = <TrackPoint>[];
+  bool pending = false;
+  for (final p in inTimeOrder(raw)) {
+    if (p.breakBefore) pending = true;
+    if (!isStorable(p)) continue;
+    kept.add(p.withBreak(pending && kept.isNotEmpty));
+    pending = false;
+  }
+  return kept;
+}
+
 /// [points] grouped by the local day they fall on (as the recorder stores
 /// them), days and fixes in time order.
 Map<int, List<TrackPoint>> splitByDay(List<TrackPoint> points) {
@@ -197,12 +211,7 @@ ImportFile readImportFile(String name, List<int> bytes, {MotionClassifier classi
 
   final recordings = <List<TrackPoint>>[];
   for (final r in gpx.recordings) {
-    final pts = r.where(isStorable).toList();
-    bool ordered = true;
-    for (int i = 1; i < pts.length && ordered; i++) {
-      ordered = pts[i].t >= pts[i - 1].t;
-    }
-    if (!ordered) pts.sort((a, b) => a.t.compareTo(b.t));
+    final pts = storableRecording(r);
     if (pts.isNotEmpty) recordings.add(pts);
   }
   final usable = recordings.fold<int>(0, (n, r) => n + r.length);

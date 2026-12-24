@@ -31,8 +31,8 @@ class DayRow {
   /// Cached summary; null if it was not computed for exactly these points
   /// with the current classifier.
   final DayStats? stats;
-  final int breaks;
-  const DayRow(this.day, this.pointCount, this.firstTime, this.lastTime, this.stats, {this.breaks = 0});
+  final List<int> breakTimes;
+  const DayRow(this.day, this.pointCount, this.firstTime, this.lastTime, this.stats, {this.breakTimes = const []});
 }
 
 /// One recording's points for a given day.
@@ -392,7 +392,10 @@ class AppDatabase {
       }
       list.add(_point(r));
     }
-    return out..sort((a, b) => a.points.first.t.compareTo(b.points.first.t));
+    return out..sort((a, b) {
+      final cmp = a.points.first.t.compareTo(b.points.first.t);
+      return cmp == 0 ? a.sessionId.compareTo(b.sessionId) : cmp;
+    });
   }
 
   /// The points of one recording (those after [afterT]), in time order.
@@ -406,7 +409,11 @@ class AppDatabase {
   Future<List<DayRow>> listDays() async {
     final rows = await db.rawQuery('''
       SELECT p.day AS day, COUNT(*) AS n, MIN(p.t) AS t0, MAX(p.t) AS t1,
-             SUM(p.break_before) AS breaks, s.point_count AS sn, s.analysis_version AS sv, s.stats AS stats
+             GROUP_CONCAT(CASE WHEN p.break_before = 1 AND p.id != (
+               SELECT q.id FROM points q WHERE q.day = p.day AND q.session_id = p.session_id
+               ORDER BY q.t, q.id LIMIT 1
+             ) THEN p.t END) AS breaks,
+             s.point_count AS sn, s.analysis_version AS sv, s.stats AS stats
       FROM points p LEFT JOIN day_summaries s ON s.day = p.day
       GROUP BY p.day ORDER BY p.day DESC''');
     return [
@@ -417,7 +424,7 @@ class AppDatabase {
           r['t0'] as int,
           r['t1'] as int,
           (r['sn'] == r['n'] && r['sv'] == analysisVersion) ? _stats(r['stats']) : null,
-          breaks: r['breaks'] as int,
+          breakTimes: (r['breaks'] as String?)?.split(',').map(int.parse).toList() ?? const [],
         ),
     ];
   }
@@ -764,7 +771,7 @@ class AppDatabase {
              EXISTS (SELECT 1 FROM points q WHERE q.session_id = p.session_id AND q.day != p.day)
              OR EXISTS (SELECT 1 FROM deleted_points q WHERE q.session_id = p.session_id AND q.day != p.day) AS other_days
       FROM points p LEFT JOIN sessions s ON s.id = p.session_id
-      WHERE p.day = ? GROUP BY p.session_id ORDER BY t0''', [day]);
+      WHERE p.day = ? GROUP BY p.session_id ORDER BY t0, p.session_id''', [day]);
     return [
       for (final r in rows)
         StoredSpan(r['id'] as int, r['t0'] as int, r['t1'] as int, r['n'] as int,
@@ -775,11 +782,8 @@ class AppDatabase {
   /// Recheck the sheet's snapshot under the same write lock as the edit.
   /// A recording can start (even without its first fix) while a dialog is up.
   static Future<bool> _canEdit(Transaction txn, int day, List<StoredSpan> expected) async {
+    if ((await _activeStarts(txn)).isNotEmpty) return false;
     final spans = await _recordingSpans(txn, day);
-    if (spans.any((s) => s.active) ||
-        (await _activeStarts(txn)).any((t) => dayKey(DateTime.fromMillisecondsSinceEpoch(t)) == day)) {
-      return false;
-    }
     final start = spans.indexWhere((s) => s.sessionId == expected.first.sessionId);
     if (start < 0 || start + expected.length > spans.length) return false;
     for (final (i, old) in expected.indexed) {
@@ -827,10 +831,19 @@ class AppDatabase {
         final ends = await txn.rawQuery(
             'SELECT DISTINCT t FROM points WHERE session_id = ? AND t IN (?, ?)', [id, from, to]);
         if (ends.length != 2) return false;
+        // Stored fixes already have finite coordinates and altitude. The
+        // cleaner can start a track at any fix within its accuracy limit.
+        final usable = await txn.rawQuery(
+            'SELECT 1 FROM points WHERE session_id = ? AND t BETWEEN ? AND ? AND accuracy <= ? LIMIT 1',
+            [id, from, to, const ClassifierConfig().maxAccuracyM]);
+        if (usable.isEmpty) return false;
         for (final table in ['points', 'gnss_fixes']) {
           await txn.delete(table, where: 'session_id = ? AND t NOT BETWEEN ? AND ?', whereArgs: [id, from, to]);
         }
-        await txn.update('points', {'break_before': 0}, where: 'session_id = ? AND t = ?', whereArgs: [id, from]);
+        await txn.rawUpdate('''
+          UPDATE points SET break_before = 0 WHERE id = (
+            SELECT id FROM points WHERE session_id = ? ORDER BY t, id LIMIT 1
+          )''', [id]);
         await txn.update('sessions', {'started_at': from, 'ended_at': to}, where: 'id = ?', whereArgs: [id]);
         await txn.delete('day_summaries', where: 'day = ?', whereArgs: [day]);
         return true;
@@ -867,7 +880,7 @@ class AppDatabase {
     int dayOf(TrackPoint pt) => as ?? dayKey(DateTime.fromMillisecondsSinceEpoch(pt.t));
     return db.transaction((txn) async {
       final sorted = [
-        for (final r in recordings) r.where(isStorable).toList()..sort((a, b) => a.t.compareTo(b.t)),
+        for (final r in recordings) storableRecording(r),
       ];
       final byRecording = [
         for (final r in sorted)
@@ -894,10 +907,12 @@ class AppDatabase {
         final id = await txn.insert('sessions', {'started_at': keep.first.t, 'ended_at': keep.last.t});
         sessions++;
         final batch = txn.batch();
+        int? previousDay;
         for (final pt in keep) {
+          final day = dayOf(pt);
           batch.insert('points', {
             'session_id': id,
-            'day': dayOf(pt),
+            'day': day,
             't': pt.t,
             'lat': pt.lat,
             'lon': pt.lon,
@@ -906,8 +921,9 @@ class AppDatabase {
             'accuracy': pt.accuracy,
             'heading': pt.heading,
             'pressure': pt.pressure,
-            'break_before': pt != keep.first && pt.breakBefore ? 1 : 0,
+            'break_before': previousDay == day && pt.breakBefore ? 1 : 0,
           });
+          previousDay = day;
         }
         await batch.commit(noResult: true);
         points += keep.length;

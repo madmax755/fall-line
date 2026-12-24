@@ -613,6 +613,35 @@ void main() {
       await old.close();
     }
 
+    test('v5 to v6 keeps receiver fixes, live points and recoverable recordings', () async {
+      await writeV4();
+      final old = await factory.openDatabase(path);
+      await old.execute('''CREATE TABLE gnss_fixes(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, day INTEGER NOT NULL,
+          source TEXT NOT NULL, t INTEGER NOT NULL, received_at INTEGER NOT NULL,
+          lat REAL NOT NULL, lon REAL NOT NULL, alt REAL, accuracy REAL, v_accuracy REAL, speed REAL,
+          speed_accuracy REAL, bearing REAL, bearing_accuracy REAL, msl_alt REAL, msl_accuracy REAL,
+          satellites INTEGER, cn0_mean INTEGER, cn0_max INTEGER, elapsed_ms INTEGER, provider TEXT)''');
+      await old.execute('CREATE INDEX idx_gnss_fixes ON gnss_fixes(session_id, day, source)');
+      await old.rawInsert('INSERT INTO gnss_fixes(session_id,day,source,t,received_at,lat,lon,alt) '
+          'VALUES(3,?,?,?,?,45,6,2412.5)', [dayKey(day2), GnssSource.gps, 7, 8]);
+      await old.setVersion(5);
+      final before = await everything(old);
+      await old.close();
+
+      final db = AppDatabase();
+      await db.open(factory: factory, path: path);
+      expect(await db.db.getVersion(), 6);
+      for (final table in ['points', 'deleted_points']) {
+        before[table] = [for (final row in before[table]!) {...row, 'break_before': 0}];
+      }
+      expect(await everything(db.db), before);
+      expect((await db.gnssFixesForSession(3)).single.alt, 2412.5);
+      expect(await db.restoreDeleted(1), [dayKey(day1)]);
+      expect((await db.tracksForDay(dayKey(day1))).single.points, hasLength(500));
+      await db.close();
+    });
+
     test('keeps every row of every table and adds the empty table of raw GPS fixes', () async {
       await writeV4();
       final raw = await factory.openDatabase(path);

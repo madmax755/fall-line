@@ -23,22 +23,23 @@ List<List<TrackPoint>> unpackDayFile(List<int> bytes) {
   }
   return [
     for (final r in parseGpxBytes(xml).recordings)
-      if (r.where(isStorable).toList() case final pts when pts.isNotEmpty) pts,
+      if (storableRecording(r) case final pts when pts.isNotEmpty) pts,
   ];
 }
 
 /// The fingerprint a day made of [recordings] has once stored.
 String? fingerprintOf(List<List<TrackPoint>> recordings) {
-  int n = 0, first = 0, last = 0, breaks = 0;
+  int n = 0, first = 0, last = 0;
+  final breakTimes = <int>[];
   for (final r in recordings) {
-    for (final p in r) {
+    for (final (i, p) in r.indexed) {
       if (n == 0 || p.t < first) first = p.t;
       if (n == 0 || p.t > last) last = p.t;
-      if (p.breakBefore) breaks++;
+      if (i > 0 && p.breakBefore) breakTimes.add(p.t);
       n++;
     }
   }
-  return n == 0 ? null : dayFingerprint(points: n, firstTime: first, lastTime: last, breaks: breaks);
+  return n == 0 ? null : dayFingerprint(points: n, firstTime: first, lastTime: last, breakTimes: breakTimes);
 }
 
 /// Whether a fix at [t] (epoch ms) can have been recorded on [day], wherever

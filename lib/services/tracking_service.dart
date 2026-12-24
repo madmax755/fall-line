@@ -24,7 +24,17 @@ class DayAnalysis {
   final List<TrackAnalysis> sessions;
   final DayStats stats;
   final int rawPointCount;
-  const DayAnalysis(this.day, this.sessions, this.stats, this.rawPointCount);
+
+  /// The sheet needs the original session id, even when a restored recording
+  /// sits entirely inside another one's break.
+  final Map<int, List<TrackAnalysis>> recordings;
+  const DayAnalysis(this.day, this.sessions, this.stats, this.rawPointCount, {this.recordings = const {}});
+
+  factory DayAnalysis.fromRecordings(int day, Map<int, List<TrackAnalysis>> recordings, int raw) {
+    final parts = [for (final stretches in recordings.values) ...stretches]
+      ..sort((a, b) => a.stats.firstTime.compareTo(b.stats.firstTime));
+    return DayAnalysis(day, parts, DayStats.combine(parts.map((p) => p.stats)), raw, recordings: recordings);
+  }
 
   static DayAnalysis empty(int day) => DayAnalysis(day, const [], DayStats.empty, 0);
 
@@ -86,7 +96,7 @@ class TrackingService extends ChangeNotifier {
   int _today = dayKey(DateTime.now());
 
   /// Earlier recordings of today (already finished).
-  List<TrackAnalysis> _earlierToday = [];
+  Map<int, List<TrackAnalysis>> _earlierToday = {};
   int _earlierRawCount = 0;
   TrackAnalysis _live = TrackAnalysis.empty;
   PisteIndex? _pisteIndex;
@@ -111,15 +121,10 @@ class TrackingService extends ChangeNotifier {
   TrackAnalysis get live => _live;
   int get today => _today;
 
-  DayAnalysis get todayAnalysis {
-    final sessions = [..._earlierToday, if (_live.points.isNotEmpty) _live];
-    return DayAnalysis(
-      _today,
-      sessions,
-      DayStats.combine(sessions.map((s) => s.stats)),
-      _earlierRawCount + _liveRaw,
-    );
-  }
+  DayAnalysis get todayAnalysis => DayAnalysis.fromRecordings(_today, {
+        ..._earlierToday,
+        if (_sessionId != null && _live.points.isNotEmpty) _sessionId!: [_live],
+      }, _earlierRawCount + _liveRaw);
 
   /// Altitude to show now: that of the classification (with the barometer
   /// where there is one, smoothed) while it is of the newest fixes, else the
@@ -157,9 +162,9 @@ class TrackingService extends ChangeNotifier {
       // Without the lines the day is classified as it is without a map.
     }
     _liftLines = lines == null || lines.isEmpty ? null : lines;
-    _earlierToday = [
-      for (final a in _earlierToday) _named(classifier.analyzeClean(a.points, lines: _liftLines)),
-    ];
+    _earlierToday = _earlierToday.map((id, parts) => MapEntry(id, [
+      for (final a in parts) _named(classifier.analyzeClean(a.points, lines: _liftLines)),
+    ]));
     _analyzer.lines = _liftLines;
     if (_analyzer.isDirty) {
       _refreshLive();
@@ -231,13 +236,13 @@ class TrackingService extends ChangeNotifier {
   Future<void> _loadToday({required int? excludeSession}) async {
     _today = dayKey(DateTime.now());
     final tracks = await db.tracksForDay(_today);
-    final earlier = <TrackAnalysis>[];
+    final earlier = <int, List<TrackAnalysis>>{};
     int raw = 0;
     for (final t in tracks) {
       if (t.sessionId == excludeSession) continue;
-      for (final part in continuousTracks(t.points)) {
-        earlier.add(_named(classifier.analyze(part, lines: _liftLines)));
-      }
+      earlier[t.sessionId] = [
+        for (final part in continuousTracks(t.points)) _named(classifier.analyze(part, lines: _liftLines)),
+      ];
       raw += t.points.length;
     }
     _earlierToday = earlier;
@@ -377,7 +382,7 @@ class TrackingService extends ChangeNotifier {
       // Recording ran past midnight: yesterday's finished recordings no
       // longer belong on the live view.
       _today = day;
-      _earlierToday = [];
+      _earlierToday = {};
       _earlierRawCount = 0;
     }
   }
@@ -513,15 +518,15 @@ class TrackingService extends ChangeNotifier {
   Future<DayAnalysis> analyseDay(int day) async {
     if (day == _today && _recording) return todayAnalysis;
     final tracks = await db.tracksForDay(day);
-    final sessions = <TrackAnalysis>[];
+    final recordings = <int, List<TrackAnalysis>>{};
     int raw = 0;
     for (final t in tracks) {
-      sessions.addAll(await analyseRecording(t.points));
+      recordings[t.sessionId] = await analyseRecording(t.points);
       raw += t.points.length;
     }
-    final stats = DayStats.combine(sessions.map((s) => s.stats));
-    if (raw > 0) await db.saveDaySummary(day, raw, stats);
-    return DayAnalysis(day, sessions, stats, raw);
+    final analysis = DayAnalysis.fromRecordings(day, recordings, raw);
+    if (raw > 0) await db.saveDaySummary(day, raw, analysis.stats);
+    return analysis;
   }
 
   /// Used for both the trim preview and the saved day's analysis. A merged

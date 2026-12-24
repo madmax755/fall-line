@@ -37,6 +37,11 @@ class TrackPoint {
     this.breakBefore = false,
   });
 
+  TrackPoint withBreak(bool value) => value == breakBefore ? this : TrackPoint(
+        t: t, lat: lat, lon: lon, alt: alt, speed: speed, accuracy: accuracy, heading: heading,
+        pressure: pressure, breakBefore: value,
+      );
+
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(t, isUtc: true);
 
   @override

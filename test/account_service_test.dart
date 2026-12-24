@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skitracker/core/account/day_file.dart';
 import 'package:skitracker/core/format.dart';
+import 'package:skitracker/core/gpx.dart';
 import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/data/database.dart';
 import 'package:skitracker/data/settings.dart';
@@ -110,6 +111,61 @@ void main() {
 
   final day1 = DateTime(2026, 12, 3, 9), day2 = DateTime(2026, 12, 4, 9), day3 = DateTime(2026, 12, 5, 9);
   final keys = [dayKey(day1), dayKey(day2), dayKey(day3)];
+
+  test('empty or unusable leading segments restore with the legacy fingerprint', () async {
+    final t = day1.millisecondsSinceEpoch;
+    String point(int ms, {bool missing = false}) =>
+        '<trkpt lat="45" lon="6">${missing ? '' : '<ele>1234</ele>'}'
+        '<time>${DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String()}</time></trkpt>';
+    for (final leading in ['', point(t - 1, missing: true)]) {
+      final phone = await newPhone();
+      final file = packDayFile('<gpx creator="$gpxCreator"><trk><trkseg>$leading</trkseg>'
+          '<trkseg>${point(t)}${point(t + 1000)}</trkseg></trk></gpx>');
+      final restored = await phone.account.restoreDay(keys.first, file);
+      final legacy = '2:$t:${t + 1000}';
+      expect(restored.fingerprint, legacy);
+      expect((await phone.account.localDays()).days[keys.first], legacy);
+      expect((await phone.account.packDay(keys.first))!.fingerprint, legacy);
+      expect(unpackDayFile(file).single.first.breakBefore, isFalse);
+    }
+  });
+
+  test('day boundaries never count as recording breaks after a multi-day import', () async {
+    final phone = await newPhone();
+    final fresh = await newPhone();
+    TrackPoint fix(DateTime at, bool gap) =>
+        TrackPoint(t: at.millisecondsSinceEpoch, lat: 45, lon: 6, alt: 2000, breakBefore: gap);
+    await phone.db.importRecordings([
+      [fix(day1, false), fix(day2, true), fix(day2.add(const Duration(minutes: 5)), true)],
+    ]);
+    final day = keys[1];
+    final track = (await phone.db.tracksForDay(day)).single.points;
+    expect(track.map((p) => p.breakBefore), [false, true]);
+    // Also cover a leading flag left on disk by an older import.
+    await phone.db.db.update('points', {'break_before': 1}, where: 't = ?', whereArgs: [track.first.t]);
+    final packed = (await phone.account.packDay(day))!;
+    expect((await phone.account.localDays()).days[day], packed.fingerprint);
+    expect((await fresh.account.restoreDay(day, packed.gzip)).fingerprint, packed.fingerprint);
+    expect((await fresh.account.localDays()).days[day], packed.fingerprint);
+  });
+
+  test('merging A+B or B+C produces distinct fingerprints with the same number of breaks', () async {
+    final prints = <String>{};
+    for (final index in [0, 1]) {
+      final phone = await newPhone();
+      for (int i = 0; i < 3; i++) {
+        await record(phone.db, day1.add(Duration(hours: i)), 3);
+      }
+      final day = keys.first;
+      final spans = await phone.db.recordingSpans(day);
+      expect(await phone.db.mergeRecordings(day, spans[index], spans[index + 1]), isTrue);
+      final packed = (await phone.account.packDay(day))!;
+      expect((await phone.account.localDays()).days[day], packed.fingerprint);
+      expect(fingerprintOf(unpackDayFile(packed.gzip)), packed.fingerprint);
+      prints.add(packed.fingerprint);
+    }
+    expect(prints, hasLength(2));
+  });
 
   test('merging changes the backup even at the same point count, and a trim syncs too', () async {
     final phone = await newPhone();
