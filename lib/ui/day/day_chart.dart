@@ -84,7 +84,7 @@ class _DayChartState extends State<DayChart> with AppState<DayChart> {
 
   void _scrubTo(double dx, double width) {
     final p = widget.profile;
-    if (p.isEmpty) return;
+    if (p.isEmpty || !dx.isFinite) return;
     final i = p.indexAtTime(_timeAt(dx, width));
     if (widget.scrub.value == i) return;
     // A light tick each time the finger crosses into another run, lift or stop.
@@ -96,6 +96,7 @@ class _DayChartState extends State<DayChart> with AppState<DayChart> {
 
   void _tap(double dx, double width) {
     final p = widget.profile;
+    if (p.isEmpty || !dx.isFinite) return;
     final seg = p.spanAtTime(_timeAt(dx, width))?.segment;
     widget.scrub.value = null;
     _lastSpan = null;
@@ -169,6 +170,7 @@ class _DayChartState extends State<DayChart> with AppState<DayChart> {
           LayoutBuilder(
             builder: (context, box) {
               final width = box.maxWidth;
+              if (!width.isFinite || width <= 0) return const SizedBox.shrink();
               final curves = _curvesAt(width);
               final steps = _steps();
               return Semantics(
@@ -392,7 +394,10 @@ class _DayChartPainter extends CustomPainter {
       ..strokeWidth = 1;
     final labelStyle = monoStyle(size: 12);
     final labels = <(TextPainter, double)>[];
-    for (double a = (range.lo / step).ceil() * step; a < range.hi; a += step) {
+    final first = (range.lo / step).ceil();
+    for (int tick = 0; tick <= 3; tick++) {
+      final a = (first + tick) * step;
+      if (a >= range.hi) break;
       final gy = y(a);
       if (gy < 12 || gy > plotHeight - 2) continue;
       canvas.drawLine(Offset(0, gy), Offset(w, gy), grid);
@@ -498,6 +503,7 @@ class _DayChartPainter extends CustomPainter {
     for (final t in ticks) {
       final tx = xt(t);
       final tp = layoutText(clock.format(DateTime.fromMillisecondsSinceEpoch(t)), labelStyle, scaler);
+      if (tp.width > w) continue;
       final lx = (tx - tp.width / 2).clamp(0.0, w - tp.width);
       if (lx < lastRight + 6) continue;
       canvas.drawLine(Offset(tx, axisTop - 4), Offset(tx, axisTop - 1), grid);
@@ -580,6 +586,7 @@ class _DayChartPainter extends CustomPainter {
     final px = xt(hiAt), py = y(hi);
     canvas.drawCircle(Offset(px, py), 2.5, Paint()..color = Colors.white);
     final peak = layoutText('$hi', monoStyle(size: 11, weight: FontWeight.w800, color: AppColors.text), scaler);
+    if (peak.width > w) return;
     final lx = (px - peak.width / 2).clamp(0.0, w - peak.width);
     canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(lx - 3, top + 1, peak.width + 6, peak.height), const Radius.circular(3)),
@@ -691,8 +698,9 @@ class _CursorPainter extends CustomPainter {
     if (i == null || i < 0 || i >= profile.points.length) return;
     final range = _altRange(profile.minAltitude, profile.maxAltitude);
     final total = math.max(1, profile.endTime - profile.startTime).toDouble();
-    final x = (profile.points[i].t - profile.startTime) / total * size.width;
+    final x = ((profile.points[i].t - profile.startTime) / total).clamp(0.0, 1.0) * size.width;
     final y = plotHeight * (1 - (profile.altitude[i] - range.lo) / (range.hi - range.lo));
+    if (!x.isFinite || !y.isFinite) return;
     canvas.drawLine(
       Offset(x, 0),
       Offset(x, stripBottom + heartHeight),

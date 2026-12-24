@@ -308,6 +308,8 @@ void main() {
     await g.moveBy(const Offset(30, 0));
     await g.moveBy(const Offset(60, 0));
     await shot(tester, 'day_chart_scrub');
+    await g.moveTo(chart.centerRight + const Offset(80, 0));
+    await shot(tester, 'day_chart_right_edge');
     await g.up();
 
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -520));

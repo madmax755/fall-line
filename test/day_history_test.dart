@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skitracker/core/day_profile.dart';
 import 'package:skitracker/core/day_import.dart';
 import 'package:skitracker/core/format.dart';
+import 'package:skitracker/core/incremental_analyzer.dart';
 import 'package:skitracker/core/motion_classifier.dart';
 import 'package:skitracker/core/season.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -351,6 +352,62 @@ void main() {
       expect(find.descendant(of: find.byType(DayChart), matching: find.text('Drag to explore')), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Highlighted on the map')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('scrubbing past the right edge between live updates reads the last classified fix', (tester) async {
+      final app = await makeApp(tester);
+      final day = syntheticDay();
+      final points = day.sessions.single.points;
+      final live = IncrementalAnalyzer()..addAll(points.take(500));
+      final a = live.update();
+      await pumpDay(tester, app, DayAnalysis(day.day, [a], a.stats, 500));
+      final finder = find.byType(DayChart);
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      final chart = tester.getRect(finder);
+      final scrub = tester.widget<DayChart>(finder).scrub;
+
+      // The recorder delivers fixes more often than it reclassifies the day.
+      live.addAll(points.skip(500).take(3));
+      final g = await tester.startGesture(chart.center);
+      await g.moveBy(const Offset(30, 0));
+      await g.moveTo(chart.centerRight + const Offset(150, 0));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(scrub.value, 499);
+      expect(find.descendant(of: finder, matching: find.text('${formatMetres(a.altitude.last)} m')), findsOneWidget);
+      await g.up();
+      await settle(tester);
+      expect(scrub.value, 499);
+    });
+
+    testWidgets('rapid scrubbing and long pressing past both edges stay in the day', (tester) async {
+      final app = await makeApp(tester, size: const Size(320, 568), textScale: 1.3);
+      final day = named(syntheticDay());
+      await pumpDay(tester, app, day);
+      final finder = find.byType(DayChart);
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      final chart = tester.getRect(finder);
+      final scrub = tester.widget<DayChart>(finder).scrub;
+      final last = day.sessions.single.points.length - 1;
+      for (final longPress in [false, true]) {
+        final g = await tester.startGesture(chart.center);
+        if (longPress) await tester.pump(const Duration(milliseconds: 600));
+        for (int i = 0; i < 32; i++) {
+          await g.moveTo(chart.centerLeft - const Offset(100, 0));
+          expect(scrub.value, 0);
+          await g.moveTo(chart.center);
+          expect(scrub.value, inExclusiveRange(0, last));
+          await g.moveTo(chart.centerRight + const Offset(100, 0));
+          expect(scrub.value, last);
+          await tester.pump(const Duration(milliseconds: 8));
+          expect(tester.takeException(), isNull);
+        }
+        await g.up();
+        await settle(tester);
+      }
+      expect(find.byType(ErrorWidget), findsNothing);
     });
 
     testWidgets('the map opens full screen and steps through the day', (tester) async {

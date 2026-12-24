@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'fused_altitude.dart';
 import 'lift_lines.dart';
 import 'motion_classifier.dart';
@@ -127,10 +129,13 @@ class IncrementalAnalyzer {
       for (final s in tail.segments) _shift(s, ctx),
     ];
 
+    // add() grows _points between updates. Bound all three views to this
+    // classification so a live chart can't scrub into a fix with no altitude
+    // or speed yet. take() on a List keeps indexed access without copying it.
     _analysis = TrackAnalysis(
-      points: _points,
-      altitude: _altitude,
-      speed: _speed,
+      points: UnmodifiableListView(_points.take(n)),
+      altitude: UnmodifiableListView(_altitude.take(n)),
+      speed: UnmodifiableListView(_speed.take(n)),
       segments: [..._frozen, ...live],
       stats: _join(_frozenStats, tail.stats),
       config: classifier.config,

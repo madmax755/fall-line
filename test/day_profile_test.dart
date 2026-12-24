@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skitracker/core/day_profile.dart';
+import 'package:skitracker/core/incremental_analyzer.dart';
 import 'package:skitracker/core/motion_classifier.dart';
 import 'package:skitracker/core/track_point.dart';
 
@@ -22,6 +23,18 @@ void main() {
       expect(profile.endTime, a.points.last.t);
       expect(profile.minAltitude, lessThan(1900));
       expect(profile.maxAltitude, greaterThan(2700));
+    });
+
+    test('a live profile keeps its classified extent until the next profile replaces it', () {
+      final inc = IncrementalAnalyzer()..add(a.points.first);
+      final first = DayProfile.of([inc.update()]);
+      inc.addAll(a.points.skip(1).take(10));
+      expect(first.indexAtTime(a.points.last.t), 0);
+      final next = DayProfile.of([inc.update()]);
+      expect(next.indexAtTime(a.points.last.t), 10);
+      expect(first.endTime, first.startTime);
+      expect(first.altitude, hasLength(1));
+      expect(first.speed, hasLength(1));
     });
 
     test('spans cover the day in order without overlap', () {
