@@ -290,12 +290,13 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
     ));
   }
 
-  /// The recordings that make up this day, each of which can be deleted.
+  /// Edit the recordings that make up this day.
   Future<void> _recordings() async {
     final a = _analysis;
     if (a == null) return;
     final changed = await showRecordingsSheet(context, day: widget.day, sessions: a.sessions, recordingNow: _isLive);
     if (!changed || !mounted) return;
+    _scrub.value = null;
     await app.tracking.reloadToday();
     if (!mounted) return;
     if ((await app.db.recordingSpans(widget.day)).isEmpty) {
