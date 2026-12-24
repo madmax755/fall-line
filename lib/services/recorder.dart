@@ -293,7 +293,8 @@ class Recorder {
     const classifier = MotionClassifier();
     return DayStats.combine([
       for (final t in await db.tracksForDay(dayKey(DateTime.now())))
-        if (t.sessionId != sid) classifier.analyze(t.points, lines: lines).stats,
+        if (t.sessionId != sid)
+          for (final part in continuousTracks(t.points)) classifier.analyze(part, lines: lines).stats,
     ]);
   }
 

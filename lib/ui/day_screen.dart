@@ -72,6 +72,7 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
   Segment? _selected;
   bool _live = false;
   bool _exporting = false;
+  bool _editing = false;
 
   TrackingService get _tracking => app.tracking;
 
@@ -290,18 +291,31 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
     ));
   }
 
-  /// The recordings that make up this day, each of which can be deleted.
+  /// Edit the recordings that make up this day.
   Future<void> _recordings() async {
     final a = _analysis;
-    if (a == null) return;
-    final changed = await showRecordingsSheet(context, day: widget.day, sessions: a.sessions, recordingNow: _isLive);
-    if (!changed || !mounted) return;
-    await app.tracking.reloadToday();
-    if (!mounted) return;
-    if ((await app.db.recordingSpans(widget.day)).isEmpty) {
-      if (mounted) Navigator.of(context).pop();
-    } else {
-      await _load();
+    if (a == null || _editing) return;
+    try {
+      final changed = await showRecordingsSheet(
+        context,
+        day: widget.day,
+        recordings: a.recordings,
+        recordingNow: _tracking.isRecording,
+        onSaving: () {
+          if (mounted) setState(() => _editing = true);
+        },
+      );
+      if (!changed) return;
+      await app.tracking.reloadToday();
+      if (!mounted) return;
+      _scrub.value = null;
+      if ((await app.db.recordingSpans(widget.day)).isEmpty) {
+        if (mounted) Navigator.of(context).pop();
+      } else {
+        await _load();
+      }
+    } finally {
+      if (mounted && _editing) setState(() => _editing = false);
     }
   }
 
@@ -324,11 +338,11 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
   @override
   Widget build(BuildContext context) {
     final a = _analysis;
-    final ready = a != null && !a.isEmpty;
+    final ready = a != null && !a.isEmpty && !_editing;
     return Scaffold(
       appBar: AppBar(
         // The date is the hero's headline; the bar stays quiet.
-        title: const SizedBox.shrink(),
+        title: _editing ? const LinearProgressIndicator() : const SizedBox.shrink(),
         actions: [
           IconButton(
             tooltip: 'Share a picture of this day',
@@ -338,7 +352,7 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
           PopupMenuButton<_Menu>(
             key: _menuKey,
             tooltip: 'More',
-            enabled: a != null,
+            enabled: a != null && !_editing,
             onSelected: (v) => switch (v) {
               _Menu.strava => _sendToStrava(),
               _Menu.shareGpx => _shareGpx(),

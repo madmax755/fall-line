@@ -31,7 +31,8 @@ class DayRow {
   /// Cached summary; null if it was not computed for exactly these points
   /// with the current classifier.
   final DayStats? stats;
-  const DayRow(this.day, this.pointCount, this.firstTime, this.lastTime, this.stats);
+  final List<int> breakTimes;
+  const DayRow(this.day, this.pointCount, this.firstTime, this.lastTime, this.stats, {this.breakTimes = const []});
 }
 
 /// One recording's points for a given day.
@@ -115,7 +116,8 @@ class AppDatabase {
   /// 5: gnss_fixes (fixes as each source delivered them, while Android
   ///    recordings were made of the fused provider's and the receiver's were
   ///    kept beside them; no longer written).
-  static const int schemaVersion = 5;
+  /// 6: explicit breaks inside a merged recording, also on restore.
+  static const int schemaVersion = 6;
 
   /// How long a deleted recording or day can still be restored.
   static const Duration keepDeleted = Duration(days: 30);
@@ -304,6 +306,13 @@ class AppDatabase {
         )''');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_gnss_fixes ON gnss_fixes(session_id, day, source)');
     }
+    if (oldVersion < 6) {
+      for (final table in ['points', 'deleted_points']) {
+        if (!await _hasColumn(db, table, 'break_before')) {
+          await db.execute('ALTER TABLE $table ADD COLUMN break_before INTEGER NOT NULL DEFAULT 0');
+        }
+      }
+    }
   }
 
   static Future<bool> _hasColumn(Database db, String table, String column) async {
@@ -349,10 +358,11 @@ class AppDatabase {
       'accuracy': pt.accuracy,
       'heading': pt.heading,
       'pressure': pt.pressure,
+      'break_before': pt.breakBefore ? 1 : 0,
     });
   }
 
-  static const _pointColumns = ['t', 'lat', 'lon', 'alt', 'speed', 'accuracy', 'heading', 'pressure'];
+  static const _pointColumns = ['t', 'lat', 'lon', 'alt', 'speed', 'accuracy', 'heading', 'pressure', 'break_before'];
 
   static TrackPoint _point(Map<String, Object?> r) => TrackPoint(
         t: r['t'] as int,
@@ -362,6 +372,7 @@ class AppDatabase {
         speed: (r['speed'] as num).toDouble(),
         accuracy: (r['accuracy'] as num).toDouble(),
         heading: (r['heading'] as num).toDouble(),
+        breakBefore: r['break_before'] == 1,
         pressure: (r['pressure'] as num?)?.toDouble() ?? -1,
       );
 
@@ -381,7 +392,10 @@ class AppDatabase {
       }
       list.add(_point(r));
     }
-    return out;
+    return out..sort((a, b) {
+      final cmp = a.points.first.t.compareTo(b.points.first.t);
+      return cmp == 0 ? a.sessionId.compareTo(b.sessionId) : cmp;
+    });
   }
 
   /// The points of one recording (those after [afterT]), in time order.
@@ -395,6 +409,10 @@ class AppDatabase {
   Future<List<DayRow>> listDays() async {
     final rows = await db.rawQuery('''
       SELECT p.day AS day, COUNT(*) AS n, MIN(p.t) AS t0, MAX(p.t) AS t1,
+             GROUP_CONCAT(CASE WHEN p.break_before = 1 AND p.id != (
+               SELECT q.id FROM points q WHERE q.day = p.day AND q.session_id = p.session_id
+               ORDER BY q.t, q.id LIMIT 1
+             ) THEN p.t END) AS breaks,
              s.point_count AS sn, s.analysis_version AS sv, s.stats AS stats
       FROM points p LEFT JOIN day_summaries s ON s.day = p.day
       GROUP BY p.day ORDER BY p.day DESC''');
@@ -406,6 +424,7 @@ class AppDatabase {
           r['t0'] as int,
           r['t1'] as int,
           (r['sn'] == r['n'] && r['sv'] == analysisVersion) ? _stats(r['stats']) : null,
+          breakTimes: (r['breaks'] as String?)?.split(',').map(int.parse).toList() ?? const [],
         ),
     ];
   }
@@ -435,7 +454,7 @@ class AppDatabase {
       );
 
   static const _pointRowColumns =
-      'id, session_id, day, t, lat, lon, alt, speed, accuracy, heading, pressure';
+      'id, session_id, day, t, lat, lon, alt, speed, accuracy, heading, pressure, break_before';
 
   /// Move the points matching [where] (and the sessions in [sessions]) to the
   /// recently deleted tables as one deletion. The caller deletes them from
@@ -748,13 +767,87 @@ class AppDatabase {
   static Future<List<StoredSpan>> _recordingSpans(DatabaseExecutor on, int day) async {
     final rows = await on.rawQuery('''
       SELECT p.session_id AS id, MIN(p.t) AS t0, MAX(p.t) AS t1, COUNT(*) AS n,
-             (SELECT COUNT(*) FROM sessions s WHERE s.id = p.session_id AND s.ended_at IS NULL) AS live
-      FROM points p WHERE p.day = ? GROUP BY p.session_id ORDER BY t0''', [day]);
+             s.ended_at IS NULL AS live,
+             EXISTS (SELECT 1 FROM points q WHERE q.session_id = p.session_id AND q.day != p.day)
+             OR EXISTS (SELECT 1 FROM deleted_points q WHERE q.session_id = p.session_id AND q.day != p.day) AS other_days
+      FROM points p LEFT JOIN sessions s ON s.id = p.session_id
+      WHERE p.day = ? GROUP BY p.session_id ORDER BY t0, p.session_id''', [day]);
     return [
       for (final r in rows)
-        StoredSpan(r['id'] as int, r['t0'] as int, r['t1'] as int, r['n'] as int, active: (r['live'] as int) > 0),
+        StoredSpan(r['id'] as int, r['t0'] as int, r['t1'] as int, r['n'] as int,
+            active: r['live'] == 1, otherDays: r['other_days'] == 1),
     ];
   }
+
+  /// Recheck the sheet's snapshot under the same write lock as the edit.
+  /// A recording can start (even without its first fix) while a dialog is up.
+  static Future<bool> _canEdit(Transaction txn, int day, List<StoredSpan> expected) async {
+    if ((await _activeStarts(txn)).isNotEmpty) return false;
+    final spans = await _recordingSpans(txn, day);
+    final start = spans.indexWhere((s) => s.sessionId == expected.first.sessionId);
+    if (start < 0 || start + expected.length > spans.length) return false;
+    for (final (i, old) in expected.indexed) {
+      final s = spans[start + i];
+      if (!old.editable || !s.editable || s.sessionId != old.sessionId ||
+          s.firstTime != old.firstTime || s.lastTime != old.lastTime || s.pointCount != old.pointCount) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Join consecutive, non-overlapping recordings. Keep every original fix
+  /// (including earlier joins) and mark the start of the second stretch.
+  Future<bool> mergeRecordings(int day, StoredSpan first, StoredSpan second) => db.transaction((txn) async {
+        if (!first.canMergeWith(second) || !await _canEdit(txn, day, [first, second])) return false;
+        await txn.rawUpdate('''
+          UPDATE points SET break_before = 1 WHERE id = (
+            SELECT id FROM points WHERE session_id = ? ORDER BY t, id LIMIT 1
+          )''', [second.sessionId]);
+        for (final table in ['points', 'gnss_fixes']) {
+          await txn.update(table, {'session_id': first.sessionId}, where: 'session_id = ?', whereArgs: [second.sessionId]);
+        }
+        // Altitudes are already corrected. Don't claim a single correction
+        // applies to both parts if the receiver used different offsets.
+        await txn.rawUpdate('''
+          UPDATE sessions SET ended_at = ?,
+            alt_offset = CASE WHEN alt_offset = (SELECT alt_offset FROM sessions WHERE id = ?) THEN alt_offset END
+          WHERE id = ?''', [second.lastTime, second.sessionId, first.sessionId]);
+        await txn.delete('sessions', where: 'id = ?', whereArgs: [second.sessionId]);
+        await txn.delete('day_summaries', where: 'day = ?', whereArgs: [day]);
+        return true;
+      });
+
+  /// Keep an inclusive range of actual fix times. Require two distinct
+  /// endpoints and a real cut. A break at the new start no longer has a
+  /// preceding stretch, so it must not survive into the next export.
+  Future<bool> trimRecording(int day, StoredSpan span, {required int from, required int to}) =>
+      db.transaction((txn) async {
+        if (!span.canTrim || from >= to || from < span.firstTime || to > span.lastTime ||
+            (from == span.firstTime && to == span.lastTime) || !await _canEdit(txn, day, [span])) {
+          return false;
+        }
+        final id = span.sessionId;
+        final ends = await txn.rawQuery(
+            'SELECT DISTINCT t FROM points WHERE session_id = ? AND t IN (?, ?)', [id, from, to]);
+        if (ends.length != 2) return false;
+        // Stored fixes already have finite coordinates and altitude. The
+        // cleaner can start a track at any fix within its accuracy limit.
+        final usable = await txn.rawQuery(
+            'SELECT 1 FROM points WHERE session_id = ? AND t BETWEEN ? AND ? AND accuracy <= ? LIMIT 1',
+            [id, from, to, const ClassifierConfig().maxAccuracyM]);
+        if (usable.isEmpty) return false;
+        for (final table in ['points', 'gnss_fixes']) {
+          await txn.delete(table, where: 'session_id = ? AND t NOT BETWEEN ? AND ?', whereArgs: [id, from, to]);
+        }
+        await txn.rawUpdate('''
+          UPDATE points SET break_before = 0 WHERE id = (
+            SELECT id FROM points WHERE session_id = ? ORDER BY t, id LIMIT 1
+          )''', [id]);
+        await txn.update('sessions', {'started_at': from, 'ended_at': to}, where: 'id = ?', whereArgs: [id]);
+        await txn.delete('day_summaries', where: 'day = ?', whereArgs: [day]);
+        return true;
+      });
 
   /// Start times of the recordings that are still running (normally none or one).
   Future<List<int>> activeSessionStarts() => _activeStarts(db);
@@ -787,7 +880,7 @@ class AppDatabase {
     int dayOf(TrackPoint pt) => as ?? dayKey(DateTime.fromMillisecondsSinceEpoch(pt.t));
     return db.transaction((txn) async {
       final sorted = [
-        for (final r in recordings) r.where(isStorable).toList()..sort((a, b) => a.t.compareTo(b.t)),
+        for (final r in recordings) storableRecording(r),
       ];
       final byRecording = [
         for (final r in sorted)
@@ -814,10 +907,12 @@ class AppDatabase {
         final id = await txn.insert('sessions', {'started_at': keep.first.t, 'ended_at': keep.last.t});
         sessions++;
         final batch = txn.batch();
+        int? previousDay;
         for (final pt in keep) {
+          final day = dayOf(pt);
           batch.insert('points', {
             'session_id': id,
-            'day': dayOf(pt),
+            'day': day,
             't': pt.t,
             'lat': pt.lat,
             'lon': pt.lon,
@@ -826,7 +921,9 @@ class AppDatabase {
             'accuracy': pt.accuracy,
             'heading': pt.heading,
             'pressure': pt.pressure,
+            'break_before': previousDay == day && pt.breakBefore ? 1 : 0,
           });
+          previousDay = day;
         }
         await batch.commit(noResult: true);
         points += keep.length;

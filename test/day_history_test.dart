@@ -45,6 +45,13 @@ import 'support/day_fixtures.dart';
 import 'support/track_scenarios.dart';
 import 'support/app_host.dart';
 
+class _DelayedMergeDb extends FakeDb {
+  final saved = Completer<bool>();
+
+  @override
+  Future<bool> mergeRecordings(int day, StoredSpan first, StoredSpan second) => saved.future;
+}
+
 /// A tracking service whose day analysis takes as long as the test lets it.
 class _SlowTracking extends LiveTracking {
   _SlowTracking(super.db, super.settings);
@@ -517,6 +524,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('day actions stay locked until the confirmed merge finishes', (tester) async {
+      final db = _DelayedMergeDb();
+      final app = await makeTrackApp(tester, database: db, fonts: false);
+      final day = named(syntheticDay());
+      final points = day.sessions.first.points;
+      db.spans = [
+        StoredSpan(1, points.first.t, points.last.t, points.length),
+        StoredSpan(2, points.last.t + 3600000, points.last.t + 3720000, 37),
+      ];
+      await pumpDay(tester, app, DayAnalysis.fromRecordings(day.day, {1: day.sessions}, day.rawPointCount));
+      for (final action in [
+        find.byTooltip('More'),
+        find.text('Recordings'),
+        find.text('Merge recordings'),
+        find.text('Merge'),
+      ]) {
+        await tester.tap(action);
+        await settle(tester);
+      }
+      final progress = find.descendant(of: find.byType(AppBar), matching: find.byType(LinearProgressIndicator));
+      final more = find.byWidgetPredicate((w) => w is PopupMenuButton && w.tooltip == 'More');
+      expect(progress, findsOneWidget);
+      expect(tester.widget<PopupMenuButton>(more).enabled, isFalse);
+      db.saved.complete(false);
+      await settle(tester);
+      expect(progress, findsNothing);
+      expect(tester.widget<PopupMenuButton>(more).enabled, isTrue);
+    });
+
     testWidgets('the recordings of a day are listed, and a stray one can be deleted', (tester) async {
       final app = await makeApp(tester);
       final day = named(syntheticDay());
@@ -525,7 +561,7 @@ void main() {
         StoredSpan(1, first, last, day.sessions.first.points.length),
         StoredSpan(2, last + 3600000, last + 3720000, 37),
       ];
-      await pumpDay(tester, app, day);
+      await pumpDay(tester, app, DayAnalysis.fromRecordings(day.day, {1: day.sessions}, day.rawPointCount));
       await tester.tap(find.byTooltip('More'));
       await settle(tester);
       await tester.tap(find.text('Recordings'));

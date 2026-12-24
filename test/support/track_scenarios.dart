@@ -52,7 +52,7 @@ class LiveTracking extends FakeTracking {
 /// Like `makeShotApp`, with a [LiveTracking]. [fonts] false skips loading real
 /// fonts (plain widget tests).
 Future<ShotApp> makeTrackApp(WidgetTester tester,
-    {GroupCredentials? group, bool fonts = true, Object? forecast, DateTime? forecastNow, StoreReview? storeReview}) async {
+    {GroupCredentials? group, FakeDb? database, bool fonts = true, Object? forecast, DateTime? forecastNow, StoreReview? storeReview}) async {
   SharedPreferences.setMockInitialValues({});
   final dir = Directory.systemTemp.createTempSync('ski-track-');
   late ShotApp out;
@@ -62,7 +62,7 @@ Future<ShotApp> makeTrackApp(WidgetTester tester,
     await settings.load();
     await settings.setDisplayName('Max');
     if (group != null) await settings.setGroup(group);
-    final db = FakeDb();
+    final db = database ?? FakeDb();
     final tracking = LiveTracking(db, settings);
     final friends = FriendsService(settings, tracking);
     final tiles = OfflineTiles(Directory(tileDir ?? '${dir.path}/tiles'));

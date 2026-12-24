@@ -67,10 +67,9 @@ class GpxImport {
 
   int get pointCount => tracks.fold(0, (n, t) => n + t.segments.fold(0, (m, s) => m + s.length));
 
-  /// The fixes grouped the way they should be classified.
-  ///
-  /// Our own export has one `<trk>` per recording and the app classifies each
-  /// recording on its own, so that is kept. Other apps split tracks and
+  /// One list per recording. In our own exports, each `<trk>` is one
+  /// recording and [continuousTracks] separates its stretches for
+  /// classification. Other apps split tracks and
   /// segments as they please (per pause, per lap, per signal loss): their
   /// whole file is one recording, in time order.
   List<List<TrackPoint>> get recordings {
@@ -82,24 +81,22 @@ class GpxImport {
     }
     final all = <TrackPoint>[for (final t in tracks) ...t.points];
     if (all.isEmpty) return const [];
-    bool ordered = true;
-    for (int i = 1; i < all.length && ordered; i++) {
-      ordered = all[i].t >= all[i - 1].t;
-    }
-    if (!ordered) {
-      // Tracks stored newest-first, or segments shuffled. List.sort is not
-      // stable, so tie-break on the original position.
-      final order = List<int>.generate(all.length, (i) => i)
-        ..sort((a, b) {
-          final c = all[a].t.compareTo(all[b].t);
-          return c != 0 ? c : a.compareTo(b);
-        });
-      return [
-        [for (final i in order) all[i]],
-      ];
-    }
-    return [all];
+    return [inTimeOrder(all)];
   }
+}
+
+/// Preserve the original order of equal-time fixes, including boundaries.
+List<TrackPoint> inTimeOrder(List<TrackPoint> points) {
+  for (int i = 1; i < points.length; i++) {
+    if (points[i].t >= points[i - 1].t) continue;
+    final order = List<int>.generate(points.length, (i) => i)
+      ..sort((a, b) {
+        final c = points[a].t.compareTo(points[b].t);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    return [for (final j in order) points[j]];
+  }
+  return points;
 }
 
 /// Parse a GPX time to epoch milliseconds, or null when it is not a full
@@ -224,6 +221,8 @@ GpxImport parseGpx(String xml, {double hdopToMetres = 5}) {
       accuracy: accuracy,
       heading: course,
       pressure: pressure,
+      // Only our own exports promise a hard break at every new segment.
+      breakBefore: creator == gpxCreator && seg.isEmpty && segments!.length > 1,
     ));
   }
 
@@ -264,6 +263,7 @@ GpxImport parseGpx(String xml, {double hdopToMetres = 5}) {
     leaf = false;
     path.removeLast();
     if (name == 'trkseg') {
+      if (segment != null && segment!.isEmpty) segments!.removeLast();
       segment = null;
     } else if (name == 'trk') {
       closeTrack();

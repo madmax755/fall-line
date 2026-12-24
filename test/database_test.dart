@@ -497,7 +497,9 @@ void main() {
       final db = AppDatabase();
       await db.open(factory: factory, path: path);
       expect(await db.db.getVersion(), AppDatabase.schemaVersion);
-      expect(await db.db.rawQuery('SELECT * FROM points ORDER BY id'), before);
+      expect(await db.db.rawQuery('SELECT * FROM points ORDER BY id'), [
+        for (final row in before) {...row, 'break_before': 0},
+      ]);
       expect((await db.events()).single.message, 'from v2');
       expect(await columns(db.db, 'sessions'), contains('alt_offset'));
       await db.close();
@@ -611,6 +613,35 @@ void main() {
       await old.close();
     }
 
+    test('v5 to v6 keeps receiver fixes, live points and recoverable recordings', () async {
+      await writeV4();
+      final old = await factory.openDatabase(path);
+      await old.execute('''CREATE TABLE gnss_fixes(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, day INTEGER NOT NULL,
+          source TEXT NOT NULL, t INTEGER NOT NULL, received_at INTEGER NOT NULL,
+          lat REAL NOT NULL, lon REAL NOT NULL, alt REAL, accuracy REAL, v_accuracy REAL, speed REAL,
+          speed_accuracy REAL, bearing REAL, bearing_accuracy REAL, msl_alt REAL, msl_accuracy REAL,
+          satellites INTEGER, cn0_mean INTEGER, cn0_max INTEGER, elapsed_ms INTEGER, provider TEXT)''');
+      await old.execute('CREATE INDEX idx_gnss_fixes ON gnss_fixes(session_id, day, source)');
+      await old.rawInsert('INSERT INTO gnss_fixes(session_id,day,source,t,received_at,lat,lon,alt) '
+          'VALUES(3,?,?,?,?,45,6,2412.5)', [dayKey(day2), GnssSource.gps, 7, 8]);
+      await old.setVersion(5);
+      final before = await everything(old);
+      await old.close();
+
+      final db = AppDatabase();
+      await db.open(factory: factory, path: path);
+      expect(await db.db.getVersion(), 6);
+      for (final table in ['points', 'deleted_points']) {
+        before[table] = [for (final row in before[table]!) {...row, 'break_before': 0}];
+      }
+      expect(await everything(db.db), before);
+      expect((await db.gnssFixesForSession(3)).single.alt, 2412.5);
+      expect(await db.restoreDeleted(1), [dayKey(day1)]);
+      expect((await db.tracksForDay(dayKey(day1))).single.points, hasLength(500));
+      await db.close();
+    });
+
     test('keeps every row of every table and adds the empty table of raw GPS fixes', () async {
       await writeV4();
       final raw = await factory.openDatabase(path);
@@ -623,12 +654,19 @@ void main() {
 
       final db = AppDatabase();
       await db.open(factory: factory, path: path);
-      expect(await db.db.getVersion(), 5);
-      expect(AppDatabase.schemaVersion, 5);
+      expect(await db.db.getVersion(), AppDatabase.schemaVersion);
+      expect(AppDatabase.schemaVersion, 6);
+      for (final table in ['points', 'deleted_points']) {
+        before[table] = [for (final row in before[table]!) {...row, 'break_before': 0}];
+      }
       expect(await everything(db.db), before);
-      // What was there is defined exactly as it was; only the new table and its index are added.
+      // Aside from the break flag, only the new table and its index are added.
       final after = await db.db.rawQuery("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name");
-      expect(after.where((r) => !(r['name'] as String).contains('gnss_fixes')).toList(), schema);
+      expect([
+        for (final row in after)
+          if (!(row['name'] as String).contains('gnss_fixes'))
+            {...row, 'sql': (row['sql'] as String).replaceFirst(', break_before INTEGER NOT NULL DEFAULT 0', '')},
+      ], schema);
       expect(after.map((r) => r['name']).where((n) => (n as String).contains('gnss_fixes')), ['gnss_fixes', 'idx_gnss_fixes']);
       expect(await db.db.query('gnss_fixes'), isEmpty);
       expect((await db.db.rawQuery('PRAGMA integrity_check')).single.values.single, 'ok');
@@ -661,7 +699,7 @@ void main() {
       await old.close();
       db = AppDatabase();
       await db.open(factory: factory, path: path);
-      expect(await db.db.getVersion(), 5);
+      expect(await db.db.getVersion(), AppDatabase.schemaVersion);
       expect(await everything(db.db), before);
       expect((await db.db.query('gnss_fixes')).single['alt'], 2412.5);
       await db.close();

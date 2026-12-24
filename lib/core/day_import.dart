@@ -16,7 +16,16 @@ class StoredSpan {
 
   /// The recording is still running.
   final bool active;
-  const StoredSpan(this.sessionId, this.firstTime, this.lastTime, this.pointCount, {this.active = false});
+
+  /// Editing a day must never change part of a recording on another date.
+  final bool otherDays;
+  const StoredSpan(this.sessionId, this.firstTime, this.lastTime, this.pointCount,
+      {this.active = false, this.otherDays = false});
+
+  bool get editable => !active && !otherDays;
+  bool get canTrim => editable && pointCount > 2 && firstTime < lastTime;
+  bool canMergeWith(StoredSpan next) =>
+      editable && next.editable && sessionId != next.sessionId && lastTime < next.firstTime;
 }
 
 /// Whether the part of an imported file that falls on one day can be stored.
@@ -34,6 +43,20 @@ enum ImportDayStatus {
 
 /// A fix the database can hold: its altitude column takes no "unknown".
 bool isStorable(TrackPoint p) => p.alt.isFinite && p.lat.isFinite && p.lon.isFinite;
+
+/// Filter before storage and fingerprinting. Carry a break forward if the
+/// first fix after it was unusable. Never start a recording with a break.
+List<TrackPoint> storableRecording(List<TrackPoint> raw) {
+  final kept = <TrackPoint>[];
+  bool pending = false;
+  for (final p in inTimeOrder(raw)) {
+    if (p.breakBefore) pending = true;
+    if (!isStorable(p)) continue;
+    kept.add(p.withBreak(pending && kept.isNotEmpty));
+    pending = false;
+  }
+  return kept;
+}
 
 /// [points] grouped by the local day they fall on (as the recorder stores
 /// them), days and fixes in time order.
@@ -188,12 +211,7 @@ ImportFile readImportFile(String name, List<int> bytes, {MotionClassifier classi
 
   final recordings = <List<TrackPoint>>[];
   for (final r in gpx.recordings) {
-    final pts = r.where(isStorable).toList();
-    bool ordered = true;
-    for (int i = 1; i < pts.length && ordered; i++) {
-      ordered = pts[i].t >= pts[i - 1].t;
-    }
-    if (!ordered) pts.sort((a, b) => a.t.compareTo(b.t));
+    final pts = storableRecording(r);
     if (pts.isNotEmpty) recordings.add(pts);
   }
   final usable = recordings.fold<int>(0, (n, r) => n + r.length);
@@ -216,7 +234,7 @@ ImportFile readImportFile(String name, List<int> bytes, {MotionClassifier classi
       if (pts.first.t < first) first = pts.first.t;
       if (pts.last.t > last) last = pts.last.t;
       n += pts.length;
-      stats.add(classifier.analyze(pts).stats);
+      stats.addAll(continuousTracks(pts).map((part) => classifier.analyze(part).stats));
     }
     days.add(ImportDay(day: day, points: n, firstTime: first, lastTime: last, stats: DayStats.combine(stats)));
   }

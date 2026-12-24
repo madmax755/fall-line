@@ -122,9 +122,19 @@ class AccountSnapshot {
 
 /// What tells one state of a stored day from another without reading its
 /// points: how many there are, and the times of the first and the last. A
-/// recording added to the day or deleted from it changes it.
-String dayFingerprint({required int points, required int firstTime, required int lastTime}) =>
-    '$points:$firstTime:$lastTime';
+/// merge keeps all three, so include breaks when present. Leave existing
+/// fingerprints alone for days without merges.
+String dayFingerprint({
+  required int points,
+  required int firstTime,
+  required int lastTime,
+  List<int> breakTimes = const [],
+}) {
+  final base = '$points:$firstTime:$lastTime';
+  if (breakTimes.isEmpty) return base;
+  // Independent of SQLite aggregation order and local session ids.
+  return '$base:b${(breakTimes.toList()..sort()).join(',')}';
+}
 
 /// What this phone remembers of its backup between runs. It belongs to one
 /// account ([accountId]): signing in to another starts from nothing.

@@ -11,7 +11,7 @@ import 'track_point.dart';
 class TrackReport {
   final GpxImport source;
 
-  /// One analysis per recording (see [GpxImport.recordings]).
+  /// One analysis per continuous stretch of each recording.
   final List<TrackAnalysis> analyses;
   final DayStats stats;
 
@@ -61,7 +61,7 @@ class TrackReport {
     bool liftLines = true,
     Duration utcOffset = Duration.zero,
   }) {
-    final recordings = gpx.recordings;
+    final recordings = gpx.recordings.expand(continuousTracks).toList();
     final lines = map == null || !liftLines ? null : LiftLines(map);
     final analyses = [for (final r in recordings) classifier.analyze(r, lines: lines)];
     final index = map == null ? null : PisteIndex(map);

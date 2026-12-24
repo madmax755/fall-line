@@ -60,7 +60,12 @@ String buildGpx(List<GpxTrack> tracks, {String creator = gpxCreator, String? nam
       ..writeln('    <name>${xmlEscape(t.name)}</name>')
       ..writeln('    <type>skiing</type>')
       ..writeln('    <trkseg>');
-    for (final p in t.points) {
+    for (final (i, p) in t.points.indexed) {
+      if (i > 0 && p.breakBefore) {
+        b
+          ..writeln('    </trkseg>')
+          ..writeln('    <trkseg>');
+      }
       b.write('      <trkpt lat="${p.lat.toStringAsFixed(7)}" lon="${p.lon.toStringAsFixed(7)}">');
       if (p.alt.isFinite) b.write('<ele>${p.alt.toStringAsFixed(1)}</ele>');
       b.write('<time>${p.time.toIso8601String()}</time>');
