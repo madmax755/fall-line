@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,19 +15,28 @@ import '../theme.dart';
 /// standing). Answers "how is the day going, and how did that run compare"
 /// at a glance. The newest run is the bright one.
 class TodayChart extends StatelessWidget {
-  /// Today's recordings, oldest first.
+  /// Today's recordings, including imports that may arrive out of order.
   final List<TrackAnalysis> sessions;
 
-  /// A chevron says the card around it opens the day.
-  final bool opens;
-  const TodayChart({super.key, required this.sessions, this.opens = false});
+  const TodayChart({super.key, required this.sessions});
 
   @override
   Widget build(BuildContext context) {
-    final runs = [for (final s in sessions) ...s.runs];
-    final spans = [for (final s in sessions) ...movingSpans(s)];
-    final start = sessions.isEmpty || sessions.first.points.isEmpty ? 0 : sessions.first.points.first.t;
-    final end = sessions.isEmpty || sessions.last.points.isEmpty ? 0 : sessions.last.points.last.t;
+    final spans = <TimeSpan>[];
+    final times = <Segment, int>{};
+    int? start, end;
+    for (final session in sessions) {
+      if (session.points.isEmpty) continue;
+      start = math.min(start ?? session.points.first.t, session.points.first.t);
+      end = math.max(end ?? session.points.last.t, session.points.last.t);
+      // An overlapping import must not move another recording's bars.
+      final moving = movingSpans(session);
+      spans.addAll(moving);
+      for (final run in session.runs) {
+        times[run] = runBarTime(run, moving);
+      }
+    }
+    final runs = times.keys.toList()..sort((a, b) => times[a]!.compareTo(times[b]!));
     final avg = runs.isEmpty ? 0.0 : runs.fold<double>(0, (a, r) => a + r.verticalDropM) / runs.length;
     final best = runs.isEmpty ? null : runs.reduce((a, b) => b.verticalDropM > a.verticalDropM ? b : a);
     final scale = ReadoutScale.of(context);
@@ -56,10 +66,6 @@ class TodayChart extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text('avg ${formatMetres(avg)} m', maxLines: 1, style: AppType.mono.copyWith(fontSize: 12)),
                 ],
-                if (opens) ...[
-                  const SizedBox(width: Space.xs),
-                  const Icon(Icons.chevron_right, size: 20, color: AppColors.textFaint),
-                ],
               ],
             ),
           ),
@@ -70,8 +76,9 @@ class TodayChart extends StatelessWidget {
               painter: _TodayPainter(
                 runs: runs,
                 spans: spans,
-                start: start,
-                end: end,
+                times: times,
+                start: start ?? 0,
+                end: end ?? 0,
                 avg: runs.length > 1 ? avg : null,
                 best: runs.length > 1 ? best : null,
                 scale: scale,
@@ -114,6 +121,37 @@ List<TimeSpan> movingSpans(TrackAnalysis a) {
   return out;
 }
 
+/// Centre the bar on the downhill ribbon. When a break splits a run,
+/// use its longest moving stretch so the bar never sits over lunch.
+int runBarTime(Segment run, List<TimeSpan> spans) {
+  TimeSpan? longest;
+  for (final span in spans) {
+    if (span.lift || span.start < run.startTime || span.end > run.endTime) continue;
+    if (longest == null || span.end - span.start > longest.end - longest.start) longest = span;
+  }
+  return longest == null ? (run.startTime + run.endTime) ~/ 2 : (longest.start + longest.end) ~/ 2;
+}
+
+/// Positions along the clock, in time order. Separate coincident laps by a
+/// pixel where space allows, leaving room for the remaining bars at the edge.
+List<({double centre, double width})> runBars(List<double> positions, double width, double maxBarWidth) {
+  const minimum = 2.0;
+  final gap = math.min(minimum + 1, (width - minimum) / math.max(1, positions.length - 1));
+  final centres = <double>[];
+  for (final x in positions) {
+    final left = centres.isEmpty ? minimum / 2 : centres.last + gap;
+    final right = width - minimum / 2 - (positions.length - centres.length - 1) * gap;
+    centres.add(math.min(right, math.max(left, x)));
+  }
+  return List.generate(centres.length, (i) {
+    final cx = centres[i];
+    var bar = math.min(maxBarWidth, 2.0 * math.min(cx, width - cx));
+    if (i > 0) bar = math.min(bar, (cx - centres[i - 1]) * 0.8);
+    if (i + 1 < centres.length) bar = math.min(bar, (centres[i + 1] - cx) * 0.8);
+    return (centre: cx, width: math.max(minimum, bar));
+  });
+}
+
 class _DashPainter extends CustomPainter {
   final Color color;
   _DashPainter(this.color);
@@ -136,6 +174,7 @@ class _DashPainter extends CustomPainter {
 class _TodayPainter extends CustomPainter {
   final List<Segment> runs;
   final List<TimeSpan> spans;
+  final Map<Segment, int> times;
   final int start, end;
   final double? avg;
   final Segment? best;
@@ -144,6 +183,7 @@ class _TodayPainter extends CustomPainter {
   _TodayPainter({
     required this.runs,
     required this.spans,
+    required this.times,
     required this.start,
     required this.end,
     required this.avg,
@@ -160,10 +200,10 @@ class _TodayPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
-    if (w <= 0 || end <= start) return;
-    // Bars are a run's width in time at the least; wider where there is room.
+    if (w < 4 || end < start) return;
+    // Reserve half a bar at either edge of the timeline.
     final barW = (w / math.max(1, runs.length) * 0.5).clamp(4.0, 16.0);
-    double x(int t) => barW / 2 + (t - start) / (end - start) * (w - barW);
+    double x(int t) => end == start ? w / 2 : barW / 2 + (t - start) / (end - start) * (w - barW);
     final top = _label(scale);
     final floor = top + _bars;
 
@@ -186,11 +226,14 @@ class _TodayPainter extends CustomPainter {
     }
 
     final latest = runs.isEmpty ? null : runs.last;
-    for (final r in runs) {
-      final cx = x(r.startTime);
+    final bars = runBars([for (final run in runs) x(times[run]!)], w, barW);
+    for (var i = 0; i < runs.length; i++) {
+      final r = runs[i];
+      final cx = bars[i].centre;
+      final width = bars[i].width;
       final bh = h(r.verticalDropM);
       final rect = RRect.fromRectAndCorners(
-        Rect.fromLTWH(cx - barW / 2, floor - bh, barW, bh),
+        Rect.fromLTWH(cx - width / 2, floor - bh, width, bh),
         topLeft: const Radius.circular(3),
         topRight: const Radius.circular(3),
       );
@@ -201,6 +244,7 @@ class _TodayPainter extends CustomPainter {
     // The newest run's vertical over its bar; the best one's too when that
     // is another run.
     final scaler = TextScaler.linear(scale);
+    Rect? labelBounds;
     void label(Segment r, Color color) {
       final tp = TextPainter(
         text: TextSpan(
@@ -209,23 +253,23 @@ class _TodayPainter extends CustomPainter {
         textDirection: ui.TextDirection.ltr,
         textScaler: scaler,
       )..layout();
-      final cx = x(r.startTime);
+      final cx = bars[runs.indexOf(r)].centre;
       final left = (cx - tp.width / 2).clamp(0.0, math.max(0.0, w - tp.width)).toDouble();
       final at = Offset(left, floor - h(r.verticalDropM) - tp.height - 2);
-      // Cut out of the average line rather than drawn over it.
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              Rect.fromLTWH(at.dx - 3, at.dy - 1, tp.width + 6, tp.height + 2), const Radius.circular(Radii.sm / 2)),
-          Paint()..color = AppColors.surface);
-      tp.paint(canvas, at);
+      final bounds = Rect.fromLTWH(at.dx - 3, at.dy - 1, tp.width + 6, tp.height + 2);
+      // Compare the actual cutouts after clamping near the edges. Latest wins.
+      if (tp.width <= w && !(labelBounds?.overlaps(bounds) ?? false)) {
+        labelBounds = bounds;
+        canvas.drawRRect(RRect.fromRectAndRadius(bounds, const Radius.circular(Radii.sm / 2)),
+            Paint()..color = AppColors.surface);
+        tp.paint(canvas, at);
+      }
+      tp.dispose();
     }
 
     final best = this.best;
     if (latest != null) label(latest, AppColors.text);
-    if (best != null && !identical(best, latest)) {
-      // Not when the two labels would collide.
-      if ((x(best.startTime) - x(latest!.startTime)).abs() > 44 * scale) label(best, AppColors.textDim);
-    }
+    if (best != null && !identical(best, latest)) label(best, AppColors.textDim);
 
     // Ribbon: where the time went. Standing is the ribbon itself.
     final ribbonTop = floor + 6;
@@ -261,11 +305,9 @@ class _TodayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TodayPainter old) =>
-      old.runs.length != runs.length ||
-      old.spans.length != spans.length ||
+      !mapEquals(old.times, times) ||
+      !listEquals(old.spans, spans) ||
       old.start != start ||
       old.end != end ||
-      old.avg != avg ||
-      old.scale != scale ||
-      (runs.isNotEmpty && old.runs.isNotEmpty && old.runs.last.verticalDropM != runs.last.verticalDropM);
+      old.scale != scale;
 }

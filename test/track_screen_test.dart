@@ -8,6 +8,7 @@ import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
 import 'package:skitracker/services/permissions.dart';
 import 'package:skitracker/services/review_prompt.dart';
+import 'package:skitracker/services/tracking_service.dart';
 import 'package:skitracker/ui/conditions_card.dart';
 import 'package:skitracker/ui/live_strip.dart';
 import 'package:skitracker/ui/setup/checklist.dart';
@@ -17,6 +18,7 @@ import 'package:skitracker/ui/day/run_chart.dart';
 import 'package:skitracker/ui/track/lift_progress_view.dart';
 import 'package:skitracker/ui/track/run_vs_today.dart';
 import 'package:skitracker/ui/track/today_chart.dart';
+import 'package:skitracker/ui/track/today_panel.dart';
 import 'package:skitracker/ui/track_screen.dart';
 import 'package:skitracker/ui/widgets.dart';
 
@@ -241,6 +243,64 @@ void main() {
     expect(find.text('TOP SPEED'), findsOneWidget);
   });
 
+  testWidgets('today has one day link across all three sections, with a separate stopped breakdown', (tester) async {
+    final handle = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var opens = 0;
+    Future<void> show(DayAnalysis day) => tester.pumpWidget(MaterialApp(
+          theme: buildTheme(),
+          home: Scaffold(body: TodayPanel(day: day, recording: true, onOpen: () => opens++)),
+        ));
+
+    await show(DayAnalysis.empty(0));
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    await tester.tap(find.text('TODAY'));
+    expect(opens, 0);
+
+    final a = dayUntil(SegmentType.lift, 3, fraction: 0.5);
+    await show(DayAnalysis(0, [a], a.stats, a.points.length));
+    await settle(tester);
+    expect(find.byType(SurfaceCard), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    for (final label in ['TODAY', 'RUNS', 'VERTICAL PER RUN', 'HIGHEST']) {
+      await tester.tap(find.text(label));
+    }
+    expect(opens, 4);
+    await tester.tap(find.text('STOPPED'));
+    await settle(tester);
+    final breaks = find.textContaining('Breaks', findRichText: true);
+    expect(breaks, findsOneWidget);
+    await tester.tap(breaks);
+    await tester.tap(find.text('ON LIFTS'));
+    expect(opens, 4);
+
+    final stopped = RegExp('^Stopped ');
+    void checkStopped(bool expanded) {
+      final node = tester.getSemantics(find.bySemanticsLabel(stopped));
+      expect(node.rect.height, greaterThanOrEqualTo(Sizes.tap));
+      expect(node, matchesSemantics(
+        label: node.label, isButton: true, hasTapAction: true, hasExpandedState: true, isExpanded: expanded,
+      ));
+    }
+
+    checkStopped(true);
+    tester.semantics.tap(find.semantics.byLabel(stopped));
+    await settle(tester);
+    checkStopped(false);
+    expect(breaks, findsNothing);
+    tester.semantics.tap(find.semantics.byLabel(stopped));
+    await settle(tester);
+    expect(breaks, findsOneWidget);
+    expect(opens, 4);
+    tester.semantics.tap(find.semantics.byLabel(RegExp('^Open today’s details')));
+    expect(opens, 5);
+    handle.dispose();
+  });
+
   testWidgets('recording: state, current run, today, and the lift after it', (tester) async {
     final app = await pumpShell(tester);
     final run = dayUntil(SegmentType.run, 1, fraction: 0, extraSeconds: 95);
@@ -446,6 +506,31 @@ void main() {
     expect(skiing, greaterThan((runTime - 45 * 60000) ~/ 2));
     for (final s in spans) {
       expect(s.end, greaterThanOrEqualTo(s.start));
+    }
+  });
+
+  test('run bars centre on the downhill ribbon and stay clear of long stops', () {
+    final run = Segment(type: SegmentType.run, startIndex: 0, endIndex: 10, startTime: 100, endTime: 1000);
+    expect(runBarTime(run, []), 550);
+    expect(runBarTime(run, [(start: 220, end: 220, lift: false)]), 220);
+    expect(runBarTime(run, [
+      (start: 1100, end: 1500, lift: false),
+      (start: 0, end: 100, lift: true),
+      (start: 110, end: 310, lift: false),
+      (start: 880, end: 980, lift: false),
+    ]), 210);
+  });
+
+  test('close and coincident bars stay visible and inside the chart', () {
+    final bars = runBars([8, 8, 9.2, 120, 256, 256, 256, 256], 264, 16);
+    expect(bars, hasLength(8));
+    expect(bars[3], (centre: 120.0, width: 16.0));
+    var right = 0.0;
+    for (final bar in bars) {
+      expect(bar.width, greaterThanOrEqualTo(2));
+      expect(bar.centre - bar.width / 2, greaterThanOrEqualTo(right));
+      right = bar.centre + bar.width / 2;
+      expect(right, lessThanOrEqualTo(264));
     }
   });
 

@@ -156,7 +156,12 @@ class App {
     final weather = WeatherService(support, enabled: settings.weatherEnabled);
     settings.addListener(() => weather.enabled = settings.weatherEnabled);
     format.useMiles = settings.useMiles;
-    settings.addListener(() => format.useMiles = settings.useMiles);
+    settings.addListener(() {
+      if (format.useMiles == settings.useMiles) return;
+      format.useMiles = settings.useMiles;
+      // The Android service formats its own copy of the recording notice.
+      if (link is AndroidServiceLink) unawaited(tracking.recorderSettingsChanged());
+    });
     final slopeStatus = SlopeStatusService(support, enabled: settings.slopeStatusEnabled);
     settings.addListener(() => slopeStatus.enabled = settings.slopeStatusEnabled);
     unawaited(slopeStatus.load());

@@ -196,8 +196,10 @@ class Recorder {
   DayStats get todayStats => DayStats.combine([_earlierToday, analyzer.analysis.stats]);
 
   /// What the ongoing notification should say right now.
-  ({String title, String text}) get notice {
-    _analyseIfStale(const Duration(seconds: 10));
+  RecordingNotice get notice {
+    // Check new fixes at every Android tick so activity changes can be
+    // announced immediately, independently of the numeric update interval.
+    _analyseIfStale(Duration.zero);
     final a = analyzer.analysis;
     final now = DateTime.now().millisecondsSinceEpoch;
     final act = a.liveActivity(now);
@@ -227,6 +229,8 @@ class Recorder {
     return recordingNotice(
       day: day,
       activity: act,
+      // Smooth the shade readout over the same short window as activity.
+      speedMps: a.tailSpeed,
       nowMs: now,
       lift: lift,
       lastRun: lastRun,

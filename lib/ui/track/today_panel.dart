@@ -1,4 +1,3 @@
-
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,14 +22,15 @@ class TodayPanel extends StatelessWidget {
     final s = day.stats;
     final hm = DateFormat('HH:mm');
     String at(int ms) => hm.format(DateTime.fromMillisecondsSinceEpoch(ms));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SectionHeader('TODAY', trailing: s.isEmpty ? null : '${at(s.firstTime)}–${at(s.lastTime)}'),
-        if (s.isEmpty)
-          SurfaceCard(
-            child: EmptyState(
+    if (s.isEmpty) {
+      return SurfaceCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SectionHeader('TODAY', padding: EdgeInsets.only(bottom: Space.sm + 2)),
+            EmptyState(
               compact: true,
               icon: recording ? Icons.satellite_alt : Icons.downhill_skiing,
               title: recording ? 'Nothing yet' : 'Nothing recorded yet today',
@@ -38,57 +38,114 @@ class TodayPanel extends StatelessWidget {
                   ? 'Runs, vertical and top speed build up here through the day.'
                   : 'Runs, vertical and top speed build up here once you start.',
             ),
-          )
-        else ...[
-          StatStrip(
-            flex: const [5, 7, 7],
-            stats: [
-              InlineStat.number(
-                label: 'Runs',
-                number: s.runCount.toDouble(),
-                format: (v) => v.round().toString(),
-                color: AppColors.skiing,
-                size: StatSize.hero,
+          ],
+        ),
+      );
+    }
+
+    void open() {
+      Haptics.tick();
+      onOpen();
+    }
+
+    // Only the header needs to announce the day link. The stats and chart
+    // remain readable on their own, with the same shortcut for touch users.
+    Widget dayLink(List<Widget> children, {bool primary = false}) => Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: open,
+            excludeFromSemantics: true,
+            canRequestFocus: primary,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: children,
               ),
-              InlineStat.number(
-                  label: 'Vertical', number: s.verticalDescentM, format: formatMetres, unit: 'm', size: StatSize.hero),
-              InlineStat.number(label: 'Top speed', number: s.topSpeed, format: formatSpeed, unit: speedUnit, size: StatSize.hero),
-            ],
+            ),
           ),
-          const SizedBox(height: Space.sm),
-          // The day on a clock and where the time went; opens the day in full.
-          SurfaceCard(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            onTap: onOpen,
+        );
+
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          dayLink([
+            Semantics(
+              container: true,
+              button: true,
+              label: 'Open today’s details, ${at(s.firstTime)} to ${at(s.lastTime)}',
+              excludeSemantics: true,
+              onTap: open,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SectionHeader('TODAY',
+                        padding: EdgeInsets.zero, trailing: '${at(s.firstTime)}–${at(s.lastTime)}'),
+                  ),
+                  const SizedBox(width: Space.xs),
+                  const Icon(Icons.chevron_right, size: 20, color: AppColors.textDim),
+                ],
+              ),
+            ),
+            const SizedBox(height: Space.sm + 2),
+            StatStrip(
+              framed: false,
+              flex: const [5, 7, 7],
+              stats: [
+                InlineStat.number(
+                  label: 'Runs',
+                  number: s.runCount.toDouble(),
+                  format: (v) => v.round().toString(),
+                  color: AppColors.skiing,
+                  size: StatSize.hero,
+                ),
+                InlineStat.number(
+                    label: 'Vertical', number: s.verticalDescentM, format: formatMetres, unit: 'm', size: StatSize.hero),
+                InlineStat.number(label: 'Top speed', number: s.topSpeed, format: formatSpeed, unit: speedUnit, size: StatSize.hero),
+              ],
+            ),
+            if (s.runCount > 0) ...[
+              const SizedBox(height: Space.md),
+              const Hairline(),
+              const SizedBox(height: Space.md),
+              TodayChart(sessions: day.sessions),
+            ],
+          ], primary: true),
+          // No day tap target behind the legend, its expanded panel or divider.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (s.runCount > 0) ...[
-                  TodayChart(sessions: day.sessions, opens: true),
-                  // Close under the ribbon: the bar totals what it shows.
-                  const SizedBox(height: Space.sm),
-                ],
+                if (s.runCount == 0) ...[const Hairline(), const SizedBox(height: Space.md)],
                 TimeSplit(stats: s),
+                const SizedBox(height: Space.sm),
+                const Hairline(),
               ],
             ),
           ),
-          const SizedBox(height: Space.sm),
-          StatStrip(
-            stats: [
-              InlineStat.number(
-                  label: 'Distance', number: s.skiDistanceM, format: formatDistance, unit: distanceUnit, size: StatSize.compact),
-              InlineStat.number(
-                  label: 'Lifts',
-                  number: s.liftCount.toDouble(),
-                  format: (v) => v.round().toString(),
-                  color: AppColors.lift,
-                  size: StatSize.compact),
-              InlineStat.number(label: 'Highest', number: s.maxAltitudeM, format: formatMetres, unit: 'm', size: StatSize.compact),
-            ],
-          ),
+          dayLink([
+            StatStrip(
+              framed: false,
+              stats: [
+                InlineStat.number(
+                    label: 'Distance', number: s.skiDistanceM, format: formatDistance, unit: distanceUnit, size: StatSize.compact),
+                InlineStat.number(
+                    label: 'Lifts',
+                    number: s.liftCount.toDouble(),
+                    format: (v) => v.round().toString(),
+                    color: AppColors.lift,
+                    size: StatSize.compact),
+                InlineStat.number(label: 'Highest', number: s.maxAltitudeM, format: formatMetres, unit: 'm', size: StatSize.compact),
+              ],
+            ),
+          ]),
         ],
-      ],
+      ),
     );
   }
 }
@@ -127,7 +184,7 @@ class LastDayPanel extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textFaint),
+              const Icon(Icons.chevron_right, size: 20, color: AppColors.textDim),
             ],
           ),
         ),

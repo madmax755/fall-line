@@ -224,6 +224,20 @@ void main() {
   tearDown(() => dir.deleteSync(recursive: true));
 
   group('Recorder', () {
+    test('the recording notice uses live downhill speed and totals from the same fixes', () async {
+      final r = recorder((_) {});
+      await r.start();
+      await feed([for (int i = 0; i <= 70; i++) fix(i)]);
+      expect(r.notice.title, startsWith('Last run'));
+      // A new batch arrives well inside ten seconds of the previous read.
+      await feed([for (int i = 71; i <= 100; i++) fix(i)]);
+      final notice = r.notice;
+      expect(notice.title, 'Skiing · run 1 · 32 km/h');
+      expect(r.todayStats.verticalDescentM, greaterThan(200));
+      expect(notice.text, startsWith('1 run · ↓ ${formatMetres(r.todayStats.verticalDescentM)} m'));
+      await r.stop();
+    });
+
     test('stores usable fixes as they arrive and rejects bad ones', () async {
       final events = <RecorderEvent>[];
       final r = recorder(events.add);
@@ -949,11 +963,5 @@ void main() {
       expect(db.points.values.single.last.t, topMs - 50000);
       await r.stop();
     });
-  });
-
-  test('notification text', () {
-    expect(recordingNotificationText(runs: 0, verticalM: 0), 'Recording · 0 runs · 0 m vertical');
-    expect(recordingNotificationText(runs: 1, verticalM: 412.6), 'Recording · 1 run · 413 m vertical');
-    expect(recordingNotificationText(runs: 12, verticalM: 6240), 'Recording · 12 runs · 6240 m vertical');
   });
 }

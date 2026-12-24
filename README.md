@@ -75,9 +75,13 @@ rest of this page is for developers and testers.
 - **Background recording.** Android: a foreground service (type `location`) with its own Dart
   isolate owns the GPS stream and writes every fix straight to SQLite, so recording carries on when
   the app is swiped away from Recents or Android destroys the activity; reopening the app picks the
-  recording up from the database. The ongoing notification shows "Recording · 6 runs · 3120 m
-  vertical" and has a **Stop** button. iOS: background location updates with the blue indicator.
-  Each fix also stores barometric pressure (where the phone has a barometer) and GPS accuracy.
+  recording up from the database. The ongoing notification shows skiing speed, lift progress or the
+  last run, plus daily totals such as “6 runs · ↓ 4,210 m · top 58.6 mph”. It estimates speed from
+  displacement over the last eight seconds, so it can differ from the live readout during turns.
+  Numbers update silently about every ten seconds when they change. Activity changes, lift arrival
+  and unit changes show sooner. The **Stop** button ends the recording. iOS uses
+  background location updates with the blue indicator. Each fix also stores barometric pressure
+  (where the phone has a barometer) and GPS accuracy.
 - **Automatic lift / run / idle detection** from altitude trend, speed and, where the area's piste
   data is saved, the mapped lift lines. See [docs/detection.md](docs/detection.md).
 - **Track screen:** a ready panel that agrees with the background checklist, live speed and state,

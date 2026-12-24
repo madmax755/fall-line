@@ -414,6 +414,29 @@ class _SplitBarState extends State<SplitBar> {
     final total = parts.fold<double>(0, (a, p) => a + (p.amount > 0 ? p.amount : 0));
     bool opens(SplitPart p) => _kinds(p).length > 1;
     final open = parts.where((p) => p.label == _open && opens(p)).firstOrNull;
+    Widget legend(SplitPart p, Widget child) {
+      final canOpen = opens(p);
+      void toggle() => setState(() => _open = identical(p, open) ? null : p.label);
+      return Semantics(
+        container: true,
+        label: '${p.label} ${p.text}',
+        button: canOpen,
+        expanded: canOpen ? identical(p, open) : null,
+        onTap: canOpen ? toggle : null,
+        excludeSemantics: true,
+        child: canOpen
+            ? Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: toggle,
+                  borderRadius: BorderRadius.circular(Radii.sm),
+                  child: ConstrainedBox(constraints: const BoxConstraints(minHeight: Sizes.tap), child: child),
+                ),
+              )
+            : child,
+      );
+    }
+
     final shown = [
       for (final p in parts)
         if (identical(p, open)) ..._kinds(p) else if (p.amount > 0) p,
@@ -431,52 +454,46 @@ class _SplitBarState extends State<SplitBar> {
               children: [
                 for (final p in parts)
                   Expanded(
-                    child: Semantics(
-                      label: '${p.label} ${p.text}',
-                      button: opens(p),
-                      expanded: opens(p) ? identical(p, open) : null,
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: opens(p) ? () => setState(() => _open = identical(p, open) ? null : p.label) : null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(color: p.color, shape: BoxShape.circle),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: ShrinkToFit(
-                                    child: Text(
-                                      p.label.toUpperCase(),
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppType.label.copyWith(fontSize: 12, letterSpacing: 1),
-                                    ),
+                    child: legend(
+                      p,
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(color: p.color, shape: BoxShape.circle),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: ShrinkToFit(
+                                  child: Text(
+                                    p.label.toUpperCase(),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.label.copyWith(fontSize: 12, letterSpacing: 1),
                                   ),
                                 ),
-                                if (opens(p))
-                                  AnimatedRotation(
-                                    turns: identical(p, open) ? 0.5 : 0,
-                                    duration: Motion.of(context, Motion.base),
-                                    child: const Icon(Icons.expand_more, size: 18, color: AppColors.textDim),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: Space.xxs),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(p.text, maxLines: 1, style: AppType.readoutSm),
-                            ),
-                          ],
-                        ),
+                              ),
+                              if (opens(p))
+                                AnimatedRotation(
+                                  turns: identical(p, open) ? 0.5 : 0,
+                                  duration: Motion.of(context, Motion.base),
+                                  child: const Icon(Icons.expand_more, size: 18, color: AppColors.textDim),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: Space.xxs),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(p.text, maxLines: 1, style: AppType.readoutSm),
+                          ),
+                        ],
                       ),
                     ),
                   ),

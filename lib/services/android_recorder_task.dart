@@ -5,6 +5,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/format.dart' as format;
+import '../core/recording_notice.dart';
 import '../data/database.dart';
 import '../data/settings.dart';
 import 'barometer.dart';
@@ -31,7 +32,11 @@ class RecorderTaskHandler extends TaskHandler {
   final Battery _battery = Battery();
   int? _batteryPercent;
   DateTime _batteryReadAt = DateTime.fromMillisecondsSinceEpoch(0);
-  String? _shownText;
+  final _clock = Stopwatch()..start();
+  final _notices = RecordingNoticeUpdates((notice) async {
+    final result = await FlutterForegroundTask.updateService(notificationTitle: notice.title, notificationText: notice.text);
+    return result is ServiceRequestSuccess;
+  });
   bool _stopping = false;
   final LiftAlertNotifier _liftAlerts = LiftAlertNotifier();
 
@@ -99,7 +104,7 @@ class RecorderTaskHandler extends TaskHandler {
     );
     _recorder = recorder;
     await recorder.start(by: bySystem ? 'Android (service restart)' : 'the app');
-    _showStats();
+    await _showStats();
   }
 
   @override
@@ -110,6 +115,8 @@ class RecorderTaskHandler extends TaskHandler {
   Future<void> _tick() async {
     final recorder = _recorder;
     if (recorder == null || !recorder.isRunning) return;
+    // Sharing and battery platform calls may take longer than a tick.
+    unawaited(_showStats());
     final now = DateTime.now();
     if (now.difference(_batteryReadAt) >= const Duration(seconds: 60)) {
       _batteryReadAt = now;
@@ -120,17 +127,24 @@ class RecorderTaskHandler extends TaskHandler {
       }
     }
     await recorder.tick(batteryPercent: _batteryPercent);
-    _showStats();
   }
 
-  void _showStats() {
+  Future<void> _showStats() async {
     final recorder = _recorder;
-    if (recorder == null || !recorder.isRunning) return;
-    final n = recorder.notice;
-    final shown = '${n.title}\n${n.text}';
-    if (shown == _shownText) return;
-    _shownText = shown;
-    unawaited(FlutterForegroundTask.updateService(notificationTitle: n.title, notificationText: n.text));
+    if (_stopping || recorder == null || !recorder.isRunning) return;
+    await _notices.show(recorder.notice, _clock.elapsed);
+  }
+
+  Future<void> _reloadSettings() async {
+    final recorder = _recorder;
+    if (recorder == null || _stopping) return;
+    try {
+      await recorder.reloadSettings();
+      format.useMiles = recorder.settings.useMiles;
+      await _showStats();
+    } catch (_) {
+      // Settings can be read again on the next change or service restart.
+    }
   }
 
   @override
@@ -139,10 +153,7 @@ class RecorderTaskHandler extends TaskHandler {
       case RecorderCommand.stop:
         unawaited(_stopForGood('STOP in the app'));
       case RecorderCommand.reloadSettings:
-        unawaited(_recorder?.reloadSettings().then((_) {
-          final s = _recorder?.settings;
-          if (s != null) format.useMiles = s.useMiles;
-        }).catchError((Object _) {}));
+        unawaited(_reloadSettings());
       case null:
     }
   }
@@ -156,15 +167,20 @@ class RecorderTaskHandler extends TaskHandler {
   Future<void> _stopForGood(String by) async {
     if (_stopping) return;
     _stopping = true;
+    final pending = _notices.close();
     try {
       await _recorder?.stop(by: by);
     } finally {
+      // Never let a stuck notification channel hold the service open.
+      await pending.timeout(const Duration(seconds: 1), onTimeout: () {});
       await FlutterForegroundTask.stopService();
     }
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _stopping = true;
+    unawaited(_notices.close());
     // Reached after a user stop (already handled) or when Android tears the
     // service down by itself. In the second case the recording stays open so
     // that the restarted service, or the app when next opened, continues it.
