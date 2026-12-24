@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
@@ -10,6 +9,7 @@ import '../../core/track_point.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'recording_time.dart';
 
 typedef TrimRange = ({int from, int to});
 
@@ -29,7 +29,6 @@ class _Trim extends StatefulWidget {
 }
 
 class _TrimState extends State<_Trim> with AppState<_Trim> {
-  final _clock = DateFormat('HH:mm:ss');
   Timer? _timer;
   DayStats? _preview;
   bool _failed = false;
@@ -39,7 +38,7 @@ class _TrimState extends State<_Trim> with AppState<_Trim> {
   int _start = 0;
   late int _end = points.length - 1;
   int get removed => _start + points.length - 1 - _end;
-  String _time(int t) => _clock.format(DateTime.fromMillisecondsSinceEpoch(t));
+  String _time(int t) => recordingTime(t, seconds: true);
 
   @override
   void initState() {
@@ -114,7 +113,8 @@ class _TrimState extends State<_Trim> with AppState<_Trim> {
     if (_failed) return 'Could not calculate this range. Try again.';
     final stats = _preview;
     if (stats == null) return 'Updating…';
-    return '${formatDuration(points[_end].t - points[_start].t)}  ·  '
+    if (stats.isEmpty) return 'No usable GPS fixes in this range. Keep a longer section.';
+    return '${formatDuration(stats.totalMs)} recorded  ·  '
         '${stats.runCount} ${stats.runCount == 1 ? 'run' : 'runs'}  ·  '
         '${stats.liftCount} ${stats.liftCount == 1 ? 'lift' : 'lifts'}\n'
         '${formatDistance(stats.skiDistanceM)} $distanceUnit  ·  '
@@ -138,7 +138,7 @@ class _TrimState extends State<_Trim> with AppState<_Trim> {
                 for (final start in [true, false])
                   FractionallySizedBox(
                     alignment: start ? Alignment.centerLeft : Alignment.centerRight,
-                    widthFactor: start ? _range.start / duration : 1 - _range.end / duration,
+                    widthFactor: (start ? _range.start / duration : 1 - _range.end / duration).clamp(0.0, 1.0),
                     child: const ColoredBox(color: AppColors.scrim),
                   ),
               ],
@@ -156,6 +156,7 @@ class _TrimState extends State<_Trim> with AppState<_Trim> {
         Center(
           child: Text(
             _valid ? '${_time(points[_start].t)} – ${_time(points[_end].t)}' : 'Select a longer range',
+            textAlign: TextAlign.center,
             style: AppType.heading.copyWith(fontFeatures: AppType.tabular),
           ),
         ),
@@ -179,7 +180,7 @@ class _TrimState extends State<_Trim> with AppState<_Trim> {
         PrimaryButton(
           label: 'Save trim',
           icon: Icons.content_cut,
-          onPressed: removed > 0 && _preview != null ? _save : null,
+          onPressed: removed > 0 && _preview?.isEmpty == false ? _save : null,
         ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
       ],
