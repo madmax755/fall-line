@@ -356,11 +356,13 @@ void main() {
 
     testWidgets('scrubbing past the right edge between live updates reads the last classified fix', (tester) async {
       final app = await makeApp(tester);
-      final day = syntheticDay();
+      final day = dayOn(DateTime.now());
       final points = day.sessions.single.points;
       final live = IncrementalAnalyzer()..addAll(points.take(500));
       final a = live.update();
-      await pumpDay(tester, app, DayAnalysis(day.day, [a], a.stats, 500));
+      final initial = DayAnalysis(day.day, [a], a.stats, 500);
+      record(app, initial);
+      await pumpDay(tester, app, initial);
       final finder = find.byType(DayChart);
       await tester.ensureVisible(finder);
       await tester.pump();
@@ -376,9 +378,51 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(scrub.value, 499);
       expect(find.descendant(of: finder, matching: find.text('${formatMetres(a.altitude.last)} m')), findsOneWidget);
+      // Publish the new classification without lifting the finger.
+      final next = live.update();
+      record(app, DayAnalysis(day.day, [next], next.stats, 503));
+      await tester.pump();
+      expect(tester.widget<DayChart>(finder).profile.points, hasLength(503));
+      await g.moveTo(chart.center);
+      await g.moveTo(chart.centerRight + const Offset(100, 0));
+      await tester.pump();
+      expect(scrub.value, 502);
       await g.up();
       await settle(tester);
-      expect(scrub.value, 499);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('empty, single-fix and narrow day charts scrub safely with watch data', (tester) async {
+      final a = (await makeApp(tester)).app;
+      final day = syntheticDay();
+      final p = day.sessions.single.points.first;
+      final dir = Directory.systemTemp.createTempSync('ski-chart-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final watch = HealthService(dir, backend: _Watch([(p.t, 155)]), enabled: true);
+      useApp(App.forTesting(a.settings, a.db, a.tracking, a.friends, a.tiles, a.downloader, a.pistes, health: watch));
+      final scrub = ValueNotifier<int?>(null);
+      addTearDown(scrub.dispose);
+      Future<void> show(DayProfile profile, double width) async {
+        final chart = SizedBox(
+          width: width,
+          child: DayChart(profile: profile, selected: null, onSelect: (_) {}, scrub: scrub),
+        );
+        await tester.pumpWidget(inApp(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: chart)))));
+        await tester.pump();
+        await tester.drag(find.byType(DayChart), const Offset(200, 0));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
+
+      await show(DayProfile.empty, 300);
+      expect(scrub.value, isNull);
+      await show(DayProfile.of([const MotionClassifier().analyze([p])]), 300);
+      expect(scrub.value, 0);
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      // 26 px of plot, narrower than the clock labels and peak BPM.
+      await show(DayProfile.of(day.sessions), 56);
+      expect(watch.at(p.t), 155);
+      expect(scrub.value, day.sessions.single.points.length - 1);
     });
 
     testWidgets('rapid scrubbing and long pressing past both edges stay in the day', (tester) async {

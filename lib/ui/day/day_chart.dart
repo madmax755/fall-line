@@ -586,13 +586,15 @@ class _DayChartPainter extends CustomPainter {
     final px = xt(hiAt), py = y(hi);
     canvas.drawCircle(Offset(px, py), 2.5, Paint()..color = Colors.white);
     final peak = layoutText('$hi', monoStyle(size: 11, weight: FontWeight.w800, color: AppColors.text), scaler);
-    if (peak.width > w) return;
-    final lx = (px - peak.width / 2).clamp(0.0, w - peak.width);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(lx - 3, top + 1, peak.width + 6, peak.height), const Radius.circular(3)),
-        Paint()..color = AppColors.surface.withValues(alpha: 0.85));
-    peak.paint(canvas, Offset(lx, top + 1));
+    if (peak.width <= w) {
+      final lx = (px - peak.width / 2).clamp(0.0, w - peak.width);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(lx - 3, top + 1, peak.width + 6, peak.height), const Radius.circular(3)),
+          Paint()..color = AppColors.surface.withValues(alpha: 0.85));
+      peak.paint(canvas, Offset(lx, top + 1));
+    }
     final icon = layoutIcon(Icons.favorite, 11, heartColor);
+    if (icon.width + 8 > w) return;
     canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(0, top + height - icon.height - 6, icon.width + 8, icon.height + 4), const Radius.circular(3)),
         Paint()..color = AppColors.surface.withValues(alpha: 0.85));

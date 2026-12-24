@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skitracker/core/day_profile.dart';
 import 'package:skitracker/core/incremental_analyzer.dart';
+import 'package:skitracker/core/lift_lines.dart';
 import 'package:skitracker/core/motion_classifier.dart';
 import 'package:skitracker/core/track_point.dart';
 
@@ -35,6 +36,22 @@ void main() {
       expect(first.endTime, first.startTime);
       expect(first.altitude, hasLength(1));
       expect(first.speed, hasLength(1));
+    });
+
+    test('old profiles retain their altitude and speed across smoothing and map changes', () {
+      final inc = IncrementalAnalyzer()..addAll(a.points.take(1800));
+      inc.update(); // Freeze the first part of the day.
+      inc.addAll(a.points.skip(1800).take(200));
+      final old = DayProfile.of([inc.update()]);
+      final altitude = old.altitude.toList(), speed = old.speed.toList();
+      inc.addAll(a.points.skip(2000));
+      inc.update();
+      expect(old.altitude, altitude);
+      expect(old.speed, speed);
+      inc.lines = LiftLines(const []);
+      inc.update();
+      expect(old.altitude, altitude);
+      expect(old.speed, speed);
     });
 
     test('spans cover the day in order without overlap', () {
