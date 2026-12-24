@@ -40,7 +40,7 @@ class MotionClassifier {
   }
 
   /// Classify a raw recording. [lines] are the mapped lift lines of the area
-  /// when they are known; without them lifts are found by their climb alone.
+  /// when known. Without them, use climbs and machine-like descents.
   TrackAnalysis analyze(List<TrackPoint> raw, {LiftLines? lines}) => analyzeClean(clean(raw), lines: lines);
 
   /// Classify already-cleaned fixes.
@@ -731,7 +731,18 @@ class MotionClassifier {
     // ends are long enough that GPS jitter hardly affects speed or bearing.
     final edge = <int>[a];
     for (int i = a + 1; i <= b; i++) {
-      if (pts[i].t - pts[edge.last].t >= config.downLiftBlockMs) edge.add(i);
+      final p = pts[i];
+      if (p.t - pts[edge.last].t < config.downLiftBlockMs) continue;
+      // A single bad position at a block boundary spoils both chords.
+      // Delay the boundary one fix if the track immediately snaps back.
+      // The full straightness check still sees every position.
+      if (i < b && pts[i + 1].t - pts[i - 1].t <= 5000) {
+        final prev = pts[i - 1], next = pts[i + 1];
+        if (distanceToSegment(p.lat, p.lon, prev.lat, prev.lon, next.lat, next.lon) > config.downLiftMaxLateralM) {
+          continue;
+        }
+      }
+      edge.add(i);
     }
     final m = edge.length - 1;
     if (m < 2) return out;
@@ -753,6 +764,7 @@ class MotionClassifier {
       }
       int j = i;
       double minV = v[i], maxV = v[i], path = len[i];
+      double minBeforeLast = minV;
       while (j + 1 < m) {
         final nv = v[j + 1];
         if (!speedOk(nv)) break;
@@ -760,6 +772,7 @@ class MotionClassifier {
         if (hi > lo * config.downLiftSpeedRatio) break;
         final dev = ((brg[j + 1] - brg[i] + 540) % 360 - 180).abs();
         if (dev > config.downLiftMaxBearingDevDeg) break;
+        minBeforeLast = minV;
         minV = lo;
         maxV = hi;
         j++;
@@ -767,11 +780,23 @@ class MotionClassifier {
       }
       int s = edge[i], e = edge[j + 1];
       final net = haversine(pts[s].lat, pts[s].lon, pts[e].lat, pts[e].lon);
-      if (pts[e].t - pts[s].t >= config.minDownLiftDurationMs &&
-          alt[s] - alt[e] >= config.minDownLiftDropM &&
-          path > 0 &&
-          net / path >= config.downLiftMinStraightness &&
-          (alt[s] - alt[e]) / net >= config.downLiftMinGrade &&
+      final duration = pts[e].t - pts[s].t;
+      final drop = alt[s] - alt[e];
+      // Short lines and gentler valley approaches are more easily confused
+      // with gliding. Demand six measured blocks, tighter speed agreement
+      // and an almost perfectly straight path for these rides.
+      final sustained = duration >= 180000 && drop >= net * 0.15;
+      // Once six full blocks agree, the last may already include braking
+      // into the station. It still has to satisfy the overall speed ratio.
+      final blocks = j - i + 1;
+      final cruiseMin = blocks > 6 ? minBeforeLast : minV;
+      final steady = blocks >= 6 && maxV <= cruiseMin * 1.2 && net >= path * 0.995;
+      if (duration >= config.minDownLiftDurationMs &&
+          drop >= config.minDownLiftDropM &&
+          net > 0 &&
+          net >= path * config.downLiftMinStraightness &&
+          drop >= net * config.downLiftMinGrade &&
+          (sustained || steady) &&
           _followsStraightLine(pts, s, e)) {
         // Blocks are coarse: grow the ends fix by fix while the motion still
         // matches (still moving, no gap), up to one block each way.

@@ -113,7 +113,7 @@ class ClassifierConfig {
   /// within [downLiftMaxBearingDevDeg] of the first, the path is straight
   /// ([downLiftMinStraightness], 90 % of fixes within [downLiftMaxLateralM] of
   /// the line, course steady) and it drops at least [minDownLiftDropM].
-  /// Deliberately strict: a real run must never be taken for a lift.
+  /// Shorter or gentler descents need especially steady speed and direction.
   final bool detectDownLifts;
   final int downLiftBlockMs;
   final int minDownLiftDurationMs;
@@ -189,7 +189,7 @@ class ClassifierConfig {
     this.liftTrailMs = 12000,
     this.detectDownLifts = true,
     this.downLiftBlockMs = 20000,
-    this.minDownLiftDurationMs = 180000,
+    this.minDownLiftDurationMs = 120000,
     this.minDownLiftDropM = 80,
     this.downLiftMinSpeed = 2.5,
     this.downLiftMaxSpeed = 8.5,
@@ -197,7 +197,7 @@ class ClassifierConfig {
     this.downLiftMaxBearingDevDeg = 12,
     this.downLiftMinStraightness = 0.99,
     this.downLiftMaxLateralM = 12,
-    this.downLiftMinGrade = 0.15,
+    this.downLiftMinGrade = 0.12,
     this.speedGainMinMs = 10000,
     this.speedGainMaxMs = 30000,
     this.speedGainSlackM = 10,

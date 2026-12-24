@@ -3,6 +3,7 @@ import 'package:skitracker/core/motion_classifier.dart';
 import 'package:skitracker/core/track_point.dart';
 
 import 'support/synthetic_day.dart';
+import 'support/track_sketch.dart';
 
 void main() {
   const classifier = MotionClassifier();
@@ -215,6 +216,56 @@ void main() {
         // Only uphill lifts count towards lift vertical.
         expect(a.stats.liftVerticalM, closeTo(600, 30), reason: reason);
         expect(a.stats.topSpeed, greaterThan(11), reason: reason);
+      }
+    });
+
+    test('a steady valley gondola on a 13% grade is a lift without map or receiver speed', () {
+      for (final seed in [1, 2, 3, 7, 42]) {
+        final k = TrackSketch(seed: seed, bare: true)
+          ..stand(60)
+          ..straight(alongM: 1500, gainM: -195, speed: 5, bearing: 200)
+          ..stand(60);
+        final a = classifier.analyze(k.points);
+        expect(a.lifts, hasLength(1), reason: 'seed $seed');
+        expect(a.lifts.single.verticalGainM, closeTo(-195, 20));
+        expect(a.stats.verticalDescentM, 0);
+        expect(a.stats.runCount, 0);
+      }
+    });
+
+    test('a single GPS jump on a block boundary does not split an unmapped descent', () {
+      final k = TrackSketch()..straight(alongM: 1200, gainM: -300, speed: 5, bearing: 180);
+      final p = k.points[120];
+      k.points[120] = TrackPoint(t: p.t, lat: p.lat, lon: p.lon + 0.0004, alt: p.alt);
+      final a = classifier.analyze(k.points);
+      expect(a.lifts.single.verticalGainM, closeTo(-300, 20));
+      expect(a.stats.runCount, 0);
+    });
+
+    test('a short, steep cabin descent after skiing does not inflate ski vertical', () {
+      // The final 20-second block sometimes includes the station slowdown.
+      for (final seed in [3, 25, 52, 53, 74]) {
+        final g = SyntheticDayGenerator(seed: seed)
+          ..ski(dropM: 300, speed: 12)
+          ..idle(65)
+          ..liftDown(dropM: 225, speed: 6, vertRate: 1.5)
+          ..idle(60);
+        final a = classifier.analyze(g.points);
+        expect(a.lifts, hasLength(1), reason: 'seed $seed');
+        expect(a.lifts.single.verticalGainM, closeTo(-225, 30));
+        expect(a.stats.runCount, 1);
+        expect(a.stats.verticalDescentM, closeTo(300, 25));
+      }
+    });
+
+    test('straight fast skiing and variable-speed gliding are still runs', () {
+      for (final (speed, slope, variation) in [(10.0, 0.17, 0.0), (6.0, 0.13, 0.2)]) {
+        final g = SyntheticDayGenerator()
+          ..ski(dropM: 350, speed: speed, slope: slope, speedVariation: variation, turnDeg: 0);
+        final a = classifier.analyze(g.points);
+        expect(a.lifts, isEmpty);
+        expect(a.stats.runCount, 1);
+        expect(a.stats.verticalDescentM, closeTo(350, 25));
       }
     });
 

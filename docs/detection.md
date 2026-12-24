@@ -49,9 +49,15 @@ gives the same result as the full pass, with and without lift lines.
    speed now cannot exceed the speed then plus a free fall through the height lost since (with
    10 m of slack). An honest 90 km/h is far inside that; a position that jumps half a kilometre
    while you stand at the restaurant is not. Top speed only counts inside runs.
-8. **Lifts ridden down, without a map.** A descent is labelled a lift (shown with ↓, not counted
-   as a run) only when it looks mechanical: at least 3 minutes and 80 m down at a near-constant
-   2.5–8.5 m/s, on a dead-straight line (90 % of fixes within 12 m of it), steeper than 15 %.
+8. **Lifts ridden down, without a map.** The classifier looks for straight descents of at least
+   80 m at a steady 2.5–8.5 m/s. It measures speed and bearing between fixes about 20 seconds
+   apart, moving a boundary past an isolated GPS jump. At least 90 % of fixes must lie within
+   12 m of the line and the receiver's course must agree when available. For rides of at least
+   3 minutes on grades of 15 % or more, the fastest block may be up to 1.3 times the slowest
+   and the displacement must be at least 99 % of the block path length. Shorter or gentler
+   descents (at least 2 minutes and 12 % grade) need six or more blocks, a speed ratio at most
+   1.2 and straightness of at least 99.5 %. After six steady blocks the final block can slow
+   to the usual 1.3 ratio as the cabin enters the station. A flat cat track stays skiing.
 9. **Live state.** The newest segment plus a provisional rule (climbing for the last 20 s → "on a
    lift") so the display reacts before a lift is formally confirmed.
 
@@ -74,17 +80,17 @@ that kind runs (drag lifts 5.5 m/s, chairs 6.5, gondolas 10, cable cars and funi
 
 - **it climbs** (15 m or more) over at least a quarter of the line: nobody travels along a lift
   line uphill at lift speed without sitting on the lift; or
-- **it does not climb**, but looks like a machine and not like a skier on the piste underneath:
-  it covers at least 90 % of the line, station to station; 90 % of the fixes stay within 8 m of
-  the track's own typical offset from the line (a cabin runs parallel to the line even where the
-  map is off; a skier wanders); at least three quarters of it is recorded with fixes no more
-  than 10 s apart, so that the wander can be judged at all; and on a lift without cabins (drag
-  lifts, chairs) it does not go down a slope steeper than 5 %. Nobody rides a platter downhill,
-  but pistes run under chairs and along tow tracks all the time.
+- **it does not climb**, but the fixes follow the line closely. At least 90 % of them must
+  stay within 8 m of the typical offset from the line. At least three quarters of the time
+  must have fixes at most 10 seconds apart. Normally the pass covers at least 90 % of the line.
 
-Skiing down under or beside a line therefore never becomes a lift by its direction alone: going
-down, a pass has to be the whole line, laterally still, densely recorded, slow enough and in a
-cabin.
+**Downhill rides.** The order of the mapped points makes no difference. A descent steeper
+than 5 % (allowing 5 m of altitude error) cannot be a ride on a surface tow. On a chair it
+needs steady cable speed. With that evidence a chair or cabin ride can cover as little as
+80 % of the line, allowing for lost GPS reception at the stations. Steady speed means at
+least four well-sampled 20-second blocks, a median speed of at least 2 m/s, and at least
+80 % of block speeds within 12 % of that median. This helps distinguish a ride from skiing
+under a chair at the same average speed.
 
 **Sections and neighbours.** Lifts mapped in sections are one lift when the next pass starts
 within 5 min, goes the same way (both climbing or both not), and the two lines end at the same
@@ -103,10 +109,10 @@ runs and the lifts found by their climb.
 
 **Live.** `IncrementalAnalyzer` takes the same lines. A lift is frozen only once nothing on any
 line can still change it: every pass that began before the lift's end (or within 5 min after
-it, where a next section could start) must be over. A lift ridden down is first shown as a run
-and turns into a lift when the pass reaches 90 % of its line; the result at every moment is the
-same as a full classification of the fixes so far. Setting the lines in the middle of a
-recording re-classifies it once from the start.
+it, where a next section could start) must be over. A pass still in progress can show as
+a lift before it reaches the required share of the line. Steady cable speed keeps even a
+steep descent eligible for that provisional label. Once the pass ends the full rule applies.
+Setting the lines in the middle of a recording re-classifies it once from the start.
 
 **In the app.** `TrackingService` builds the lines from the piste index of all saved areas and
 classifies today, the live recording and every day opened from History with them; when piste
@@ -175,9 +181,9 @@ on the second day) is gondola descent that used to be counted as skiing.
 
 ## Known limits
 
-- **No map, no help.** Without piste data for the area lifts are found by their climb alone: a
-  lift ridden down a gentle slope is a run, a lift that gains under 25 m is missed, a flat
-  lead-in is not part of the lift, and two lifts back to back on one line may count as one.
+- **Without a map**, rides down grades below 12 % or faster than 8.5 m/s can count as skiing.
+  A lift that gains under 25 m is missed, a flat lead-in can be left out of the lift, and
+  two lifts back to back on one line may count as one.
 - **Piste data that arrives late.** The recorder reads the lift lines when it starts: an area
   saved while a recording is running reaches the screen at once, the notification only with the
   next recording, and the two can show different totals until then. The totals History keeps
@@ -193,8 +199,8 @@ on the second day) is gondola descent that used to be counted as skiing.
   of fixes at the bottom, all ten showed the descent as a run.
 - **Walking up along a line.** 150 m uphill along a lift line at more than 0.75 m/s, gaining 15 m
   and covering a quarter of the line (so: a short tow), counts as a ride.
-- **Chairs ridden down** steeper than 5 % are not recognised by their line (so that skiing under
-  a chair never is); they fall under the mechanical-descent rule of step 8.
+- **Skiing directly under a chair** can resemble riding it down if the skier follows at least
+  80 % of its line at a steady chair speed with very little sideways movement.
 - **Short level tows** entered straight off a steep slope can be missed: the smoothed altitude at
   the ends of a 150 m pass is off by up to 10 m, which is more than the 5 % allows.
 - **A ride down and up in one cabin** without getting out is two lifts, as is a ride with more

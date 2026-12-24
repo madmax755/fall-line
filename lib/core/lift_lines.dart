@@ -47,6 +47,9 @@ class LinePass {
   /// blocks of 20 s), m/s; 0 when there is no such stretch.
   final double typicalSpeed;
 
+  /// Enough well-recorded blocks to establish a steady cable speed.
+  final bool steadySpeed;
+
   const LinePass({
     required this.way,
     required this.startIndex,
@@ -61,6 +64,7 @@ class LinePass {
     required this.lateralSpreadM,
     required this.sampledShare,
     required this.typicalSpeed,
+    this.steadySpeed = false,
   });
 
   int get durationMs => endTime - startTime;
@@ -248,9 +252,8 @@ class TrackOnLines {
   static const double _machineSpreadM = 8;
   static const double _machineSampledShare = 0.75;
 
-  /// Nobody rides a drag lift down a slope, and next to nobody a chair, but
-  /// pistes run under both: a pass down one that drops more steeply than
-  /// this (beyond what the altitude may be off by) is never a ride.
+  /// A steep descent under a chair needs extra evidence. Under a drag lift
+  /// it is always skiing. Allow some slack for altitude error.
   static const double _maxOpenAirDescent = 0.05;
   static const double _altitudeSlackM = 5;
 
@@ -278,18 +281,22 @@ class TrackOnLines {
   /// sitting on the lift. Not climbing (a gondola ridden down, a flat
   /// connecting lift) it must look like a machine and not like a skier on the
   /// piste underneath: station to station, never wandering sideways, at a
-  /// speed the lift can run at, recorded well enough to tell, and, on a lift
-  /// without cabins, not down a slope.
+  /// speed the lift can run at, recorded well enough to tell. Steady travel
+  /// on an aerialway can also establish a ride with missing station fixes.
   static bool isRide(LinePass p) {
     if (p.alongM < minRideAlongM || p.durationMs < _minRideMs) return false;
     if (p.speed < _minRideSpeed) return false;
     if ((p.typicalSpeed > 0 ? p.typicalSpeed : p.speed) > _topSpeed(p.way.type)) return false;
     if (p.gainM >= minRideGainM) return p.share >= minRideShare;
-    final openAir = _dragLifts.contains(p.way.type) || p.way.type == LiftType.chairLift;
-    if (openAir && p.gainM < -(_maxOpenAirDescent * p.alongM + _altitudeSlackM)) return false;
-    return p.share >= _machineShare &&
-        p.lateralSpreadM <= _machineSpreadM &&
-        p.sampledShare >= _machineSampledShare;
+    if (p.lateralSpreadM > _machineSpreadM || p.sampledShare < _machineSampledShare) return false;
+    if (p.gainM < -(_maxOpenAirDescent * p.alongM + _altitudeSlackM)) {
+      if (_dragLifts.contains(p.way.type)) return false;
+      // GPS can disappear inside either terminal. Accept a little less of
+      // the line only with sustained, uniform motion along the cable.
+      if (p.steadySpeed && p.share >= 0.8) return true;
+      if (p.way.type == LiftType.chairLift) return false;
+    }
+    return p.share >= _machineShare;
   }
 
   /// A pass still going on at the newest fix counts for less than this.
@@ -307,7 +314,9 @@ class TrackOnLines {
     if (p.speed < _minRideSpeed) return false;
     if ((p.typicalSpeed > 0 ? p.typicalSpeed : p.speed) > _topSpeed(p.way.type)) return false;
     if (p.lateralSpreadM > _machineSpreadM || p.sampledShare < _machineSampledShare) return false;
-    // Down a slope under the line, beyond anything the altitude is off by.
+    // A descending cabin can be well below its starting altitude long
+    // before it reaches the other station. Demand the same speed evidence.
+    if (p.steadySpeed && p.way.type.liftClass != LiftClass.surface) return true;
     return p.gainM >= -(0.15 * p.alongM + 40);
   }
 
@@ -522,6 +531,12 @@ class TrackOnLines {
     }
     blockRate.sort();
     final typical = blockRate.isEmpty ? 0.0 : blockRate[blockRate.length ~/ 2];
+    // A skier can average chair speed under a cable. Require at least four
+    // blocks and four out of five within 12% of the median, leaving room
+    // for a station slowdown or an occasional bad fix.
+    final steady = blockRate.length >= 4 &&
+        typical >= 2 &&
+        blockRate.where((v) => (v - typical).abs() <= typical * 0.12).length >= 0.8 * blockRate.length;
 
     return LinePass(
       way: lines.ways[w],
@@ -537,6 +552,7 @@ class TrackOnLines {
       lateralSpreadM: spread,
       sampledShare: sampledMs / durMs,
       typicalSpeed: typical,
+      steadySpeed: steady,
     );
   }
 }
