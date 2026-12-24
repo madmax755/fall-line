@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,9 +18,7 @@ class TodayChart extends StatelessWidget {
   /// Today's recordings, oldest first.
   final List<TrackAnalysis> sessions;
 
-  /// A chevron says the card around it opens the day.
-  final bool opens;
-  const TodayChart({super.key, required this.sessions, this.opens = false});
+  const TodayChart({super.key, required this.sessions});
 
   @override
   Widget build(BuildContext context) {
@@ -55,10 +54,6 @@ class TodayChart extends StatelessWidget {
                   CustomPaint(size: const Size(14, 2), painter: _DashPainter(AppColors.textDim)),
                   const SizedBox(width: 6),
                   Text('avg ${formatMetres(avg)} m', maxLines: 1, style: AppType.mono.copyWith(fontSize: 12)),
-                ],
-                if (opens) ...[
-                  const SizedBox(width: Space.xs),
-                  const Icon(Icons.chevron_right, size: 20, color: AppColors.textFaint),
                 ],
               ],
             ),
@@ -114,6 +109,18 @@ List<TimeSpan> movingSpans(TrackAnalysis a) {
   return out;
 }
 
+/// Centre the bar on the downhill ribbon. When a break splits a run,
+/// use its longest moving stretch so the bar never sits over lunch.
+int runBarTime(Segment run, List<TimeSpan> spans) {
+  TimeSpan? longest;
+  for (final span in spans) {
+    if (span.start > run.endTime) break;
+    if (span.lift || span.start < run.startTime || span.end > run.endTime) continue;
+    if (longest == null || span.end - span.start > longest.end - longest.start) longest = span;
+  }
+  return longest == null ? (run.startTime + run.endTime) ~/ 2 : (longest.start + longest.end) ~/ 2;
+}
+
 class _DashPainter extends CustomPainter {
   final Color color;
   _DashPainter(this.color);
@@ -161,7 +168,7 @@ class _TodayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     if (w <= 0 || end <= start) return;
-    // Bars are a run's width in time at the least; wider where there is room.
+    // Reserve half a bar at either edge of the timeline.
     final barW = (w / math.max(1, runs.length) * 0.5).clamp(4.0, 16.0);
     double x(int t) => barW / 2 + (t - start) / (end - start) * (w - barW);
     final top = _label(scale);
@@ -186,11 +193,17 @@ class _TodayPainter extends CustomPainter {
     }
 
     final latest = runs.isEmpty ? null : runs.last;
-    for (final r in runs) {
-      final cx = x(r.startTime);
+    final centres = {for (final run in runs) run: x(runBarTime(run, spans))};
+    for (var i = 0; i < runs.length; i++) {
+      final r = runs[i];
+      final cx = centres[r]!;
+      // Keep close runs distinct even on a long day.
+      var width = barW;
+      if (i > 0) width = math.min(width, (cx - centres[runs[i - 1]]!).abs() * 0.8);
+      if (i + 1 < runs.length) width = math.min(width, (centres[runs[i + 1]]! - cx).abs() * 0.8);
       final bh = h(r.verticalDropM);
       final rect = RRect.fromRectAndCorners(
-        Rect.fromLTWH(cx - barW / 2, floor - bh, barW, bh),
+        Rect.fromLTWH(cx - width / 2, floor - bh, width, bh),
         topLeft: const Radius.circular(3),
         topRight: const Radius.circular(3),
       );
@@ -209,7 +222,7 @@ class _TodayPainter extends CustomPainter {
         textDirection: ui.TextDirection.ltr,
         textScaler: scaler,
       )..layout();
-      final cx = x(r.startTime);
+      final cx = centres[r]!;
       final left = (cx - tp.width / 2).clamp(0.0, math.max(0.0, w - tp.width)).toDouble();
       final at = Offset(left, floor - h(r.verticalDropM) - tp.height - 2);
       // Cut out of the average line rather than drawn over it.
@@ -224,7 +237,7 @@ class _TodayPainter extends CustomPainter {
     if (latest != null) label(latest, AppColors.text);
     if (best != null && !identical(best, latest)) {
       // Not when the two labels would collide.
-      if ((x(best.startTime) - x(latest!.startTime)).abs() > 44 * scale) label(best, AppColors.textDim);
+      if ((centres[best]! - centres[latest]!).abs() > 44 * scale) label(best, AppColors.textDim);
     }
 
     // Ribbon: where the time went. Standing is the ribbon itself.
@@ -261,11 +274,5 @@ class _TodayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TodayPainter old) =>
-      old.runs.length != runs.length ||
-      old.spans.length != spans.length ||
-      old.start != start ||
-      old.end != end ||
-      old.avg != avg ||
-      old.scale != scale ||
-      (runs.isNotEmpty && old.runs.isNotEmpty && old.runs.last.verticalDropM != runs.last.verticalDropM);
+      !listEquals(old.runs, runs) || !listEquals(old.spans, spans) || old.start != start || old.end != end || old.scale != scale;
 }

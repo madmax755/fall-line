@@ -1,4 +1,3 @@
-
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,72 +22,80 @@ class TodayPanel extends StatelessWidget {
     final s = day.stats;
     final hm = DateFormat('HH:mm');
     String at(int ms) => hm.format(DateTime.fromMillisecondsSinceEpoch(ms));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SectionHeader('TODAY', trailing: s.isEmpty ? null : '${at(s.firstTime)}–${at(s.lastTime)}'),
-        if (s.isEmpty)
-          SurfaceCard(
-            child: EmptyState(
+    return SurfaceCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      onTap: s.isEmpty ? null : onOpen,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SectionHeader('TODAY',
+                    padding: EdgeInsets.zero, trailing: s.isEmpty ? null : '${at(s.firstTime)}–${at(s.lastTime)}'),
+              ),
+              if (!s.isEmpty) ...[
+                const SizedBox(width: Space.xs),
+                const Icon(Icons.chevron_right, size: 20, color: AppColors.textDim),
+              ],
+            ],
+          ),
+          const SizedBox(height: Space.sm + 2),
+          if (s.isEmpty)
+            EmptyState(
               compact: true,
               icon: recording ? Icons.satellite_alt : Icons.downhill_skiing,
               title: recording ? 'Nothing yet' : 'Nothing recorded yet today',
               message: recording
                   ? 'Runs, vertical and top speed build up here through the day.'
                   : 'Runs, vertical and top speed build up here once you start.',
-            ),
-          )
-        else ...[
-          StatStrip(
-            flex: const [5, 7, 7],
-            stats: [
-              InlineStat.number(
-                label: 'Runs',
-                number: s.runCount.toDouble(),
-                format: (v) => v.round().toString(),
-                color: AppColors.skiing,
-                size: StatSize.hero,
-              ),
-              InlineStat.number(
-                  label: 'Vertical', number: s.verticalDescentM, format: formatMetres, unit: 'm', size: StatSize.hero),
-              InlineStat.number(label: 'Top speed', number: s.topSpeed, format: formatSpeed, unit: speedUnit, size: StatSize.hero),
-            ],
-          ),
-          const SizedBox(height: Space.sm),
-          // The day on a clock and where the time went; opens the day in full.
-          SurfaceCard(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            onTap: onOpen,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (s.runCount > 0) ...[
-                  TodayChart(sessions: day.sessions, opens: true),
-                  // Close under the ribbon: the bar totals what it shows.
-                  const SizedBox(height: Space.sm),
-                ],
-                TimeSplit(stats: s),
+            )
+          else ...[
+            StatStrip(
+              framed: false,
+              flex: const [5, 7, 7],
+              stats: [
+                InlineStat.number(
+                  label: 'Runs',
+                  number: s.runCount.toDouble(),
+                  format: (v) => v.round().toString(),
+                  color: AppColors.skiing,
+                  size: StatSize.hero,
+                ),
+                InlineStat.number(
+                    label: 'Vertical', number: s.verticalDescentM, format: formatMetres, unit: 'm', size: StatSize.hero),
+                InlineStat.number(label: 'Top speed', number: s.topSpeed, format: formatSpeed, unit: speedUnit, size: StatSize.hero),
               ],
             ),
-          ),
-          const SizedBox(height: Space.sm),
-          StatStrip(
-            stats: [
-              InlineStat.number(
-                  label: 'Distance', number: s.skiDistanceM, format: formatDistance, unit: distanceUnit, size: StatSize.compact),
-              InlineStat.number(
-                  label: 'Lifts',
-                  number: s.liftCount.toDouble(),
-                  format: (v) => v.round().toString(),
-                  color: AppColors.lift,
-                  size: StatSize.compact),
-              InlineStat.number(label: 'Highest', number: s.maxAltitudeM, format: formatMetres, unit: 'm', size: StatSize.compact),
+            const SizedBox(height: Space.md),
+            const Hairline(),
+            const SizedBox(height: Space.md),
+            if (s.runCount > 0) ...[
+              TodayChart(sessions: day.sessions),
+              const SizedBox(height: Space.sm),
             ],
-          ),
+            TimeSplit(stats: s),
+            const SizedBox(height: Space.md),
+            const Hairline(),
+            const SizedBox(height: Space.md),
+            StatStrip(
+              framed: false,
+              stats: [
+                InlineStat.number(
+                    label: 'Distance', number: s.skiDistanceM, format: formatDistance, unit: distanceUnit, size: StatSize.compact),
+                InlineStat.number(
+                    label: 'Lifts',
+                    number: s.liftCount.toDouble(),
+                    format: (v) => v.round().toString(),
+                    color: AppColors.lift,
+                    size: StatSize.compact),
+                InlineStat.number(label: 'Highest', number: s.maxAltitudeM, format: formatMetres, unit: 'm', size: StatSize.compact),
+              ],
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
 import 'package:skitracker/services/permissions.dart';
 import 'package:skitracker/services/review_prompt.dart';
+import 'package:skitracker/services/tracking_service.dart';
 import 'package:skitracker/ui/conditions_card.dart';
 import 'package:skitracker/ui/live_strip.dart';
 import 'package:skitracker/ui/setup/checklist.dart';
@@ -17,6 +18,7 @@ import 'package:skitracker/ui/day/run_chart.dart';
 import 'package:skitracker/ui/track/lift_progress_view.dart';
 import 'package:skitracker/ui/track/run_vs_today.dart';
 import 'package:skitracker/ui/track/today_chart.dart';
+import 'package:skitracker/ui/track/today_panel.dart';
 import 'package:skitracker/ui/track_screen.dart';
 import 'package:skitracker/ui/widgets.dart';
 
@@ -241,6 +243,33 @@ void main() {
     expect(find.text('TOP SPEED'), findsOneWidget);
   });
 
+  testWidgets('today has one day link across all three sections, with a separate stopped breakdown', (tester) async {
+    var opens = 0;
+    Future<void> show(DayAnalysis day) => tester.pumpWidget(MaterialApp(
+          theme: buildTheme(),
+          home: Scaffold(body: TodayPanel(day: day, recording: true, onOpen: () => opens++)),
+        ));
+
+    await show(DayAnalysis.empty(0));
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    await tester.tap(find.text('TODAY'));
+    expect(opens, 0);
+
+    final a = dayUntil(SegmentType.lift, 3, fraction: 0.5);
+    await show(DayAnalysis(0, [a], a.stats, a.points.length));
+    await settle(tester);
+    expect(find.byType(SurfaceCard), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    for (final label in ['TODAY', 'RUNS', 'VERTICAL PER RUN', 'HIGHEST']) {
+      await tester.tap(find.text(label));
+    }
+    expect(opens, 4);
+    await tester.tap(find.text('STOPPED'));
+    await settle(tester);
+    expect(find.textContaining('Breaks', findRichText: true), findsOneWidget);
+    expect(opens, 4);
+  });
+
   testWidgets('recording: state, current run, today, and the lift after it', (tester) async {
     final app = await pumpShell(tester);
     final run = dayUntil(SegmentType.run, 1, fraction: 0, extraSeconds: 95);
@@ -447,6 +476,17 @@ void main() {
     for (final s in spans) {
       expect(s.end, greaterThanOrEqualTo(s.start));
     }
+  });
+
+  test('run bars centre on the downhill ribbon and stay clear of long stops', () {
+    final run = Segment(type: SegmentType.run, startIndex: 0, endIndex: 10, startTime: 100, endTime: 1000);
+    expect(runBarTime(run, []), 550);
+    expect(runBarTime(run, [
+      (start: 0, end: 100, lift: true),
+      (start: 110, end: 310, lift: false),
+      (start: 880, end: 980, lift: false),
+      (start: 1100, end: 1500, lift: false),
+    ]), 210);
   });
 
   testWidgets('recording before the first fix does not claim a speed', (tester) async {
