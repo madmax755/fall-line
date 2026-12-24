@@ -1,4 +1,4 @@
-# Fall Line (ski-tracker)
+# Fall Line
 
 Flutter app (Dart package `skitracker`, UI imports `package:material_ui/material_ui.dart`)
 plus a small Node friend server in `server/` (one file, no npm dependencies).
