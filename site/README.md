@@ -109,7 +109,10 @@ That changes the buttons and the small status line under them on every page, the
 it?" answer in the FAQ, `llms.txt` and `llms-full.txt`, and the JSON-LD (`downloadUrl` and `InStock`
 appear only for live stores). Also set `updated` to today's date (it is the sitemap's `lastmod` and
 the pages' `dateModified`). The `note` strings are the few words shown in the status line while a
-store is not live ("Android: <note>, ask to join. iPhone: <note>.").
+store is not live ("Android: <note>. iPhone: <note>."). iOS is listed first. While Android is
+`testing`, its button is outlined ("Request Android beta") and uses `stores.android.betaRequestUrl`
+(a mailto) rather than the Play listing; when it is `live` the button is "Get it on Google Play"
+and uses `stores.android.url`.
 
 ## Keeping the comparison honest
 

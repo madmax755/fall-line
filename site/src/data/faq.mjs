@@ -3,15 +3,15 @@
 // three sentences, and must be true of the app as it is in the repository.
 
 export function faq(ctx) {
-  const { config } = ctx;
+  const { config, esc } = ctx;
   const { ios, android } = config.stores;
   const where = [
-    android.state === 'live'
-      ? `On Android, <a href="${android.url}" rel="noopener">from Google Play</a>.`
-      : `On Android, <a href="${android.testingUrl}" rel="noopener">join the beta on Google Play</a>; it is a closed beta until the public release in early January 2027, so <a href="mailto:${config.email}?subject=Fall%20Line%20Android%20beta">email to be added</a> if Play says it is not available.`,
     ios.state === 'live'
-      ? `On iPhone, <a href="${ios.url}" rel="noopener">from the App Store</a>.`
+      ? `On iPhone, <a href="${esc(ios.url)}" rel="noopener">from the App Store</a>.`
       : `On iPhone it is in App Store review and coming soon.`,
+    android.state === 'live'
+      ? `On Android, <a href="${esc(android.url)}" rel="noopener">from Google Play</a>.`
+      : `On Android, <a href="${esc(android.betaRequestUrl)}">email ${esc(config.email)}</a> to join the closed beta; the public release is in early January 2027.`,
   ].join(' ');
 
   return [
