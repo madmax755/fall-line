@@ -22,10 +22,10 @@ repository under the GPL-3.0 licence.
 
 ## Get the app
 
-| Platform | Status (15 December 2026) | Link |
+| Platform | Status (29 December 2026) | Link |
 | --- | --- | --- |
 | Android (8.0 or later) | **Closed testing on Google Play.** Production release expected around early January 2027 | [Google Play listing](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker) · [beta opt-in](https://play.google.com/apps/testing/com.maxkendall.skitracker) (testers on the closed-test list) |
-| iPhone (iOS 15 or later) | **Submitted to the App Store on 15 December 2026, awaiting Apple's review.** Not downloadable there yet | [App Store](https://apps.apple.com/app/id6847429282) (live once approved) |
+| iPhone (iOS 15 or later) | **Live on the App Store** | [App Store](https://apps.apple.com/app/id6847429282) |
 
 The app is free on both. Package and bundle id: `com.maxkendall.skitracker`. The current status is
 always on [the website](https://falllineapp.co.uk/). If the Play beta says it is not
@@ -145,8 +145,8 @@ rest of this page is for developers and testers.
 
 ## Install (testers and developers)
 
-For most people: Google Play (closed testing until the production release, expected around early
-January 2027) or, once Apple has approved it, the App Store. See [Get the app](#get-the-app) at the
+For most people: the App Store on iPhone, or Google Play on Android (closed testing until the
+production release, expected around early January 2027). See [Get the app](#get-the-app) at the
 top. This section is for testers and developers.
 
 Builds are also published as **GitHub Releases** of this public repo (also reachable from the GitHub
@@ -196,12 +196,11 @@ the same key.
 
 Do a 20-minute test walk with the screen off before relying on it for a ski day.
 
-### iPhone (SideStore, for testers until the App Store release)
+### iPhone (App Store, or SideStore for your own builds)
 
-The app was submitted to the App Store on 15 December 2026 and is awaiting review; once it is
-approved, install it from the [App Store](https://apps.apple.com/app/id6847429282). TestFlight builds
-are uploaded by CI (see [server/README-infra.md](server/README-infra.md)). Until then, or to run a
-build of your own, SideStore works:
+Install Fall Line from the [App Store](https://apps.apple.com/app/id6847429282). TestFlight builds
+are uploaded by CI (see [server/README-infra.md](server/README-infra.md)). To run a build of your
+own, SideStore works:
 
 Each GitHub Release includes an unsigned IPA. Each release also publishes the IPA and an
 [AltStore / SideStore source](https://faq.altstore.io/developers/make-a-source) on the project's
