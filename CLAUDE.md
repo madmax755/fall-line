@@ -6,12 +6,11 @@ README.md describes the app; docs/detection.md how runs and lifts are found.
 
 ## Toolchain
 
-- Flutter 3.50.2. In the cloud environment made for this repo it is on PATH
-  (`/opt/flutter`). If `flutter` is missing:
+- **Local T3 host:** Flutter 3.50.4 (`~/sdks/flutter`), JDK 21 (`~/sdks/java`), and Android SDK (`~/sdks/android`). If `java`, `ANDROID_HOME`, or `flutter` are missing from `PATH`, run `source ~/sdks/env.sh`.
+- **Cloud environment:** Flutter 3.50.2 is on `PATH` (`/opt/flutter`). If `flutter` is missing there:
   `git clone --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git /opt/flutter`
-  and add `/opt/flutter/bin` to PATH.
-- No Android SDK or Xcode here: apps are built by the GitHub **Build** workflow,
-  started by hand by the owner. Do not try to build or sign locally.
+  and add `/opt/flutter/bin` to `PATH`.
+- **Signed phone builds:** Xcode is unavailable on Linux, and official signed Android/iOS releases are built by the GitHub **Build** workflow (started by hand by the owner). Local debug/test checks are fine; do not try to sign release builds locally.
 
 ## Commands
 
@@ -44,7 +43,7 @@ which `tool/shots.sh` does. Look at the PNG before calling a UI change done.
 
 ## Getting work to users
 
-- Work on the branch the session names. A green **Tests** run on a
+- Work on the branch the session names (in a dedicated git worktree). A green **Tests** run on a
   `claude/**` branch merges it into `main` through a pull request the
   workflow opens itself, and deploys the server if `server/` changed.
 - That merge is skipped, not forced, when the branch conflicts with `main`.
