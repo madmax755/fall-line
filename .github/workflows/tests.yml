@@ -55,21 +55,21 @@ jobs:
       - uses: ./.github/actions/setup-flutter
       - run: flutter analyze
 
-  # Eight shards: the suite is ~8 minutes on one runner, and a single slow
-  # file still gates a shard, so more than eight buys little. fail-fast is
-  # off so one failing shard does not hide the others.
+  # Sixteen shards: Flutter assigns whole files, so eight shards still piled
+  # several slow files onto one runner (~4.5 min). fail-fast is off so one
+  # failing shard does not hide the others.
   flutter-test:
-    name: Flutter tests ${{ matrix.shard }}/8
+    name: Flutter tests ${{ matrix.shard }}/16
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
-      - run: flutter test --concurrency=4 --total-shards=8 --shard-index=${{ matrix.shard }}
+      - run: flutter test --concurrency=4 --total-shards=16 --shard-index=${{ matrix.shard }}
 
   flutter:
     name: Flutter (analyze + tests)

@@ -175,7 +175,7 @@ built the IPA too.
 
 | Workflow | Trigger | Concurrency group |
 |----------|---------|-------------------|
-| **Tests** (`.github/workflows/tests.yml`): flutter analyze, 8 Flutter test shards, server tests, merge `claude/**` into `main`, deploy server after such a merge | pushes to `main` / `claude/**`, PRs, manual; skipped for docs-only changes (`docs/**`, `**/*.md`) | `ski-tracker-tests-<pr or ref>`, newer runs cancel older ones |
+| **Tests** (`.github/workflows/tests.yml`): flutter analyze, 16 Flutter test shards, server tests, merge `claude/**` into `main`, deploy server after such a merge | pushes to `main` / `claude/**`, PRs, manual; skipped for docs-only changes (`docs/**`, `**/*.md`) | `ski-tracker-tests-<pr or ref>`, newer runs cancel older ones |
 | **Build** (`.github/workflows/ios.yml`): prepare, android, server, Release, Play, start iOS, all on `ski-tracker-linux` | manual `workflow_dispatch` (inputs `bump`, `tag`, `platforms`, `publish`), GitHub Release `published` | `ski-tracker-build-release` |
 | **iOS release** (`.github/workflows/ios-release.yml`): iOS IPA on `macos-latest`, attach to Release, publish SideStore feed | only `workflow_dispatch` (started by Build or by hand) | `ski-tracker-ios-release` |
 | **iOS TestFlight** (`.github/workflows/ios-testflight.yml`): signed IPA on `macos-latest`, upload to App Store Connect / TestFlight | only `workflow_dispatch` (started by Build or by hand; inputs `tag`, `upload`) | `ski-tracker-ios-testflight` |
