@@ -19,13 +19,15 @@ name: Tests
 # also deploys the server, because a merge made with GITHUB_TOKEN does not
 # start the Deploy server workflow.
 #
-# The repo is public, so pull requests from forks must never run on the
-# self-hosted runners: the test jobs skip them (see the job-level if), and fork
-# pull request workflows need a maintainer's approval before they run at all.
+# The repo is public, so standard GitHub-hosted runners are free. Analyze,
+# Flutter test shards and server tests run there so they can fan out; the
+# self-hosted runners stay for merge/deploy jobs that need this repo's boxes.
+# Fork pull request workflows still need a maintainer's approval before they
+# run at all, and they never receive repository secrets.
 #
-# Flutter and server tests run on the repo-scoped self-hosted runners on
-# action-runner (label ski-tracker-linux), which do not use GitHub-hosted
-# minutes. No job here uses a GitHub-hosted runner.
+# main still requires the check names "Flutter (analyze + tests)" and
+# "Server tests". Analyze and the shards report under other names; the
+# aggregator job keeps the required Flutter name.
 on:
   push:
     branches: [main, "claude/**"]
@@ -44,33 +46,57 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  flutter:
-    name: Flutter (analyze + tests)
-    # Never run fork pull requests on the self-hosted runners (public repo).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, ski-tracker-linux]
-    timeout-minutes: 30
+  flutter-analyze:
+    name: Flutter analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - run: flutter analyze
 
-      - name: Check preinstalled toolchain
+  # Eight shards: the suite is ~8 minutes on one runner, and a single slow
+  # file still gates a shard, so more than eight buys little. fail-fast is
+  # off so one failing shard does not hide the others.
+  flutter-test:
+    name: Flutter tests ${{ matrix.shard }}/8
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+      - run: flutter test --concurrency=4 --total-shards=8 --shard-index=${{ matrix.shard }}
+
+  flutter:
+    name: Flutter (analyze + tests)
+    needs: [flutter-analyze, flutter-test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require analyze and every test shard
+        env:
+          ANALYZE: ${{ needs.flutter-analyze.result }}
+          TESTS: ${{ needs.flutter-test.result }}
         run: |
           set -euo pipefail
-          flutter --version
-
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test --concurrency=4
+          echo "analyze=$ANALYZE tests=$TESTS"
+          if [[ "$ANALYZE" != "success" || "$TESTS" != "success" ]]; then
+            echo "::error::Flutter analyze or a test shard did not pass."
+            exit 1
+          fi
 
   server:
     name: Server tests
-    # Never run fork pull requests on the self-hosted runners (public repo).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, ski-tracker-linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: /usr/bin/node --test server/test/*.test.js
+      - run: node --test server/test/*.test.js
 
   merge-to-main:
     name: Merge claude branch into main

@@ -357,7 +357,7 @@ the **Tests** workflow (`.github/workflows/tests.yml`): `flutter analyze`, `flut
 server tests. Docs-only changes (`docs/`, `*.md`) skip it, and a newer push to the same branch or
 pull request cancels the older test run. Builds and releases only happen when asked.
 
-CI: the Flutter and server tests, and the Android release builds, run on self-hosted runners on the `action-runner` box (`ski-tracker-linux`), which do not use GitHub-hosted minutes. The iOS IPA builds on GitHub's macOS runners, only for releases. Server deploys and the SideStore source publish stay on server1. See [server/README-infra.md](server/README-infra.md).
+CI: Flutter analyze, the Flutter test shards and the server tests run on GitHub-hosted `ubuntu-latest` (free on this public repo) so they can run in parallel. Android release builds stay on the self-hosted `action-runner` box (`ski-tracker-linux`). The iOS IPA builds on GitHub's macOS runners, only for releases. Server deploys and the SideStore source publish stay on server1. See [server/README-infra.md](server/README-infra.md).
 
 **Releases (manual).** To cut a release, run the **Build** workflow (`.github/workflows/ios.yml`):
 
