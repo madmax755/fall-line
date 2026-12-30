@@ -1,5 +1,7 @@
-import { appNode, esc, icon } from '../layout.mjs';
+import { appNode, esc, faqNode, icon } from '../layout.mjs';
 import { faq } from '../data/faq.mjs';
+
+const quickAnswers = (ctx) => faq(ctx).filter(({ home }) => home).map(({ q, a }) => [q, a]);
 
 // What we sell, in this order: tracking, offline maps, directions, friends.
 // Free comes after them, as the bonus.
@@ -17,19 +19,17 @@ const FEATURES = [
 
 export default {
   path: '/',
-  title: 'Fall Line: Ski Tracker | The best ski tracker, and it\'s free',
-  ogTitle: 'Fall Line: the best ski tracker. And it\'s free.',
-  description: 'The best ski tracker for Android and iPhone: automatic run and lift tracking, offline piste maps, directions and friends on the map. And it\'s free. No ads.',
+  title: 'Fall Line | The best ski tracker app, and it’s free',
+  description: 'Automatic run and lift tracking, offline piste maps, directions and friends on the map. Fall Line is a free ski tracker. No ads, no sign-up needed.',
   preloadShot: 'track',
-  jsonld: (ctx) => [appNode(ctx.config, ctx)],
+  jsonld: (ctx, page) => [appNode(ctx.config, ctx), faqNode(ctx, page, quickAnswers(ctx))],
   body: (ctx) => {
     const { shot, storeButtons, config } = ctx;
-    const teaser = faq(ctx).filter((i) => i.home);
     return `
 <section class="hero">
 <div class="wrap">
 <div>
-<h1>The <em>best</em> ski tracker.</h1>
+<h1>The <em>best</em> ski tracker app.</h1>
 <p class="lede">Accurate automatic run and lift tracking. Offline piste maps for resorts worldwide. Directions by piste and lift. Your friends on the map.</p>
 <p class="free-badge"><strong>And it's free.</strong> No ads, no account needed.</p>
 ${storeButtons()}
@@ -44,7 +44,7 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <div>
 <p class="eyebrow">${eyebrow}</p>
 <h2>${h}</h2>
-<p>${p}</p>${pills ? `\n<ul class="pills">${pills.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}${img === 'friends' ? '\n<p><a class="more" href="/ski-with-friends-location-sharing/">How friend groups work ' + icon('arrow') + '</a></p>' : ''}
+<p>${p}</p>${pills ? `\n<ul class="pills">${pills.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}${img === 'friends' ? '\n<p><a class="more" href="/ski-with-friends-location-sharing/">How ski location sharing works ' + icon('arrow') + '</a></p>' : ''}
 </div>
 <div class="stage">${shot(img)}</div>
 </div>`).join('\n')}
@@ -56,7 +56,7 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <div class="section-head">
 <p class="eyebrow">The price</p>
 <h2>And it's free.</h2>
-<p>All of it. Nothing to sell you.</p>
+<p>A free ski tracker with every feature included.</p>
 </div>
 <ul class="trio">
 <li>${icon('tag')}<h3>No subscription</h3><p>No paid tier, no subscriptions, and no locked features.</p></li>
@@ -100,10 +100,10 @@ ${FEATURES.map(([img, eyebrow, h, p, pills]) => `<div class="feature">
 <p class="eyebrow">Questions</p>
 <h2>Quick answers</h2>
 </div>
-<div class="faq-teaser">
-${teaser.map((i) => `<details><summary>${i.q}</summary>${i.a}</details>`).join('\n')}
+<div class="faq-teaser" id="faq">
+${quickAnswers(ctx).map(([q, a]) => `<details><summary>${q}</summary>${a}</details>`).join('\n')}
 </div>
-<p><a class="more" href="/faq/">All questions ${icon('arrow')}</a> &nbsp; <a class="more" href="/how-to-track-skiing-with-your-phone/">Tracking guide ${icon('arrow')}</a></p>
+<p><a class="more" href="/faq/">Fall Line FAQ ${icon('arrow')}</a> &nbsp; <a class="more" href="/how-to-track-skiing-with-your-phone/">How to track skiing with your phone ${icon('arrow')}</a></p>
 </div>
 </section>
 `;

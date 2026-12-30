@@ -14,7 +14,7 @@ export default {
   path: '/how-to-track-skiing-with-your-phone/',
   guide: true,
   crumb: 'Tracking guide',
-  title: 'How to track skiing with your phone: GPS, battery and offline maps',
+  title: 'How to track skiing with your phone: GPS and offline maps',
   h1: 'How to track skiing with your phone',
   description: 'Seven steps to record a full ski day from your pocket, with short tips on battery and cold, aeroplane mode, offline maps and how runs and lifts are detected.',
   jsonld: (ctx, page) => [
@@ -51,7 +51,7 @@ ${ctx.figure('track')}
 <ul class="ticks">
 <li><strong>GPS needs no signal and no data.</strong> It works in aeroplane mode on current iPhones and most Android phones.</li>
 <li><strong>Saved maps and directions work offline.</strong></li>
-<li><strong>Only three things need data:</strong> friends' positions, weather and lift status.</li>
+<li><strong>Live friend positions, weather and lift status need data.</strong></li>
 </ul>
 
 <h2 id="background">If a recording stops early</h2>
