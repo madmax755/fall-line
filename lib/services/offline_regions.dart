@@ -204,6 +204,8 @@ class OfflineRegions extends ChangeNotifier {
   /// (kept for another region, or fetched while browsing) are not it.
   bool _legacyDismissed = false;
   Future<void>? _loading;
+  bool _cancelled = false;
+  bool _disposed = false;
 
   /// Whether a download fetches base map tiles from [baseUrl].
   bool storesBaseFrom(String baseUrl) => allowsBulkBaseTiles(baseUrl);
@@ -258,7 +260,7 @@ class OfflineRegions extends ChangeNotifier {
     }
     await _detectLegacyTiles();
     await verify();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   /// A region marked complete whose tiles are gone is shown as incomplete, so
@@ -286,7 +288,7 @@ class OfflineRegions extends ChangeNotifier {
     }
     if (!changed) return;
     await _save();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   /// Tiles fetched by the old "Download Three Valleys" have no region record.
@@ -374,7 +376,7 @@ class OfflineRegions extends ChangeNotifier {
   /// Download a new region. Returns it (possibly incomplete, see [lastError]).
   Future<OfflineRegion?> download(String name, GeoBounds bounds, RegionDetail detail) async {
     await load();
-    if (isDownloading || downloader.isRunning) return null;
+    if (_disposed || isDownloading || downloader.isRunning) return null;
     final region = OfflineRegion(
       id: 'r${DateTime.now().millisecondsSinceEpoch}',
       name: name.trim().isEmpty ? 'Offline area' : name.trim(),
@@ -389,17 +391,21 @@ class OfflineRegions extends ChangeNotifier {
     );
     _saved.add(region);
     await _save();
+    if (_disposed) return null;
     return _run(region);
   }
 
   /// Fetch whatever [region] still lacks.
   Future<OfflineRegion?> resume(OfflineRegion region) async {
     await load();
-    if (isDownloading || downloader.isRunning || region.isLegacy) return null;
+    if (_disposed || isDownloading || downloader.isRunning || region.isLegacy) return null;
     return _run(region);
   }
 
-  void cancel() => downloader.cancel();
+  void cancel() {
+    if (isDownloading) _cancelled = true;
+    downloader.cancel();
+  }
 
   Future<OfflineRegion> _run(OfflineRegion region) async {
     // A region begun when the base map still came from OpenStreetMap's own
@@ -414,6 +420,7 @@ class OfflineRegions extends ChangeNotifier {
     // base map is not part of a download.
     if (region.base && !storesBaseFrom(region.baseUrl)) region = region.copyWith(base: false);
     activeId = region.id;
+    _cancelled = false;
     lastError = null;
     bool hasPistes() {
       final c = pistes.countsOf(region.id);
@@ -435,21 +442,28 @@ class OfflineRegions extends ChangeNotifier {
           lastError = 'Piste and lift data could not be fetched (${_plain(e)}).';
         }
       }
-      phase = 'Map tiles';
-      notifyListeners();
-      final layers = {
-        baseLayerName: DownloadLayer(baseLayerName, region.baseUrl),
-        terrainLayerName: const DownloadLayer(terrainLayerName, terrainTileUrl),
-      };
-      final jobs = <TileJob>[
-        for (final e in region.tiles().entries)
-          for (final t in e.value) (layer: layers[e.key]!, tile: t),
-      ]..sort((a, b) => a.tile.z.compareTo(b.tile.z)); // overview first: a stopped download is still useful
-      await downloader.downloadJobs(jobs);
-      final pr = downloader.progress;
-      final tilesOk = !pr.cancelled && pr.failed == 0 && pr.done == pr.total;
+      if (!_cancelled) {
+        phase = 'Map tiles';
+        notifyListeners();
+      }
+      // A stop while the pistes were still being saved must carry into the tile phase.
+      DownloadProgress? pr;
+      if (!_cancelled) {
+        final layers = {
+          baseLayerName: DownloadLayer(baseLayerName, region.baseUrl),
+          terrainLayerName: const DownloadLayer(terrainLayerName, terrainTileUrl),
+        };
+        final jobs = <TileJob>[
+          for (final e in region.tiles().entries)
+            for (final t in e.value) (layer: layers[e.key]!, tile: t),
+        ]..sort((a, b) => a.tile.z.compareTo(b.tile.z)); // overview first: a stopped download is still useful
+        await downloader.downloadJobs(jobs);
+        pr = downloader.progress;
+      }
+      final failures = pr?.failed ?? 0;
+      final tilesOk = pr != null && !pr.cancelled && failures == 0 && pr.done == pr.total;
       if (!tilesOk) {
-        final what = pr.failed > 0 ? '${pr.failed} map tiles could not be fetched' : 'Stopped';
+        final what = failures > 0 ? '$failures map tiles could not be fetched' : 'Stopped';
         lastError = [?lastError, '$what. Resume to fetch the rest.'].join(' ');
       }
       final done = region.copyWith(complete: pistesOk && tilesOk);
@@ -460,7 +474,7 @@ class OfflineRegions extends ChangeNotifier {
     } finally {
       activeId = null;
       phase = '';
-      notifyListeners();
+      _notifyIfAlive();
     }
   }
 
@@ -469,7 +483,7 @@ class OfflineRegions extends ChangeNotifier {
     if (i < 0 || name.trim().isEmpty) return;
     _saved[i] = region.copyWith(name: name.trim());
     await _save();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   /// Remove [region]: its piste data and every tile no other region needs.
@@ -492,7 +506,7 @@ class OfflineRegions extends ChangeNotifier {
     }
     await pistes.removeRegion(region.id);
     await _save();
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   static String _plain(Object e) {
@@ -501,8 +515,14 @@ class OfflineRegions extends ChangeNotifier {
     return s.length > 80 ? '${s.substring(0, 80)}…' : s;
   }
 
+  void _notifyIfAlive() {
+    if (!_disposed) notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    if (isDownloading) cancel();
     downloader.removeListener(notifyListeners);
     pistes.removeListener(notifyListeners);
     super.dispose();

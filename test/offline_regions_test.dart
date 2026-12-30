@@ -397,6 +397,25 @@ void main() {
     expect(overpassCalls, 1); // not fetched twice
   });
 
+  test('stopping during the piste fetch saves a resumable region without fetching map tiles', () async {
+    final regions = makeRegions();
+    pistes.client = MockClient((_) async {
+      regions.cancel();
+      return http.Response.bytes(utf8.encode(overpassBody()), 200);
+    });
+
+    final stopped = (await regions.download('Les Menuires', _menuires, RegionDetail.standard))!;
+    expect(stopped.complete, isFalse);
+    expect(regions.isDownloading, isFalse);
+    expect(regions.lastError, 'Stopped. Resume to fetch the rest.');
+    expect(pistes.countsOf(stopped.id), (pistes: 2, lifts: 1));
+    expect(tiles.fetched, isEmpty);
+
+    final resumed = (await regions.resume(stopped))!;
+    expect(resumed.complete, isTrue);
+    expect(tiles.fetched, isNotEmpty);
+  });
+
   test('stop keeps what was fetched; a failed piste request is retried on resume', () async {
     final regions = makeRegions();
     pistes.client = MockClient((_) async => http.Response('busy', 504));
