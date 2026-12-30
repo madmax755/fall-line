@@ -1,0 +1,21 @@
+name: Set up Flutter
+description: Install the pinned Flutter SDK and fetch packages. Used by GitHub-hosted test jobs.
+
+inputs:
+  flutter-version:
+    description: Flutter version to install
+    required: false
+    default: "3.50.2"
+
+runs:
+  using: composite
+  steps:
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: ${{ inputs.flutter-version }}
+        cache: true
+
+    - name: Fetch packages
+      shell: bash
+      run: flutter pub get

@@ -128,10 +128,12 @@ The directory is writable only by `ski-tracker-gha`. Do not point `/ios/` at `/o
 
 | Job | Where | Labels |
 |------|--------|--------|
-| Every **Build** job: Version and plan, Android tests + APK, server tests, GitHub Release, Google Play internal track, Start iOS build | `action-runner` (100.92.207.53), user `ski-tracker-runner`, two runners: `ski-tracker-linux-1` and `ski-tracker-linux-2` | `self-hosted`, `Linux`, `X64`, `ski-tracker-linux` |
+| **Tests**: Flutter analyze, Flutter test shards, server tests, and the required-check aggregator | GitHub-hosted `ubuntu-latest` (free on this public repo) | (GitHub-hosted) |
+| **Tests**: merge `claude/**` into `main` | `action-runner` (`ski-tracker-linux`) | `self-hosted`, `Linux`, `X64`, `ski-tracker-linux` |
+| Every **Build** job: Version and plan, Android AAB, GitHub Release, Google Play internal track, Start iOS build | `action-runner` (100.92.207.53), user `ski-tracker-runner`, two runners: `ski-tracker-linux-1` and `ski-tracker-linux-2` | `self-hosted`, `Linux`, `X64`, `ski-tracker-linux` |
 | iOS unsigned IPA (separate **iOS release** workflow) | GitHub-hosted `macos-latest` | (GitHub-hosted) |
 | iOS signed IPA to TestFlight (separate **iOS TestFlight** workflow) | GitHub-hosted `macos-latest` | (GitHub-hosted) |
-| Deploy server, publish SideStore source | `server1`, user `ski-tracker-gha` | `self-hosted`, `server1`, `ski-tracker` |
+| Deploy server, publish SideStore source, deploy server after a `claude/**` merge | `server1`, user `ski-tracker-gha` | `self-hosted`, `server1`, `ski-tracker` |
 
 Since 8 Dec 2026 all Build jobs except the macOS iOS IPA (which is in the separate **iOS release**
 workflow) run on `ski-tracker-linux`. Until then the small plan, Release, Play and Start iOS jobs
@@ -173,7 +175,7 @@ built the IPA too.
 
 | Workflow | Trigger | Concurrency group |
 |----------|---------|-------------------|
-| **Tests** (`.github/workflows/tests.yml`): flutter analyze + test, server tests, merge `claude/**` into `main`, deploy server after such a merge | pushes to `main` / `claude/**`, PRs, manual; skipped for docs-only changes (`docs/**`, `**/*.md`) | `ski-tracker-tests-<pr or ref>`, newer runs cancel older ones |
+| **Tests** (`.github/workflows/tests.yml`): flutter analyze, 16 Flutter test shards, server tests, merge `claude/**` into `main`, deploy server after such a merge | pushes to `main` / `claude/**`, PRs, manual; skipped for docs-only changes (`docs/**`, `**/*.md`) | `ski-tracker-tests-<pr or ref>`, newer runs cancel older ones |
 | **Build** (`.github/workflows/ios.yml`): prepare, android, server, Release, Play, start iOS, all on `ski-tracker-linux` | manual `workflow_dispatch` (inputs `bump`, `tag`, `platforms`, `publish`), GitHub Release `published` | `ski-tracker-build-release` |
 | **iOS release** (`.github/workflows/ios-release.yml`): iOS IPA on `macos-latest`, attach to Release, publish SideStore feed | only `workflow_dispatch` (started by Build or by hand) | `ski-tracker-ios-release` |
 | **iOS TestFlight** (`.github/workflows/ios-testflight.yml`): signed IPA on `macos-latest`, upload to App Store Connect / TestFlight | only `workflow_dispatch` (started by Build or by hand; inputs `tag`, `upload`) | `ski-tracker-ios-testflight` |
