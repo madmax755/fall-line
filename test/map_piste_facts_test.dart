@@ -40,8 +40,21 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     tiles = OfflineTiles(dir);
     final a = s.app;
-    useApp(App.forTesting(a.settings, a.db, a.tracking, a.friends, tiles, a.downloader, a.pistes,
-        slopeStatus: a.slopeStatus, ratings: a.ratings, weather: a.weather, health: a.health));
+    useApp(
+      App.forTesting(
+        a.settings,
+        a.db,
+        a.tracking,
+        a.friends,
+        tiles,
+        a.downloader,
+        a.pistes,
+        slopeStatus: a.slopeStatus,
+        ratings: a.ratings,
+        weather: a.weather,
+        health: a.health,
+      ),
+    );
     await MapPrefs.instance.reset();
     MapPrefs.instance
       ..lastCenter = _menuires
@@ -50,88 +63,169 @@ void main() {
     return s;
   }
 
-  /// Elevation tiles at zoom 12 around both ends of [chain]: a slope falling
-  /// three metres a pixel to the south.
+  /// Elevation tiles at zoom 12 covering [chain], plus a one-tile margin so
+  /// the map's relief layer does not fetch neighbours the test never stored.
+  /// Heights fall three metres a pixel to the south.
   void storeTerrain(PisteChain chain) {
-    for (final (lat, lon) in [(chain.startLat, chain.startLon), (chain.endLat, chain.endLon)]) {
+    int minX = 1 << 30, minY = 1 << 30, maxX = 0, maxY = 0;
+    void consider(double lat, double lon) {
       final t = terrainPixel(lat, lon, 12).tile;
-      final f = tiles.fileFor(terrainLayerName, t.z, t.x, t.y);
-      f.parent.createSync(recursive: true);
-      f.writeAsBytesSync(terrariumPng(256, 256, (x, y) => 4000 - (t.y * 256 + y - 1467 * 256) * 3.0));
+      if (t.x < minX) minX = t.x;
+      if (t.y < minY) minY = t.y;
+      if (t.x > maxX) maxX = t.x;
+      if (t.y > maxY) maxY = t.y;
+    }
+
+    for (final piece in chain.pieces) {
+      final coords = piece.way.coords;
+      for (int i = piece.first; i <= piece.last; i++) {
+        consider(coords[i * 2], coords[i * 2 + 1]);
+      }
+    }
+
+    for (int x = minX - 1; x <= maxX + 1; x++) {
+      for (int y = minY - 1; y <= maxY + 1; y++) {
+        final f = tiles.fileFor(terrainLayerName, 12, x, y);
+        f.parent.createSync(recursive: true);
+        f.writeAsBytesSync(
+          terrariumPng(
+            256,
+            256,
+            (px, py) => 4000 - (y * 256 + py - 1467 * 256) * 3.0,
+          ),
+        );
+      }
     }
   }
 
   Future<void> settle(WidgetTester tester) async {
     for (int i = 0; i < 20; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
 
-  Future<void> tapWay(WidgetTester tester, MapController controller, MapWay w) async {
+  Future<void> tapWay(
+    WidgetTester tester,
+    MapController controller,
+    MapWay w,
+  ) async {
     final mid = (w.pointCount ~/ 2) * 2;
-    final at = controller.camera.latLngToScreenOffset(LatLng(w.coords[mid], w.coords[mid + 1]));
+    final at = controller.camera.latLngToScreenOffset(
+      LatLng(w.coords[mid], w.coords[mid + 1]),
+    );
     await tester.tapAt(at + tester.getTopLeft(find.byType(SkiMap)));
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  MapInfoCard card(WidgetTester tester) => tester.widget<MapInfoCard>(find.byType(MapInfoCard));
+  MapInfoCard card(WidgetTester tester) =>
+      tester.widget<MapInfoCard>(find.byType(MapInfoCard));
   String detail(WidgetTester tester) => card(tester).facts.join(' · ');
 
-  testWidgets('a piece of a piste gives the whole piste, and its drop once the relief is stored', (tester) async {
-    final s = await makeApp(tester);
-    final controller = MapController();
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(inApp(MaterialApp(
-        theme: buildTheme(),
-        home: Scaffold(body: SkiMap(controller: controller, initialCenter: _menuires, initialZoom: 14.4)))));
-    await tester.pump(const Duration(milliseconds: 300));
-    final index = s.app.pistes.index!;
-    // A short piece of Bettex, alone under the finger.
-    final piece = index.ways.firstWhere((w) {
-      if (w is! Piste || w.name != 'Bettex' || w.isArea || w.pointCount < 4) return false;
-      final length = polylineLengthM(w.coords);
-      if (length > 600) return false;
-      final mid = (w.pointCount ~/ 2) * 2;
-      final lat = w.coords[mid], lon = w.coords[mid + 1];
-      return index.nearest(lat, lon, MapWayKind.lift, maxDistanceM: 80) == null &&
-          identical(index.nearest(lat, lon, MapWayKind.piste, maxDistanceM: 30, namedOnly: false), w);
-    });
-    final chain = PisteChains.of(index).chainFor(piece);
-    expect(chain.pieces.length, greaterThan(5));
-    expect(chain.lengthM, greaterThan(2 * polylineLengthM(piece.coords)));
+  testWidgets(
+    'a piece of a piste gives the whole piste, and its drop once the relief is stored',
+    (tester) async {
+      final s = await makeApp(tester);
+      final controller = MapController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        inApp(
+          MaterialApp(
+            theme: buildTheme(),
+            home: Scaffold(
+              body: SkiMap(
+                controller: controller,
+                initialCenter: _menuires,
+                initialZoom: 14.4,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final index = s.app.pistes.index!;
+      // A short piece of Bettex, alone under the finger.
+      final piece = index.ways.firstWhere((w) {
+        if (w is! Piste || w.name != 'Bettex' || w.isArea || w.pointCount < 4)
+          return false;
+        final length = polylineLengthM(w.coords);
+        if (length > 600) return false;
+        final mid = (w.pointCount ~/ 2) * 2;
+        final lat = w.coords[mid], lon = w.coords[mid + 1];
+        return index.nearest(lat, lon, MapWayKind.lift, maxDistanceM: 80) ==
+                null &&
+            identical(
+              index.nearest(
+                lat,
+                lon,
+                MapWayKind.piste,
+                maxDistanceM: 30,
+                namedOnly: false,
+              ),
+              w,
+            );
+      });
+      final chain = PisteChains.of(index).chainFor(piece);
+      expect(chain.pieces.length, greaterThan(5));
+      expect(chain.lengthM, greaterThan(2 * polylineLengthM(piece.coords)));
 
-    await tapWay(tester, controller, piece);
-    await settle(tester);
-    // No relief stored: the length alone, nothing made up.
-    expect(card(tester).kind, 'Blue piste');
-    expect(detail(tester), 'Length 2.9 km');
+      await tapWay(tester, controller, piece);
+      await settle(tester);
+      // No relief stored: the length alone, nothing made up.
+      expect(card(tester).kind, 'Blue piste');
+      expect(detail(tester), 'Length 2.9 km');
 
-    storeTerrain(chain);
-    final expected = await tester.runAsync(() => TerrainHeights(tiles).verticalOf(chain));
-    expect(expected, greaterThan(100));
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pump();
-    await tapWay(tester, controller, piece);
-    await settle(tester);
-    expect(detail(tester), wayFacts(lift: false, lengthM: chain.lengthM, verticalM: expected).join(' · '));
-    expect(detail(tester), matches(RegExp(r'^Length 2\.9 km · Vertical \d+ m · Avg slope \d+%$')));
-    // With its profile, top to bottom.
-    final profile = card(tester).profile!;
-    expect(profile.heightM.first - profile.heightM.last, closeTo(expected!, 15));
-    expect(find.byType(HeightProfileStrip), findsOneWidget);
-    expect(tiles.missing.where((m) => m.contains('/$terrainLayerName/')), isEmpty);
+      storeTerrain(chain);
+      final expected = await tester.runAsync(
+        () => TerrainHeights(tiles).verticalOf(chain),
+      );
+      expect(expected, greaterThan(100));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pump();
+      await tapWay(tester, controller, piece);
+      await settle(tester);
+      expect(
+        detail(tester),
+        wayFacts(
+          lift: false,
+          lengthM: chain.lengthM,
+          verticalM: expected,
+        ).join(' · '),
+      );
+      expect(
+        detail(tester),
+        matches(RegExp(r'^Length 2\.9 km · Vertical \d+ m · Avg slope \d+%$')),
+      );
+      // With its profile, top to bottom.
+      final profile = card(tester).profile!;
+      expect(
+        profile.heightM.first - profile.heightM.last,
+        closeTo(expected!, 15),
+      );
+      expect(find.byType(HeightProfileStrip), findsOneWidget);
+      expect(
+        tiles.missing.where((m) => m.contains('/$terrainLayerName/')),
+        isEmpty,
+      );
 
-    // A lift: its own length and climb.
-    final lift = index.ways.firstWhere((w) => w is Lift && w.name == 'Bettex');
-    storeTerrain(PisteChains.of(index).chainFor(lift));
-    // The card, with its profile now, covers the lift.
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pump();
-    await tapWay(tester, controller, lift);
-    await settle(tester);
-    expect(card(tester).kind, 'Chairlift');
-    expect(detail(tester), matches(RegExp(r'^Length 1\.7 km · Climb \d+ m$')));
-    expect(tester.takeException(), isNull);
-  });
+      // A lift: its own length and climb.
+      final lift = index.ways.firstWhere(
+        (w) => w is Lift && w.name == 'Bettex',
+      );
+      storeTerrain(PisteChains.of(index).chainFor(lift));
+      // The card, with its profile now, covers the lift.
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pump();
+      await tapWay(tester, controller, lift);
+      await settle(tester);
+      expect(card(tester).kind, 'Chairlift');
+      expect(
+        detail(tester),
+        matches(RegExp(r'^Length 1\.7 km · Climb \d+ m$')),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

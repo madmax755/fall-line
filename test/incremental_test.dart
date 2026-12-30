@@ -54,8 +54,9 @@ void main() {
       if (i % 20 == 0) {
         inc.update();
         if (i > pts.length ~/ 3) {
-          if (inc.liveWindowLength > maxWindowLate)
+          if (inc.liveWindowLength > maxWindowLate) {
             maxWindowLate = inc.liveWindowLength;
+          }
         }
       }
     }
@@ -229,8 +230,9 @@ void main() {
         inc.add(pts[i]);
         if (i % 20 == 0) {
           inc.update();
-          if (i > pts.length ~/ 3 && inc.liveWindowLength > maxWindowLate)
+          if (i > pts.length ~/ 3 && inc.liveWindowLength > maxWindowLate) {
             maxWindowLate = inc.liveWindowLength;
+          }
         }
       }
       expectSameAnalysis(inc.update(), classifier.analyze(pts, lines: lines));
@@ -248,8 +250,10 @@ void main() {
         onLines.add(long[i]);
         if (i % 20 == 0) {
           onLines.update();
-          if (i > long.length ~/ 3 && onLines.liveWindowLength > maxWindowLate)
+          if (i > long.length ~/ 3 &&
+              onLines.liveWindowLength > maxWindowLate) {
             maxWindowLate = onLines.liveWindowLength;
+          }
         }
       }
       final full = classifier.analyze(long, lines: dayLines());
