@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,7 @@ import 'package:skitracker/core/pistes.dart';
 import 'package:skitracker/core/tile_math.dart';
 import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
+import 'package:skitracker/services/auto_region.dart';
 import 'package:skitracker/services/offline_regions.dart';
 import 'package:skitracker/ui/map/camera.dart';
 import 'package:skitracker/ui/map/chrome.dart';
@@ -390,33 +392,64 @@ void main() {
       MapPrefs.instance.lastCenter = here;
       final pistes = s.app.pistes;
       final regions = OfflineRegions.of(s.app);
+      final auto = AutoRegion.of(s.app);
       final whistler = jsonDecode(File('test/fixtures/resort_lines.json').readAsStringSync())['Whistler'];
+      final focus = ValueNotifier<String?>(null);
+      addTearDown(focus.dispose);
+
+      // Keep the retry, off-thread decoding and file I/O on the same clock.
+      // Wait for the service transitions before advancing the scenario.
       await tester.runAsync(() async {
         await pistes.load();
         await regions.load();
+        final initialCheck = Completer<void>();
+        final releaseTile = Completer<void>();
+        final started = Completer<void>();
+        final stopped = Completer<void>();
+        void onAuto() {
+          if (auto.busy) return;
+          if (!initialCheck.isCompleted) initialCheck.complete();
+          if (started.isCompleted && !stopped.isCompleted) stopped.complete();
+        }
+
+        void onDownload() {
+          if (regions.downloader.isRunning && !started.isCompleted) started.complete();
+        }
+
+        var requests = 0;
+        pistes.serverUrl = () => 'https://friends.example.org';
+        pistes.client = MockClient((req) async {
+          if (req.url.path != '/api/pistes/9/81/173') return http.Response('{"ways":[]}', 200);
+          requests++;
+          if (requests == 1) return http.Response('queued', 202, headers: {'retry-after': '2'});
+          await releaseTile.future;
+          return http.Response.bytes(utf8.encode(jsonEncode(whistler)), 200);
+        });
+        auto.addListener(onAuto);
+        regions.downloader.addListener(onDownload);
+        try {
+          await show(tester, Scaffold(body: MapScreen(focusMember: focus)));
+          await initialCheck.future;
+          expect(pistes.pendingAt(here.latitude, here.longitude), isTrue);
+          expect(regions.regions, isEmpty);
+
+          releaseTile.complete();
+          await started.future;
+          expect(requests, 2);
+          expect(pistes.covers(here.latitude, here.longitude), isTrue);
+          expect(regions.regions.single.bounds.contains(here.latitude, here.longitude), isTrue);
+          regions.cancel();
+          await stopped.future;
+          expect(regions.isDownloading, isFalse);
+          expect(regions.downloader.progress.cancelled, isTrue);
+        } finally {
+          regions.cancel();
+          regions.downloader.removeListener(onDownload);
+          auto.removeListener(onAuto);
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
       });
-      var requests = 0;
-      pistes.serverUrl = () => 'https://friends.example.org';
-      pistes.client = MockClient((req) async {
-        if (req.url.path != '/api/pistes/9/81/173') return http.Response('{"ways":[]}', 200);
-        requests++;
-        if (requests == 1) return http.Response('queued', 202, headers: {'retry-after': '2'});
-        return http.Response.bytes(utf8.encode(jsonEncode(whistler)), 200);
-      });
-      final focus = ValueNotifier<String?>(null);
-      addTearDown(focus.dispose);
-      await show(tester, Scaffold(body: MapScreen(focusMember: focus)));
-      await tester.pump(const Duration(seconds: 1));
-      expect(pistes.pendingAt(here.latitude, here.longitude), isTrue);
-      expect(regions.regions, isEmpty);
-      await tester.pump(const Duration(seconds: 2));
-      await settle(tester);
-      expect(requests, 2);
-      expect(pistes.covers(here.latitude, here.longitude), isTrue);
-      expect(regions.regions.single.bounds.contains(here.latitude, here.longitude), isTrue);
-      regions.cancel();
-      await settle(tester);
-    });
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     testWidgets('saved maps only: nothing is fetched while browsing, the map says so, and switching back fills it in',
         (tester) async {

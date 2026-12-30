@@ -56,6 +56,21 @@ class ScriptedTiles extends TileStore {
   }
 }
 
+// Keep the worker's disk check on the widget test's fake clock.
+class _MissingFile extends Fake implements File {
+  @override
+  Future<bool> exists() async => false;
+}
+
+class _HeldTiles extends ScriptedTiles {
+  _HeldTiles(super.root) {
+    hold = true;
+  }
+
+  @override
+  File fileFor(String layer, int z, int x, int y) => _MissingFile();
+}
+
 /// A store in which a temporary file disappears between being listed and
 /// being measured, as happens when a download renames it.
 class _VanishingTiles extends TileStore {
@@ -383,6 +398,53 @@ void main() {
         expect(osmTimes[i] - osmTimes[i - 1], greaterThanOrEqualTo(100));
       }
       expect(osmTimes.last - osmTimes.first, greaterThanOrEqualTo(5 * 110));
+    });
+
+    for (final dispose in [false, true]) {
+      testWidgets('${dispose ? 'disposing' : 'cancelling'} wakes a paused worker without another pause', (tester) async {
+        final store = _HeldTiles(dir);
+        final downloader = AreaDownloader(store);
+        const layer = DownloadLayer(baseLayerName, 'https://tiles.example/{z}/{x}/{y}.png');
+        final download = downloader.downloadJobs([
+          for (int x = 8500; x < 8503; x++) (layer: layer, tile: TileId(14, x, 5870)),
+        ]);
+        await tester.pump();
+        expect(store.pending, hasLength(2));
+        store.pending.first.complete(Uint8List(1));
+        await tester.pump(); // one worker is pacing, the other is still fetching
+
+        if (dispose) {
+          downloader.dispose();
+        } else {
+          downloader.cancel();
+        }
+        store.pending.last.complete(Uint8List(1));
+        await tester.pump(); // no time passes for either worker's pause
+        expect(downloader.isRunning, isFalse);
+        await download;
+        expect(downloader.progress.finished, isTrue);
+        expect(downloader.progress.cancelled, isTrue);
+        expect(downloader.progress.downloaded, 2);
+        expect(store.calls, hasLength(2));
+      });
+    }
+
+    testWidgets('area cancellation releases a worker waiting for the OSM request interval', (tester) async {
+      final store = _HeldTiles(dir);
+      final downloader = AreaDownloader(store)..osmSpacing = const Duration(days: 1);
+      const layer = DownloadLayer(baseLayerName, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+      final download = downloader.downloadJobs([
+        for (int x = 8500; x < 8502; x++) (layer: layer, tile: TileId(14, x, 5870)),
+      ]);
+      await tester.pump();
+      expect(store.pending, hasLength(1));
+      downloader.cancel();
+      store.pending.single.complete(Uint8List(1));
+      await tester.pump();
+      expect(downloader.isRunning, isFalse);
+      await download;
+      expect(downloader.progress.cancelled, isTrue);
+      expect(store.calls, hasLength(1));
     });
 
     test('the area downloader skips what is stored, counts bytes and can be stopped', () async {

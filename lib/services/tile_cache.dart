@@ -645,23 +645,52 @@ class AreaDownloader extends ChangeNotifier {
   Duration osmSpacing = const Duration(milliseconds: 500);
   DateTime _nextOsmRequest = DateTime.fromMillisecondsSinceEpoch(0);
 
-  Future<void> _osmTurn() async {
+  Future<void> _osmTurn() {
     final now = DateTime.now();
     final at = _nextOsmRequest.isAfter(now) ? _nextOsmRequest : now;
     _nextOsmRequest = at.add(osmSpacing);
-    if (at.isAfter(now)) await Future<void>.delayed(at.difference(now));
+    return _wait(at.difference(now));
   }
 
   DownloadProgress progress = const DownloadProgress();
   bool _running = false;
   bool _cancel = false;
+  bool _disposed = false;
+  final _pauses = <Timer, Completer<void>>{};
 
   bool get isRunning => _running;
 
   static int tileCount(GeoBounds bounds, int minZoom, int maxZoom, int layers) =>
       tilesForBounds(bounds, minZoom, maxZoom).length * layers;
 
-  void cancel() => _cancel = true;
+  // Both pacing delays must wake on cancellation so the workers can exit.
+  Future<void> _wait(Duration duration) {
+    if (_cancel || duration <= Duration.zero) return Future<void>.value();
+    final paused = Completer<void>();
+    late final Timer timer;
+    timer = Timer(duration, () {
+      _pauses.remove(timer);
+      paused.complete();
+    });
+    _pauses[timer] = paused;
+    return paused.future;
+  }
+
+  void cancel() {
+    _cancel = true;
+    for (final entry in _pauses.entries) {
+      entry.key.cancel();
+      entry.value.complete();
+    }
+    _pauses.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    cancel();
+    super.dispose();
+  }
 
   Future<void> download(GeoBounds bounds, int minZoom, int maxZoom, List<DownloadLayer> layers) {
     final tiles = tilesForBounds(bounds, minZoom, maxZoom);
@@ -674,7 +703,7 @@ class AreaDownloader extends ChangeNotifier {
   /// Fetch every job that is not stored yet. Running it again after a stop
   /// carries on where it left off.
   Future<void> downloadJobs(List<TileJob> jobs) async {
-    if (_running) return;
+    if (_running || _disposed) return;
     _running = true;
     _cancel = false;
     int done = 0, downloaded = 0, skipped = 0, failed = 0, next = 0, failedInARow = 0, bytes = 0;
@@ -689,7 +718,7 @@ class AreaDownloader extends ChangeNotifier {
         finished: finished,
         cancelled: finished && _cancel,
       );
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
 
     report();
@@ -704,6 +733,7 @@ class AreaDownloader extends ChangeNotifier {
           if (await file.exists() && await file.length() > 0 && !await store.isStale(job.layer.name, file)) {
             skipped++;
           } else {
+            if (_cancel) break;
             if (osmSpacing > Duration.zero && isOsmTileHost(job.layer.urlTemplate)) await _osmTurn();
             if (_cancel) break;
             final got = await store.fetch(TileStore.urlFor(job.layer.urlTemplate, t.z, t.x, t.y), file);
@@ -717,11 +747,11 @@ class AreaDownloader extends ChangeNotifier {
           failedInARow++;
           fetched = true;
           // Offline or being refused: stop rather than hammer the server.
-          if (failedInARow >= 20) _cancel = true;
+          if (failedInARow >= 20) cancel();
         }
         done++;
         if (done % 10 == 0) report();
-        if (fetched) await Future<void>.delayed(pause);
+        if (fetched && !_cancel) await _wait(pause);
       }
     }
 
