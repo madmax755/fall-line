@@ -37,6 +37,7 @@ const HOME_ALTERNATES = [...HOME_PAGES].map(([path, { lang }]) => [lang, SITE + 
 HOME_ALTERNATES.push(['x-default', SITE + '/']);
 const OWN_PAGES = [...HOME_PAGES.keys(), '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/'];
 const OTHER_APP_NAMES = new RegExp(`\\b(?:${APPS.slice(2).map((name) => name.replaceAll(' ', '[\\s-]*')).join('|')})\\b`, 'i');
+const ALTERNATIVE_CLAIM = /\b(?:slopes\s+alternatives?|alternatives?\s+to\s+slopes)\b/i;
 
 // Word limits for <main>, and phrases that hedge instead of saying something.
 const MAX_WORDS = 700;
@@ -95,6 +96,7 @@ for (const f of htmlFiles) {
   const path = f.endsWith('/index.html') ? f.slice(0, -'index.html'.length) : f;
   const home = HOME_PAGES.get(path);
   const lang = home?.lang || 'en-GB';
+  const main = attr(html, /<main id="main">([\s\S]*?)<\/main>/) || '';
   if (!is404) pagePaths.push(path);
 
   if (attr(html, /^<!doctype html>\s*<html lang="([^"]+)">/i) !== lang) bad(f, `missing doctype or lang="${lang}"`);
@@ -172,12 +174,19 @@ for (const f of htmlFiles) {
     if (home && nodes.find((n) => n['@type'] === 'WebSite')?.inLanguage !== lang) bad(f, 'WebSite JSON-LD language does not match the page');
   }
   const faq = nodes.find((n) => n['@type'] === 'FAQPage');
-  if (path === '/faq/' && !faq) bad(f, 'no FAQPage with questions');
+  if ((home || path === '/faq/') && !faq) bad(f, 'no FAQPage with questions');
   if (faq) {
-    if (!faq.mainEntity?.length) bad(f, 'FAQPage without questions');
-    for (const q of faq.mainEntity || []) {
-      if (!q.name || !q.acceptedAnswer?.text) bad(f, 'FAQ question without a name or answer');
-      else if (!html.includes(`>${q.name}</h3>`)) bad(f, `FAQ question is in JSON-LD but not on the page: ${q.name}`);
+    if (home && faq.inLanguage !== lang) bad(f, 'FAQPage JSON-LD language does not match the page');
+    const markup = home
+      ? /<details><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g
+      : /<div><h3>([^<]+)<\/h3>([\s\S]*?)<\/div>/g;
+    const visible = new Map([...main.matchAll(markup)].map(([, question, answer]) => [plain(question), plain(answer)]));
+    const entries = Array.isArray(faq.mainEntity) ? faq.mainEntity : [];
+    if (!entries.length) bad(f, 'FAQPage without questions');
+    if (home && new Set(entries.map((q) => q?.name)).size !== visible.size) bad(f, 'FAQPage must cover all Quick answers');
+    for (const q of entries) {
+      if (!q?.name || !q.acceptedAnswer?.text) bad(f, 'FAQ question without a name or answer');
+      else if (visible.get(q.name) !== q.acceptedAnswer.text) bad(f, `FAQ question and answer must match the page: ${q.name}`);
     }
   }
 
@@ -187,14 +196,17 @@ for (const f of htmlFiles) {
     const m = html.match(/.{0,50}slopes.{0,30}/i);
     if (m) bad(f, `mentions "Slopes", which only the Slopes guides, /compare/ and /guides/ may do: …${m[0].replace(/\s+/g, ' ')}…`);
   }
+  const mainText = main.replace(/<[^>]+>/g, ' ');
+  if (ALTERNATIVE_CLAIM.test(html) || ALTERNATIVE_CLAIM.test(plain(mainText))) {
+    bad(f, 'describes Fall Line as an alternative to Slopes');
+  }
   // Short pages: the site sells an app, it does not lecture. /compare/ is the
   // one page allowed to be longer, because it is a table of six apps.
-  const main = (html.match(/<main id="main">([\s\S]*?)<\/main>/) || [])[1] || '';
-  const words = main.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+  const words = mainText.split(/\s+/).filter(Boolean).length;
   if (words > (path === '/compare/' ? MAX_WORDS_COMPARE : MAX_WORDS)) bad(f, `main content has ${words} words (limit ${path === '/compare/' ? MAX_WORDS_COMPARE : MAX_WORDS})`);
   if (home && words > MAX_WORDS_HOME) bad(f, `home page has ${words} words (limit ${MAX_WORDS_HOME})`);
   for (const re of BANNED) {
-    const m = main.replace(/<[^>]+>/g, ' ').match(re);
+    const m = mainText.match(re);
     if (m) bad(f, `says "${m[0]}": state it plainly or leave it out`);
   }
   const claim = ratingClaim(html.replace(/\s(?:href|src|srcset|imagesrcset)="[^"]*"/g, ' '));
@@ -363,7 +375,12 @@ if (fileSet.has('/guides/index.html')) {
   for (const p of pagePaths) if (!HOME_PAGES.has(p) && p !== '/guides/' && !guides.includes(`href="${p}"`)) bad('/guides/', `does not list ${p}`);
 }
 for (const f of ['/llms.txt', '/llms-full.txt']) {
-  if (fileSet.has(f) && /undefined|\[object Object\]|<[a-z]+[ >]/.test(readFileSync(join(DIST, f.slice(1)), 'utf8'))) bad(f, 'template leak or HTML in the text');
+  if (!fileSet.has(f)) continue;
+  const llms = readFileSync(join(DIST, f), 'utf8');
+  if (/undefined|\[object Object\]|<[a-z]+[ >]/.test(llms)) bad(f, 'template leak or HTML in the text');
+  for (const store of Object.values(config.stores)) {
+    if (llms.includes(`](${store.url})`) !== (store.state === 'live')) bad(f, `store link does not match availability for ${store.url}`);
+  }
 }
 const keyPath = join(DIST, `${config.indexNowKey}.txt`);
 if (existsSync(keyPath) && readFileSync(keyPath, 'utf8') !== config.indexNowKey) bad('IndexNow key file', 'content is not exactly the key');

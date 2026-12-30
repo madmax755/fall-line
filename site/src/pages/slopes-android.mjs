@@ -24,9 +24,9 @@ export default {
   guide: true,
   slopesIntent: true,
   crumb: 'Slopes on Android',
-  title: 'Slopes for Android: what you get, Wear OS, and a better pick',
+  title: 'Slopes for Android: features, Wear OS and Fall Line',
   h1: 'Slopes on Android',
-  description: 'Is Slopes on Android? What the Android app includes free and paid, which features are iPhone only, where Wear OS stands, and the better Android pick.',
+  description: 'What Slopes includes on Android, which features are iPhone only, and how Slopes and Fall Line compare on offline maps, friends and Health Connect.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config), faqNode(ctx, page, QUESTIONS)],
   body: (ctx, page) => `
 ${pageHead(page, '<strong>Yes, Slopes is on Google Play.</strong> Slopes Plus works on Android; the Explore tier is iPhone only, and there is no Wear OS app.')}
@@ -34,7 +34,7 @@ ${pageHead(page, '<strong>Yes, Slopes is on Google Play.</strong> Slopes Plus wo
 <h2>Two Android ski trackers</h2>
 ${vsTable(ROWS)}
 
-<h2>The better pick on Android</h2>
+<h2>Fall Line on Android</h2>
 <ul class="ticks">
 <li><strong>Offline piste maps and directions by piste and lift</strong>, included.</li>
 <li><strong>Records with the screen off.</strong> A notification shows the day so far.</li>
@@ -42,7 +42,7 @@ ${vsTable(ROWS)}
 <li><strong>Friend groups work with iPhones too.</strong></li>
 <li><strong>Android 8.0 or later.</strong></li>
 </ul>
-${ctx.cta('Get Fall Line on Android')}
+${ctx.cta()}
 
 <h2>Quick answers</h2>
 ${qaList(QUESTIONS)}

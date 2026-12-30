@@ -1,4 +1,4 @@
-import { appNode, esc, icon } from '../layout.mjs';
+import { appNode, esc, faqNode, icon } from '../layout.mjs';
 import { faq } from '../data/faq.mjs';
 
 // All three landing pages show the same features, in this order, before price.
@@ -8,13 +8,13 @@ const MORE_ICONS = ['chart', 'heart', 'export', 'code'];
 
 export function makeHomePage(page, copy) {
   const englishLink = page.locale ? ' hreflang="en-GB"' : '';
+  const quickAnswers = (ctx) => copy.questions || faq(ctx).filter(({ home }) => home).map(({ q, a }) => [q, a]);
   return {
     ...page,
     preloadShot: 'track',
-    jsonld: (ctx) => [appNode(ctx.config, ctx, page)],
+    jsonld: (ctx) => [appNode(ctx.config, ctx, page), faqNode(ctx, page, quickAnswers(ctx))],
     body: (ctx) => {
       const { shot, storeButtons, config } = ctx;
-      const teaser = copy.questions || faq(ctx).filter((i) => i.home).map(({ q, a }) => [q, a]);
       const cards = (items, icons) => items.map(([title, body], i) =>
         `<li>${icon(icons[i])}<h3>${title}</h3><p>${body.replace('{github}', esc(config.github))}</p></li>`).join('\n');
       return `
@@ -87,8 +87,8 @@ ${cards(copy.moreCards, MORE_ICONS)}
 <p class="eyebrow">${copy.questionsLabel}</p>
 <h2>${copy.questionsTitle}</h2>
 </div>
-<div class="faq-teaser">
-${teaser.map(([q, a]) => `<details><summary>${q}</summary>${a}</details>`).join('\n')}
+<div class="faq-teaser" id="faq">
+${quickAnswers(ctx).map(([q, a]) => `<details><summary>${q}</summary>${a}</details>`).join('\n')}
 </div>
 <p><a class="more" href="/faq/"${englishLink}>${copy.faqLink} ${icon('arrow')}</a> &nbsp; <a class="more" href="/how-to-track-skiing-with-your-phone/"${englishLink}>${copy.trackingLink} ${icon('arrow')}</a></p>
 </div>
@@ -100,11 +100,10 @@ ${teaser.map(([q, a]) => `<details><summary>${q}</summary>${a}</details>`).join(
 
 export default makeHomePage({
   path: '/',
-  title: "Fall Line: Ski Tracker | The best ski tracker, and it's free",
-  ogTitle: "Fall Line: the best ski tracker. And it's free.",
-  description: "The best ski tracker for Android and iPhone: automatic run and lift tracking, offline piste maps, directions and friends on the map. And it's free. No ads.",
+  title: 'Fall Line | The best ski tracker app, and it’s free',
+  description: 'Automatic run and lift tracking, offline piste maps, directions and friends on the map. Fall Line is a free ski tracker. No ads, no sign-up needed.',
 }, {
-  h1: 'The <em>best</em> ski tracker.',
+  h1: 'The <em>best</em> ski tracker app.',
   lede: 'Accurate automatic run and lift tracking. Offline piste maps for resorts worldwide. Directions by piste and lift. Your friends on the map.',
   freeTitle: "And it's free.",
   badge: 'No ads, no account needed.',
@@ -119,9 +118,9 @@ export default makeHomePage({
       'Share a group code and everyone appears on the piste map, Android and iPhone alike. Set a meet-up point and get directions to it.'],
   ],
   pills: ['Speed', 'Vertical', 'Distance', 'Runs'],
-  friendsLink: 'How friend groups work',
+  friendsLink: 'How ski location sharing works',
   priceLabel: 'The price',
-  freeIntro: 'All of it. Nothing to sell you.',
+  freeIntro: 'A free ski tracker with every feature included.',
   freeCards: [
     ['No subscription', 'No paid tier, no subscriptions, and no locked features.'],
     ['No ads', 'No adverts and no analytics.'],
@@ -140,6 +139,6 @@ export default makeHomePage({
   ],
   questionsLabel: 'Questions',
   questionsTitle: 'Quick answers',
-  faqLink: 'All questions',
-  trackingLink: 'Tracking guide',
+  faqLink: 'Fall Line FAQ',
+  trackingLink: 'How to track skiing with your phone',
 });

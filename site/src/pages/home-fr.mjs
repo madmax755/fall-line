@@ -2,9 +2,9 @@ import { makeHomePage } from './home.mjs';
 
 export default makeHomePage({
   path: '/fr/',
-  title: 'Fall Line: Ski Tracker | Le meilleur tracker de ski, gratuit',
+  title: 'Fall Line | Le meilleur tracker de ski, gratuit',
   ogTitle: 'Fall Line : le meilleur tracker de ski. Et c’est gratuit.',
-  description: 'Le meilleur tracker de ski (iPhone, Android) : suivi automatique des descentes et remontées, cartes hors ligne, guidage et amis sur la carte. Gratuit, sans pub.',
+  description: 'Suivi automatique des descentes et remontées, cartes hors ligne, itinéraires et amis sur la carte. Fall Line est gratuit, sans pub ni inscription.',
   updated: '2026-12-30',
   locale: {
     lang: 'fr-FR',
@@ -48,7 +48,7 @@ export default makeHomePage({
       'Groupes d’amis avec positions en direct, points de rendez-vous et statuts',
       'Gratuit, sans pub, sans compte obligatoire, sans abonnement ni fonctions bloquées',
       'Historique des saisons et records personnels',
-      'Santé d’Apple et Health Connect (fréquence cardiaque et entraînements)',
+      'Apple Santé et Health Connect (fréquence cardiaque et entraînements)',
       'Import et export GPX',
       'Open source (GPL-3.0)',
     ],
@@ -69,9 +69,9 @@ export default makeHomePage({
       'Partagez un code de groupe pour apparaître sur la carte des pistes, sur Android comme sur iPhone. Fixez un rendez-vous et laissez-vous guider jusqu’au point de rencontre.'],
   ],
   pills: ['Vitesse', 'Dénivelé', 'Distance', 'Descentes'],
-  friendsLink: 'Comment fonctionnent les groupes (en anglais)',
+  friendsLink: 'Partager sa position à ski (en anglais)',
   priceLabel: 'Le prix',
-  freeIntro: 'Tout est inclus. Rien à te vendre.',
+  freeIntro: 'Un tracker de ski gratuit avec toutes les fonctions.',
   freeCards: [
     ['Pas d’abonnement', 'Ni formule payante ni fonctions bloquées.'],
     ['Pas de pub', 'Ni publicité ni suivi d’audience.'],
@@ -84,18 +84,18 @@ export default makeHomePage({
   moreTitle: 'Et ce n’est pas tout',
   moreCards: [
     ['Saisons et historique', 'Bilans par saison, records personnels et toutes tes journées de ski.'],
-    ['Santé d’Apple et Health Connect', 'Consulte ta fréquence cardiaque pendant les descentes. Chaque journée est enregistrée comme un entraînement.'],
+    ['Apple Santé et Health Connect', 'Consulte ta fréquence cardiaque pendant les descentes. Chaque journée est enregistrée comme un entraînement.'],
     ['Export GPX', 'Tes journées de ski restent sur ton téléphone. Exporte-les une par une ou toutes à la fois.'],
     ['Open source', 'Le code de l’appli et du serveur est <a href="{github}" rel="noopener">sur GitHub</a> (GPL-3.0).'],
   ],
   questionsLabel: 'Questions',
   questionsTitle: 'Réponses rapides',
   questions: [
-    ['Fall Line est vraiment gratuit ?', '<p>Oui. Tout est inclus, même les cartes hors ligne, les itinéraires et les groupes d’amis. Et il n’y a pas de pub.</p>'],
-    ['Faut-il créer un compte ?', '<p>Non. Un compte facultatif permet de sauvegarder tes journées si tu changes de téléphone. Tes amis peuvent rejoindre ton groupe avec son code.</p>'],
-    ['Ça marche sans réseau ?', '<p>Même en mode avion. Télécharge d’abord la carte en Wi-Fi. Suivi, stats, cartes et itinéraires fonctionnent hors ligne. Seules les positions des amis, la météo et l’état des remontées nécessitent Internet.</p>'],
+    ['Fall Line est vraiment gratuit ?', '<p>Oui, tout est inclus, même les cartes hors ligne, les itinéraires et les groupes d’amis. Zéro pub.</p>'],
+    ['Faut-il créer un compte ?', '<p>Non. Un compte facultatif sauvegarde tes journées si tu changes de téléphone. Tes amis rejoignent ton groupe avec un code.</p>'],
+    ['Ça marche sans réseau ?', '<p>Même en mode avion. Télécharge la carte en Wi-Fi. Suivi, stats, cartes et itinéraires fonctionnent hors ligne. Les positions en direct des amis, la météo et l’état des remontées nécessitent Internet.</p>'],
     ['Quelles stations sont couvertes ?', '<p>Tous les domaines cartographiés dans OpenStreetMap, dont la plupart des stations alpines. Le suivi et les statistiques fonctionnent partout.</p>'],
   ],
-  faqLink: 'Toutes les questions (en anglais)',
-  trackingLink: 'Guide du suivi (en anglais)',
+  faqLink: 'FAQ de Fall Line (en anglais)',
+  trackingLink: 'Enregistrer tes sorties à ski sur mobile (en anglais)',
 });

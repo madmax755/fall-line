@@ -27,16 +27,16 @@ export default {
   guide: true,
   slopesIntent: true,
   crumb: 'Slopes vs Fall Line',
-  title: 'Slopes vs Fall Line: two ski trackers compared feature by feature',
+  title: 'Slopes vs Fall Line: ski trackers compared side by side',
   h1: 'Slopes vs Fall Line',
-  description: 'Slopes and Fall Line head to head: price, piste maps, offline use, directions, friends, watch support and export, and who each ski tracker suits.',
+  description: 'Compare Slopes and Fall Line side by side on piste maps, directions, friend location, Apple Watch support, Strava export and price.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config), faqNode(ctx, page, QUESTIONS)],
   body: (ctx, page) => `
-${pageHead(page, 'Both track runs and lifts from your pocket. <strong>Fall Line is the better pick for most skiers:</strong> offline piste maps, run-by-run stats, directions by piste and lift and friends on the map, all included. Slopes charges for maps and stats, and has the Apple Watch app.')}
+${pageHead(page, 'Both track runs and lifts from your pocket. <strong>Fall Line includes offline piste maps, run-by-run stats, directions by piste and lift and friends on the map.</strong> Slopes has an Apple Watch app and includes offline maps and run stats in Plus.')}
 <article class="narrow prose">
 <h2>Feature by feature</h2>
 ${vsTable(ROWS)}
-${ctx.cta('Pick the better one')}
+${ctx.cta()}
 
 <h2>Which one?</h2>
 <div class="two">

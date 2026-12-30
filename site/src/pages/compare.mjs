@@ -7,12 +7,12 @@ export default {
   guide: true,
   otherApps: true,
   crumb: 'Ski tracking apps compared',
-  title: 'Ski tracking apps compared: Fall Line, Slopes, Ski Tracks, Skiline',
+  title: 'Ski tracking apps compared: Fall Line, Slopes and more',
   h1: 'Ski tracking apps compared',
-  description: 'Fall Line, Slopes, Ski Tracks, Skiline, Snow Tracker and Strava side by side: offline maps, directions, friend location, price, accounts. Checked December 2026.',
+  description: 'Compare six ski tracking apps, including Fall Line and Slopes, on offline maps, directions, friend location, price and accounts. Checked December 2026.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx, page) => `
-${pageHead(page, 'Six ski trackers, side by side. <strong>Fall Line includes offline piste maps, directions by piste and lift and friends on the map</strong>, and is the only one with no ads, no account needed and nothing to buy.', `UK App Store prices, checked ${CHECKED}`)}
+${pageHead(page, 'Six ski trackers, side by side. <strong>Fall Line includes offline piste maps, directions by piste and lift and friends on the map.</strong> It is free, with no ads and no account required.', `UK App Store prices, checked ${CHECKED}`)}
 <article class="prose">
 <div class="wrap">
 ${cmpTable(APPS, ROWS, { cls: 'cols wide' })}

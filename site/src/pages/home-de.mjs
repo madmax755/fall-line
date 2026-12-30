@@ -2,9 +2,9 @@ import { makeHomePage } from './home.mjs';
 
 export default makeHomePage({
   path: '/de/',
-  title: 'Fall Line: Ski Tracker | Der beste Ski-Tracker, gratis',
+  title: 'Fall Line | Der beste Ski-Tracker, gratis',
   ogTitle: 'Fall Line: Der beste Ski-Tracker. Und er ist gratis.',
-  description: 'Der beste Ski-Tracker für Android und iPhone: Abfahrten und Lifte automatisch erfassen, Offline-Karten, Navigation, Freunde auf der Karte. Gratis und werbefrei.',
+  description: 'Abfahrten und Lifte automatisch erfassen. Offline-Pistenkarten, Navigation und Freunde auf der Karte. Fall Line ist gratis, werbefrei und ohne Konto nutzbar.',
   updated: '2026-12-30',
   locale: {
     lang: 'de-DE',
@@ -69,9 +69,9 @@ export default makeHomePage({
       'Teilt einen Gruppencode und schon seht ihr euch auf der Pistenkarte, egal ob mit Android oder iPhone. Legt einen Treffpunkt fest und lasst euch hinführen.'],
   ],
   pills: ['Tempo', 'Höhenmeter', 'Strecke', 'Abfahrten'],
-  friendsLink: 'So funktionieren Gruppen (Englisch)',
+  friendsLink: 'Standort auf der Piste teilen (Englisch)',
   priceLabel: 'Der Preis',
-  freeIntro: 'Alles. Hier gibt es nichts zu kaufen.',
+  freeIntro: 'Ein kostenloser Ski-Tracker mit allen Funktionen.',
   freeCards: [
     ['Kein Abo', 'Keine Bezahlversion und keine gesperrten Funktionen.'],
     ['Keine Werbung', 'Keine Anzeigen und keine Analyse deiner Nutzung.'],
@@ -93,9 +93,9 @@ export default makeHomePage({
   questions: [
     ['Ist Fall Line wirklich gratis?', '<p>Ja. Alles ist kostenlos, auch Offline-Karten, Navigation und Freundesgruppen. Es gibt keine Werbung.</p>'],
     ['Brauche ich ein Konto?', '<p>Nein. Mit einem freiwilligen Konto kannst du deine aufgezeichneten Skitage für einen Handywechsel sichern. Für Gruppen reicht ein Code.</p>'],
-    ['Funktioniert die App ohne Empfang?', '<p>Ja, auch im Flugmodus. Lade vorher die Karte im WLAN. Aufzeichnung, Statistik, Karten und Navigation funktionieren offline. Nur Standorte deiner Freunde, Wetter und Liftstatus brauchen Internet.</p>'],
+    ['Funktioniert die App ohne Empfang?', '<p>Ja, auch im Flugmodus. Lade vorher die Karte im WLAN. Aufzeichnung, Statistik, Karten und Navigation funktionieren offline. Live-Standorte deiner Freunde, Wetter und Liftstatus brauchen Internet.</p>'],
     ['Welche Skigebiete sind dabei?', '<p>Alle in OpenStreetMap erfassten Skigebiete, darunter die meisten in den Alpen und viele weltweit. Aufzeichnung und Statistik funktionieren überall.</p>'],
   ],
-  faqLink: 'Alle Fragen (Englisch)',
-  trackingLink: 'Anleitung zur Aufzeichnung (Englisch)',
+  faqLink: 'Fall Line FAQ (Englisch)',
+  trackingLink: 'Skitage mit dem Handy aufzeichnen (Englisch)',
 });

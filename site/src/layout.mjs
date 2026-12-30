@@ -108,22 +108,11 @@ export function makeCtx(config, asset, locale) {
     return `<ul class="stores" aria-label="${esc(getApp)}"><li>${iosButton()}</li><li>${androidButton()}</li></ul>${status ? `<p class="status">${esc(status)}</p>` : ''}`;
   };
 
-  /** One sentence on availability, for llms.txt and FAQ answers. */
-  const availabilityText = () => {
-    const a = android.state === 'live'
-      ? `On Android it is on Google Play (${android.url}).`
-      : `On Android, email ${config.email} to join the closed beta (public release early January 2027).`;
-    const i = ios.state === 'live'
-      ? `On iPhone it is on the App Store (${ios.url}).`
-      : `On iPhone it is in App Store review and cannot be downloaded yet.`;
-    return `${a} ${i}`;
-  };
-
   /** The call to action: one per page, the target of every "Get the app" link. */
   const cta = (heading = locale?.cta.heading || 'Get Fall Line') =>
     `<aside class="cta" id="get" aria-label="${esc(getApp)}"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>${locale?.cta.text || 'Tracking, offline piste maps, directions and friends. Free, with no ads and no account needed.'}</p>${storeButtons()}</aside>`;
 
-  return { config, asset, abs, shot, shots, figure, storeButtons, storeNotes, availabilityText, cta, esc, plain };
+  return { config, asset, abs, shot, shots, figure, storeButtons, storeNotes, cta, esc, plain };
 }
 
 // ---- Page parts ------------------------------------------------------------
@@ -245,14 +234,14 @@ export function articleNode(page, config) {
   };
 }
 
-/** FAQPage for [question, answer-html] pairs shown on the page as H3s. */
+/** FAQPage for [question, answer-html] pairs visible on the page. */
 export function faqNode(ctx, page, items) {
   const url = `${ctx.config.siteUrl}${page.path}`;
   return {
     '@type': 'FAQPage',
     '@id': `${url}#faq`,
     url,
-    inLanguage: 'en-GB',
+    inLanguage: page.locale?.lang || 'en-GB',
     dateModified: page.updated || ctx.config.updated,
     mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: plain(a) } })),
   };
