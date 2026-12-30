@@ -148,10 +148,13 @@ void main() {
       final index = s.app.pistes.index!;
       // A short piece of Bettex, alone under the finger.
       final piece = index.ways.firstWhere((w) {
-        if (w is! Piste || w.name != 'Bettex' || w.isArea || w.pointCount < 4)
+        if (w is! Piste || w.name != 'Bettex' || w.isArea || w.pointCount < 4) {
           return false;
+        }
         final length = polylineLengthM(w.coords);
-        if (length > 600) return false;
+        if (length > 600) {
+          return false;
+        }
         final mid = (w.pointCount ~/ 2) * 2;
         final lat = w.coords[mid], lon = w.coords[mid + 1];
         return index.nearest(lat, lon, MapWayKind.lift, maxDistanceM: 80) ==
