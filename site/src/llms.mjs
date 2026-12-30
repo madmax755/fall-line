@@ -12,6 +12,8 @@ const SUMMARY = 'Fall Line tracks ski and snowboard runs and lifts automatically
 
 const NOTES = {
   '/': 'What the app does, screenshots, where to get it',
+  '/de/': 'Landing page in German',
+  '/fr/': 'Landing page in French',
   '/guides/': 'Index of the guides',
   '/compare/': 'Ski tracking apps side by side: maps, directions, friend location, export, price, accounts',
   '/how-to-track-skiing-with-your-phone/': 'Seven setup steps, battery, offline use, how run and lift detection works',
@@ -44,7 +46,7 @@ export function llmsTxt(ctx, allPages) {
 
 ## Pages
 
-${own(allPages).map((p) => `- [${p.h1 || 'Fall Line: Ski Tracker'}](${abs(p.path)}): ${NOTES[p.path] || p.description}`).join('\n')}
+${own(allPages).map((p) => `- [${p.h1 || (p.locale ? p.ogTitle : 'Fall Line: Ski Tracker')}](${abs(p.path)}): ${NOTES[p.path] || p.description}`).join('\n')}
 
 ## Reference
 
@@ -111,7 +113,7 @@ ${faq(ctx).map((i) => `**${i.q}**\n\n${plain(i.a)}`).join('\n\n')}
 
 ## Pages
 
-${own(allPages).map((p) => `- ${p.h1 || 'Home'}: ${abs(p.path)}`).join('\n')}
+${own(allPages).map((p) => `- ${p.h1 || (p.locale ? NOTES[p.path] : 'Home')}: ${abs(p.path)}`).join('\n')}
 - Privacy policy: ${abs('/privacy/')}
 `;
 }
