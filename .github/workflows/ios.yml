@@ -265,45 +265,24 @@ jobs:
 
   release:
     name: GitHub Release
-    needs: [prepare, android]
-    # Runs for every publishing run (publish=true: a manual run by default, or a
-    # published GitHub Release). Never runs for publish=false. With
-    # platforms=ios the android job is skipped on purpose and the Release is
-    # created (or reused) without Android assets, ready for the IPA.
+    needs: [prepare]
+    # Create (or reuse) the Release as soon as the version is known, so the
+    # iOS workflows can start while the Android AAB is still building. The AAB
+    # is attached later by "Attach Android AAB". Never runs for publish=false.
     if: >-
       always() &&
       !cancelled() &&
       needs.prepare.result == 'success' &&
       needs.prepare.outputs.should_release == 'true' &&
-      needs.prepare.outputs.publish == 'true' &&
-      (
-        (needs.prepare.outputs.build_android == 'true' && needs.android.result == 'success') ||
-        (needs.prepare.outputs.build_android == 'false' && needs.android.result == 'skipped')
-      )
+      needs.prepare.outputs.publish == 'true'
     runs-on: [self-hosted, ski-tracker-linux]
     permissions:
       contents: write
-    env:
-      WITH_ANDROID: ${{ needs.prepare.outputs.build_android }}
     steps:
-      # Self-hosted runners keep their workspace between jobs: start from an
-      # empty dist so only this run's artifacts can be uploaded.
-      - name: Clear dist
-        run: rm -rf dist
-
-      - uses: actions/download-artifact@v4
-        if: env.WITH_ANDROID == 'true'
-        with:
-          path: dist
-          merge-multiple: true
-
-      - if: env.WITH_ANDROID == 'true'
-        run: ls -lh dist
-
       # Creates the tag at this commit if it does not exist yet. When the
       # Release already exists (a published GitHub Release started this run, or
-      # a manual rerun for the same tag), only the assets are uploaded
-      # (replaced if present); its title and notes are left as they are.
+      # a manual rerun for the same tag), its title and notes are left as they
+      # are. Android assets are added by the next job.
       - name: Check whether the Release already exists
         id: existing
         env:
@@ -313,37 +292,47 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "exists=true" >>"$GITHUB_OUTPUT"
-            if [[ "$WITH_ANDROID" == "true" ]]; then
-              echo "Release $TAG already exists: adding the Android assets to it."
-            else
-              echo "Release $TAG already exists: leaving it as it is (platforms=ios)."
-            fi
+            echo "Release $TAG already exists: leaving its title and notes as they are."
           else
             echo "exists=false" >>"$GITHUB_OUTPUT"
           fi
 
       - name: Create the GitHub Release
-        if: steps.existing.outputs.exists != 'true' && env.WITH_ANDROID == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.prepare.outputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: dist/ski-tracker-${{ needs.android.outputs.build_name }}.aab
-
-      # platforms=ios: the Release only needs to exist, so iOS release can
-      # attach the IPA to it.
-      - name: Create the GitHub Release without Android assets
-        if: steps.existing.outputs.exists != 'true' && env.WITH_ANDROID != 'true'
+        if: steps.existing.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.release_tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
 
-      - name: Add the Android assets to the existing Release
-        if: steps.existing.outputs.exists == 'true' && env.WITH_ANDROID == 'true'
+  attach-android:
+    name: Attach Android AAB
+    needs: [prepare, android, release]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.android.result == 'success' &&
+      needs.release.result == 'success' &&
+      needs.prepare.outputs.should_release == 'true' &&
+      needs.prepare.outputs.publish == 'true' &&
+      needs.prepare.outputs.build_android == 'true'
+    runs-on: [self-hosted, ski-tracker-linux]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Clear dist
+        run: rm -rf dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - run: ls -lh dist
+
+      - name: Attach the AAB to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.release_tag }}
@@ -415,9 +404,8 @@ jobs:
   # TestFlight" (signed IPA to TestFlight) workflows. Each has its own
   # concurrency group, so a Mac queue there never holds up later Build runs.
   # Both are always tried; the job fails afterwards if either did not start.
-  # This job runs once this run's GitHub Release job succeeded (every Build
-  # run is a release run: a manual run, blank tag = next version by bump, or a
-  # published GitHub Release). A manual
+  # This job runs once this run's GitHub Release exists, without waiting for
+  # the Android AAB, so the Mac builds overlap the Android build. A manual
   # run also fills in a missing IPA when the Release already exists.
   # Never runs for platforms=android or publish=false (prepare's start_ios is
   # false then), so neither can start macOS work, not even through the

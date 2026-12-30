@@ -155,9 +155,9 @@ The action-runner box also hosts the Sterling (DealerOS) and Groundwork runners;
 
 All three units are enabled, so they come back after a reboot. Each runner has its own `_work` folder.
 
-Inside one Build run, `prepare` runs first; then `android` and `server` go to different
-`ski-tracker-linux` runners and run at the same time (`server` takes seconds); then Release and Play
-(in parallel), then Start iOS build.
+Inside one Build run, `prepare` runs first; then the GitHub Release is created (or reused) and
+`android` builds at the same time; Start iOS build runs as soon as the Release exists, so the Mac
+builds overlap the Android AAB; Play upload and attaching the AAB wait for Android.
 
 Separate Build runs (manual runs and published GitHub Releases) are serialised on purpose by
 the `ski-tracker-build-release` concurrency group, so two releases cannot get the same version. Until 7 Dec 2026 the `ios` job was part of Build, so
