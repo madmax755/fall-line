@@ -1,6 +1,6 @@
 # Fall Line website
 
-The public site at https://falllineapp.co.uk/ (canonical; the old host https://ski-tracker.maxkendall.com 301s its HTML pages here) : twelve pages, a 404 page, and the files search
+The public site at https://falllineapp.co.uk/ (canonical; the old host https://ski-tracker.maxkendall.com 301s its HTML pages here) : fourteen pages, including German and French home pages, a 404 page, and the files search
 engines and AI assistants read (`sitemap.xml`, `robots.txt`, `llms.txt`, `llms-full.txt`, JSON-LD).
 Plain HTML and one stylesheet. No JavaScript, no web fonts, no npm dependencies.
 
@@ -83,7 +83,7 @@ site/
   src/layout.mjs       page shell, page head, store buttons, comparison cards, icons, JSON-LD helpers
   src/style.css        the one stylesheet (light and dark)
   src/pages/*.mjs      one module per page; index.mjs lists them (`guide: true` puts a page
-                       under the Guides breadcrumb)
+                       under the Guides breadcrumb). home.mjs renders /, /de/ and /fr/.
   src/data/faq.mjs     the thirteen questions and answers (FAQ page, home teaser, FAQPage JSON-LD, llms-full.txt)
   src/data/compare.mjs facts about other apps and their sources (/compare/ and /apps-like-slopes/ only)
   src/data/slopes.mjs  Slopes prices and sources, and the shared parts of the Slopes guides
@@ -107,9 +107,10 @@ One line each in `src/config.json`, then build, check and deploy:
 
 That changes the buttons and the small status line under them on every page, the "Where can I get
 it?" answer in the FAQ, `llms.txt` and `llms-full.txt`, and the JSON-LD (`downloadUrl` and `InStock`
-appear only for live stores). Also set `updated` to today's date (it is the sitemap's `lastmod` and
-the pages' `dateModified`). The `note` strings are the few words shown in the status line while a
-store is not live ("Android: <note>. iPhone: <note>."). iOS is listed first. While Android is
+appear only for live stores). Also set `updated` to today's date (it is the default sitemap
+`lastmod` and the pages' `dateModified`). The `note` strings are the few words shown in the status
+line while a store is not live ("Android: <note>. iPhone: <note>."). Update the German and French
+entries in `notes` together with the English `note`. iOS is listed first. While Android is
 `testing`, its button is outlined ("Request Android beta") and uses `stores.android.betaRequestUrl`
 (a mailto) rather than the Play listing; when it is `live` the button is "Get it on Google Play"
 and uses `stores.android.url`.

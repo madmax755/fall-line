@@ -1,4 +1,6 @@
 import home from './home.mjs';
+import homeDe from './home-de.mjs';
+import homeFr from './home-fr.mjs';
 import guides from './guides.mjs';
 import guide from './guide.mjs';
 import friends from './friends.mjs';
@@ -15,4 +17,4 @@ import notfound from './notfound.mjs';
 // Pages marked `slopesIntent`, plus /compare/ and /guides/ (`otherApps`), are
 // the only ones that may name another app. Everything else presents Fall Line
 // on its own; check.mjs fails the build's output otherwise.
-export const pages = [home, guides, guide, friends, faq, compare, applike, slopesPrices, slopesVs, slopesAndroid, slopesFriends, slopes, notfound];
+export const pages = [home, homeDe, homeFr, guides, guide, friends, faq, compare, applike, slopesPrices, slopesVs, slopesAndroid, slopesFriends, slopes, notfound];

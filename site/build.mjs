@@ -89,14 +89,16 @@ for (const page of pages) {
   if (seen.has(page.path)) throw new Error(`two pages at ${page.path}`);
   seen.add(page.path);
   const out = page.path.endsWith('/') ? `${page.path}index.html` : page.path;
-  write(out, renderPage(page, ctx, cssHref));
+  const pageCtx = page.locale ? makeCtx(config, asset, page.locale) : ctx;
+  write(out, renderPage(page, pageCtx, cssHref));
 }
 const indexed = pages.filter((p) => p.path !== '/404.html');
 
 // sitemap.xml
+const lastmod = (page) => page.updated > config.updated ? page.updated : config.updated;
 write('/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${indexed.map((p) => `  <url><loc>${config.siteUrl}${p.path}</loc><lastmod>${p.updated || config.updated}</lastmod></url>`).join('\n')}
+${indexed.map((p) => `  <url><loc>${config.siteUrl}${p.path}</loc><lastmod>${lastmod(p)}</lastmod></url>`).join('\n')}
 </urlset>
 `);
 

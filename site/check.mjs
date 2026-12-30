@@ -6,6 +6,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { APPS } from './src/data/compare.mjs';
+import { esc, plain } from './src/layout.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -26,7 +28,15 @@ const EXTERNAL_PATHS = ['/privacy/'];
 const SLOPES_PAGES = ['/free-slopes-alternative/', '/slopes-free-version-and-prices/', '/slopes-vs-fall-line/',
   '/slopes-for-android/', '/apps-like-slopes/', '/slopes-friends-location-free/'];
 const SLOPES_ALLOWED = [...SLOPES_PAGES, '/compare/', '/guides/'];
-const OWN_PAGES = ['/', '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/'];
+const HOME_PAGES = new Map([
+  ['/', { lang: 'en-GB', quality: /^The best ski tracker\b/i }],
+  ['/de/', { lang: 'de-DE', quality: /^Der beste Ski-Tracker\b/i }],
+  ['/fr/', { lang: 'fr-FR', quality: /^Le meilleur tracker de ski\b/i }],
+]);
+const HOME_ALTERNATES = [...HOME_PAGES].map(([path, { lang }]) => [lang, SITE + path]);
+HOME_ALTERNATES.push(['x-default', SITE + '/']);
+const OWN_PAGES = [...HOME_PAGES.keys(), '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/'];
+const OTHER_APP_NAMES = new RegExp(`\\b(?:${APPS.slice(2).map((name) => name.replaceAll(' ', '[\\s-]*')).join('|')})\\b`, 'i');
 
 // Word limits for <main>, and phrases that hedge instead of saying something.
 const MAX_WORDS = 700;
@@ -83,9 +93,11 @@ for (const f of htmlFiles) {
   const html = readFileSync(join(DIST, f), 'utf8');
   const is404 = f === '/404.html';
   const path = f.endsWith('/index.html') ? f.slice(0, -'index.html'.length) : f;
+  const home = HOME_PAGES.get(path);
+  const lang = home?.lang || 'en-GB';
   if (!is404) pagePaths.push(path);
 
-  if (!/^<!doctype html>\s*<html lang="en-GB">/i.test(html)) bad(f, 'missing doctype or lang="en-GB"');
+  if (attr(html, /^<!doctype html>\s*<html lang="([^"]+)">/i) !== lang) bad(f, `missing doctype or lang="${lang}"`);
   const title = attr(html, /<title>([^<]+)<\/title>/);
   const description = attr(html, /<meta name="description" content="([^"]+)"/);
   if (!title) bad(f, 'no <title>');
@@ -118,6 +130,20 @@ for (const f of htmlFiles) {
   for (const p of ['twitter:card', 'twitter:title', 'twitter:image']) {
     if (!new RegExp(`<meta name="${p}" content="[^"]+"`).test(html)) bad(f, `no ${p}`);
   }
+  if (home) {
+    const head = attr(html, /<head>([\s\S]*?)<\/head>/) || '';
+    const alternates = [...head.matchAll(/<link\b[^>]*\bhreflang="[^"]+"[^>]*>/g)].map(([tag]) =>
+      [attr(tag, /\shreflang="([^"]+)"/), attr(tag, /\shref="([^"]+)"/), attr(tag, /\srel="([^"]+)"/)]);
+    if (alternates.length !== HOME_ALTERNATES.length || HOME_ALTERNATES.some(([language, url]) =>
+      !alternates.some(([tagLanguage, href, rel]) => tagLanguage === language && href === url && rel === 'alternate'))) {
+      bad(f, 'needs reciprocal en-GB, de-DE, fr-FR and x-default hreflang links');
+    }
+    if (attr(head, /<meta property="og:locale" content="([^"]+)"/) !== lang.replace('-', '_')) bad(f, 'og:locale does not match the page language');
+    if (!description || attr(head, /<meta property="og:description" content="([^"]+)"/) !== description ||
+      attr(head, /<meta name="twitter:description" content="([^"]+)"/) !== description) {
+      bad(f, 'social descriptions must match the meta description');
+    }
+  }
   const og = attr(html, /<meta property="og:image" content="([^"]+)"/);
   if (og) {
     if (!og.startsWith(SITE + '/')) bad(f, 'og:image must be an absolute URL on the site');
@@ -142,7 +168,8 @@ for (const f of htmlFiles) {
   const types = nodes.map((n) => n['@type']);
   if (!is404) {
     if (!types.includes('WebSite')) bad(f, 'JSON-LD has no WebSite');
-    if (path !== '/' && !types.includes('BreadcrumbList')) bad(f, 'JSON-LD has no BreadcrumbList');
+    if (!home && !types.includes('BreadcrumbList')) bad(f, 'JSON-LD has no BreadcrumbList');
+    if (home && nodes.find((n) => n['@type'] === 'WebSite')?.inLanguage !== lang) bad(f, 'WebSite JSON-LD language does not match the page');
   }
   const faq = nodes.find((n) => n['@type'] === 'FAQPage');
   if (path === '/faq/' && !faq) bad(f, 'no FAQPage with questions');
@@ -165,7 +192,7 @@ for (const f of htmlFiles) {
   const main = (html.match(/<main id="main">([\s\S]*?)<\/main>/) || [])[1] || '';
   const words = main.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
   if (words > (path === '/compare/' ? MAX_WORDS_COMPARE : MAX_WORDS)) bad(f, `main content has ${words} words (limit ${path === '/compare/' ? MAX_WORDS_COMPARE : MAX_WORDS})`);
-  if (path === '/' && words > MAX_WORDS_HOME) bad(f, `home page has ${words} words (limit ${MAX_WORDS_HOME})`);
+  if (home && words > MAX_WORDS_HOME) bad(f, `home page has ${words} words (limit ${MAX_WORDS_HOME})`);
   for (const re of BANNED) {
     const m = main.replace(/<[^>]+>/g, ' ').match(re);
     if (m) bad(f, `says "${m[0]}": state it plainly or leave it out`);
@@ -173,10 +200,13 @@ for (const f of htmlFiles) {
   const claim = ratingClaim(html.replace(/\s(?:href|src|srcset|imagesrcset)="[^"]*"/g, ' '));
   if (claim) bad(f, `says "${claim}": no rankings, ratings, stars or awards`);
   // The home page sells quality first: the features come before the price.
-  if (path === '/') {
+  if (home) {
     const at = (id) => html.indexOf(`id="${id}"`);
     if (at('features') < 0 || at('free') < 0 || at('features') > at('free')) bad(f, 'the features section must come before the free section');
-    if (/<h1>[^<]*(?:<em>[^<]*<\/em>[^<]*)*free/i.test(html)) bad(f, 'the H1 must lead with quality, not with free');
+    const h1 = plain(attr(main, /<h1>([\s\S]*?)<\/h1>/) || '');
+    if (!home.quality.test(h1) || /\b(?:free|gratis|kostenlos|gratuit)\b/i.test(h1)) bad(f, 'the H1 must lead with quality, not with free');
+    const competitor = html.match(OTHER_APP_NAMES);
+    if (competitor) bad(f, `mentions another app: ${competitor[0]}`);
   }
   // Exactly one call to action, the target of the header's "Get the app".
   if ((html.match(/\sid="get"/g) || []).length !== 1) bad(f, 'needs exactly one call to action with id="get"');
@@ -195,10 +225,11 @@ for (const f of htmlFiles) {
   if (SLOPES_PAGES.includes(path) && !html.includes('<li><a href="/guides/">Guides</a></li>')) bad(f, 'no Guides breadcrumb');
   const trademark = (html.match(/not affiliated/g) || []).length;
   if (trademark !== (SLOPES_ALLOWED.includes(path) ? 1 : 0)) bad(f, `"not affiliated" appears ${trademark} times (one footer line on pages that name other apps, none elsewhere)`);
-  if (path === '/') {
+  if (home) {
     const app = nodes.find((n) => n['@type'] === 'MobileApplication');
     if (!app) bad(f, 'no MobileApplication JSON-LD');
     else {
+      if (app.inLanguage !== lang) bad(f, 'MobileApplication JSON-LD language does not match the page');
       if (app.offers?.price !== '0' || app.offers?.priceCurrency !== 'GBP') bad(f, 'app offer must be price 0 GBP');
       const live = [];
       if (config.stores.android.state === 'live') live.push(config.stores.android.url);
@@ -206,14 +237,21 @@ for (const f of htmlFiles) {
       const claimed = [].concat(app.downloadUrl || [], app.installUrl || []);
       for (const u of claimed) if (!live.includes(u)) bad(f, `JSON-LD claims a download at ${u} but that store is not live in config.json`);
       for (const u of live) if (!claimed.includes(u)) bad(f, `store ${u} is live in config.json but missing from JSON-LD downloadUrl`);
-      if (!live.length && app.offers.availability === 'https://schema.org/InStock') bad(f, 'JSON-LD says InStock but no store is live');
+      if (!live.length && app.offers?.availability === 'https://schema.org/InStock') bad(f, 'JSON-LD says InStock but no store is live');
       for (const s of app.screenshot || []) {
         if (!s.url.startsWith(SITE) || !resolves(s.url.slice(SITE.length))) bad(f, `JSON-LD screenshot ${s.url} is not in dist`);
       }
     }
     // A store that is not live must not be presented as a download.
     if (config.stores.ios.state !== 'live' && html.includes(config.stores.ios.url)) bad(f, 'links to the App Store although iOS is not live');
-    if (config.stores.android.state !== 'live' && html.includes(`href="${config.stores.android.url}"`)) bad(f, 'links to the Play listing although Android is not live');
+    const { ios, android } = config.stores;
+    if (android.state !== 'live' && html.includes(`href="${esc(android.url)}"`)) bad(f, 'links to the Play listing although Android is not live');
+    const storeGroups = [...html.matchAll(/<ul class="stores"[^>]*>([\s\S]*?)<\/ul>/g)].map((m) => m[1]);
+    const expectedLinks = [android.state === 'live' ? android.url : android.betaRequestUrl];
+    if (ios.state === 'live') expectedLinks.push(ios.url);
+    if (storeGroups.length !== 2 || storeGroups.some((group) => expectedLinks.some((url) => !group.includes(`href="${esc(url)}"`)))) {
+      bad(f, 'the hero and closing CTA must both link to the stores or Android beta in config.json');
+    }
   }
 
   // Links, images and other references.
@@ -275,7 +313,9 @@ if (fileSet.has('/sitemap.xml')) {
   const xml = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const entries = [...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>([^<]*)<\/lastmod><\/url>/g)];
   const locs = entries.map((m) => m[1]);
-  for (const p of pagePaths) if (!locs.includes(SITE + p)) bad('/sitemap.xml', `does not list ${p}`);
+  for (const p of new Set([...pagePaths, ...HOME_PAGES.keys()])) {
+    if (!locs.includes(SITE + p)) bad('/sitemap.xml', `does not list ${p}`);
+  }
   for (const l of locs) {
     if (!l.startsWith(SITE + '/') || !pagePaths.includes(l.slice(SITE.length))) bad('/sitemap.xml', `lists ${l}, which is not a built page`);
   }
@@ -320,7 +360,7 @@ for (const f of ['/llms.txt', '/llms-full.txt', '/site.webmanifest'].filter((x) 
 }
 if (fileSet.has('/guides/index.html')) {
   const guides = readFileSync(join(DIST, 'guides/index.html'), 'utf8');
-  for (const p of pagePaths) if (p !== '/' && p !== '/guides/' && !guides.includes(`href="${p}"`)) bad('/guides/', `does not list ${p}`);
+  for (const p of pagePaths) if (!HOME_PAGES.has(p) && p !== '/guides/' && !guides.includes(`href="${p}"`)) bad('/guides/', `does not list ${p}`);
 }
 for (const f of ['/llms.txt', '/llms-full.txt']) {
   if (fileSet.has(f) && /undefined|\[object Object\]|<[a-z]+[ >]/.test(readFileSync(join(DIST, f.slice(1)), 'utf8'))) bad(f, 'template leak or HTML in the text');
