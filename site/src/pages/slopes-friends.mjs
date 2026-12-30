@@ -33,14 +33,14 @@ ${pageHead(page, '<strong>Yes. Finding friends is in Slopes\' free version.</str
 <h2>Two ways to find your friends</h2>
 ${vsTable(ROWS)}
 
-<h2>The better pick for a group</h2>
+<h2>How Fall Line friend groups work</h2>
 <ul class="ticks">
 <li><strong>One code for the whole group.</strong> Paste it in the group chat and nobody signs up.</li>
 <li><strong>A shared meet-up point</strong>, with a countdown and directions by piste and lift.</li>
 <li><strong>One-tap statuses</strong> such as “Lunch” and “Last run”.</li>
 <li><strong>Positions are forgotten after 2 hours.</strong></li>
 </ul>
-<p><a class="more" href="/ski-with-friends-location-sharing/">How Fall Line groups work</a></p>
+<p><a class="more" href="/ski-with-friends-location-sharing/">Set up a group and share your location</a></p>
 ${ctx.cta('Find your friends with Fall Line')}
 
 <h2>Quick answers</h2>

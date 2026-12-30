@@ -42,7 +42,7 @@ export const SRC = {
 
 export const priceTable = () => cmpTable(['UK', 'US'], PRICES, { cls: 'vs', corner: 'Slopes purchase' });
 
-/** Fall Line against Slopes: rows are [label, Fall Line, Slopes]. */
+/** Fall Line and Slopes side by side: rows are [label, Fall Line, Slopes]. */
 export const vsTable = (rows) => cmpTable(['Fall Line', 'Slopes'], rows, { cls: 'vs cols' });
 
 /** The footnote every Slopes guide ends with: small links, no prose. */
@@ -51,12 +51,12 @@ export const footnote = (links) =>
 export const sources = (keys) => footnote(keys.map((k) => SRC[k]));
 
 const RELATED = [
-  ['/free-slopes-alternative/', 'Slopes alternative'],
+  ['/free-slopes-alternative/', 'Free features in Fall Line and Slopes'],
   ['/slopes-vs-fall-line/', 'Slopes vs Fall Line'],
   ['/slopes-free-version-and-prices/', 'Slopes prices'],
   ['/slopes-for-android/', 'Slopes on Android'],
   ['/slopes-friends-location-free/', 'Slopes friend location'],
-  ['/apps-like-slopes/', 'Apps like Slopes'],
+  ['/apps-like-slopes/', 'Five ski trackers to compare with Slopes'],
   ['/compare/', 'Six apps compared'],
   ['/guides/', 'All guides'],
 ];

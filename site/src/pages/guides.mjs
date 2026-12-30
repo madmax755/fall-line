@@ -7,13 +7,13 @@ const GROUPS = [
   ['Using Fall Line', [
     ['/how-to-track-skiing-with-your-phone/', 'How to track skiing with your phone', 'Setup, battery, offline use.'],
     ['/ski-with-friends-location-sharing/', 'Find your friends on the mountain', 'Groups and meet-up points.'],
-    ['/faq/', 'Questions and answers', 'Coverage, privacy, price.'],
+    ['/faq/', 'Fall Line FAQ', 'Offline maps, resort coverage, privacy and downloads.'],
   ]],
   ['Choosing a ski tracker', [
     ['/compare/', 'Ski tracking apps compared', 'Six apps, one table.'],
-    ['/apps-like-slopes/', 'Apps like Slopes', 'Five other trackers.'],
-    ['/free-slopes-alternative/', 'A better alternative to Slopes', 'More included, and free.'],
-    ['/slopes-vs-fall-line/', 'Slopes vs Fall Line', 'Feature by feature.'],
+    ['/apps-like-slopes/', 'Five ski trackers to compare with Slopes', 'Features, prices and accounts.'],
+    ['/free-slopes-alternative/', 'Free features in Fall Line and Slopes', 'Tracking, maps, run stats and friend location.'],
+    ['/slopes-vs-fall-line/', 'Slopes vs Fall Line', 'Side-by-side features, watch support and export.'],
   ]],
   ['About Slopes', [
     ['/slopes-free-version-and-prices/', 'Slopes prices', 'Free, Plus, Explore, day passes.'],
@@ -26,7 +26,7 @@ export default {
   path: '/guides/',
   otherApps: true,
   crumb: 'Guides',
-  title: 'Guides: ski tracking, friends on the mountain and choosing an app',
+  title: 'Fall Line guides: ski tracking, friends and app comparisons',
   h1: 'Guides',
   description: 'Short guides from the maker of Fall Line: tracking skiing with a phone, finding friends on the mountain, and how ski tracking apps compare.',
   jsonld: (ctx, page) => [{

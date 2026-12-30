@@ -16,19 +16,19 @@ export default {
   path: '/free-slopes-alternative/',
   guide: true,
   slopesIntent: true,
-  crumb: 'Alternative to Slopes',
-  title: 'A better alternative to Slopes, and free: Fall Line ski tracker',
-  h1: 'A better alternative to Slopes. And it\'s free.',
-  description: 'Looking for a Slopes alternative? Fall Line includes offline piste maps, directions by piste and lift and friends on the map. And it is free, no account needed.',
+  crumb: 'Free features in Fall Line and Slopes',
+  title: 'Fall Line and Slopes: free ski tracking features compared',
+  h1: 'What do Fall Line and Slopes include for free?',
+  description: 'Compare what Fall Line and Slopes include for free: run and lift tracking, offline piste maps, run stats and friend location sharing.',
   jsonld: (ctx, page) => [articleNode(page, ctx.config)],
   body: (ctx, page) => `
-${pageHead(page, '<strong>Fall Line includes offline piste maps, stats for every run, directions by piste and lift and friends on the map.</strong> Slopes charges for maps and run stats. Fall Line has no paid tier, no ads and no account needed.')}
+${pageHead(page, 'Both apps track runs and lifts and show friends on the map for free. <strong>Fall Line also includes offline piste maps, stats for each run and directions by piste and lift.</strong> Slopes includes offline maps and run stats in Plus.')}
 <article class="narrow prose">
-<h2>More included</h2>
+<h2>Free features and paid plans</h2>
 ${vsTable(ROWS)}
-${ctx.cta('Get more. Pay nothing.')}
+${ctx.cta()}
 
-<h2>Stay with Slopes for</h2>
+<h2>Other features in Slopes</h2>
 <ul class="ticks">
 <li>Recording from an Apple Watch.</li>
 <li>3D replays and live resort status.</li>

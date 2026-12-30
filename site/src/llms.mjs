@@ -8,7 +8,7 @@
 import { plain } from './layout.mjs';
 import { faq } from './data/faq.mjs';
 
-const SUMMARY = 'Fall Line: Ski Tracker is a ski and snowboard tracking app for Android and iPhone that does it all: it detects runs and lifts automatically, shows offline piste maps drawn from OpenStreetMap, gives directions by piste and lift, and shows a group of friends on the map. It is also free: no ads, no account needed, no subscription. It is open source (GPL-3.0), made by Max Kendall in the UK.';
+const SUMMARY = 'Fall Line tracks ski and snowboard runs and lifts automatically, gives directions by piste and lift on saved offline piste maps, and shows friends on the map when you have data. It is a free ski tracker with no ads, no subscription and no account required.';
 
 const NOTES = {
   '/': 'What the app does, screenshots, where to get it',
@@ -16,10 +16,20 @@ const NOTES = {
   '/compare/': 'Ski tracking apps side by side: maps, directions, friend location, export, price, accounts',
   '/how-to-track-skiing-with-your-phone/': 'Seven setup steps, battery, offline use, how run and lift detection works',
   '/ski-with-friends-location-sharing/': 'Friend groups, meet-up points, what is shared and when it is deleted',
-  '/faq/': 'What it does, offline use, coverage, battery, privacy, Strava, health apps, price, accounts',
+  '/faq/': 'What to look for in the best ski tracker app, plus offline use, coverage, privacy and downloads',
 };
 
 const own = (pages) => pages.filter((p) => !p.slopesIntent);
+
+function availability({ stores: { ios, android }, email }) {
+  const iphone = ios.state === 'live'
+    ? `Download on the [App Store](${ios.url}) for iPhone.`
+    : 'The iPhone app is in App Store review.';
+  const androidAccess = android.state === 'live'
+    ? `Download on [Google Play](${android.url}) for Android.`
+    : `For Android, email ${email} to request access (${android.note}).`;
+  return `${iphone} ${androidAccess}`;
+}
 
 export function llmsTxt(ctx, allPages) {
   const { config, abs } = ctx;
@@ -27,13 +37,10 @@ export function llmsTxt(ctx, allPages) {
 
 > ${SUMMARY}
 
-- Does: automatic run and lift tracking, offline piste maps, directions by piste and lift, friends on the map.
-- Price: free. No ads, no paid tier, no subscription, no locked features.
-- Account: not needed. An optional email sign-in backs up finished days; friend groups join with a group code.
+- Availability: ${availability(config)}
 - Platforms: Android 8.0 or later; iPhone with iOS 15 or later. No watch app.
-- Availability (${config.comparisonChecked}): ${ctx.availabilityText()}
+- Account: optional email sign-in backs up finished days. Friends can join a group with a code.
 - Developer: ${config.author} (UK). Contact: ${config.email}
-- App id on both stores: com.maxkendall.skitracker
 
 ## Pages
 
@@ -67,7 +74,7 @@ Plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}.
 - Price: free. No ads, no paid tier, no subscription, no locked features.
 - Account: not needed. Optional email sign-in backs up finished days; friend groups join with a group code
 - Platforms: Android 8.0 or later, iPhone with iOS 15 or later. No Apple Watch or Wear OS app.
-- Availability: ${ctx.availabilityText()}
+- Availability: ${availability(config)}
 - Developer: ${config.author}, an independent developer in the UK. Contact: ${config.email}
 - Source code: ${config.github} (GNU GPL version 3)
 - Privacy policy: ${abs('/privacy/')}
@@ -89,7 +96,7 @@ Plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}.
 
 ## Privacy
 
-- Recorded days are stored on the phone and are not uploaded unless the user exports a file. Uninstalling deletes them.
+- Recorded days are stored on the phone. Optional account backup sends finished days to the Fall Line server. Users can also export days or send them to Strava.
 - No advertising and no analytics.
 - Friend groups: position is sent only while recording with "Share my position" on, every 20 seconds (every 60 seconds below 20% battery). The server keeps the latest position and a short trail; it forgets positions after 2 hours, day totals after 36 hours, members after 3 days without activity and groups after 14 days without activity.
 - Services the app contacts: the Fall Line server (map background and relief, drawn from OpenStreetMap and open terrain data; piste and lift lines), an Overpass server (piste and lift lines), Open-Meteo (weather), a lift status service (Three Valleys). The privacy policy says how to avoid each.
