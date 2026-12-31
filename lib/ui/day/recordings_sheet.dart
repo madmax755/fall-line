@@ -170,6 +170,7 @@ class _RecordingsState extends State<_Recordings> with AppState<_Recordings> {
     }
     _deleted[span.sessionId] = (span: span, deletion: deletion);
     unawaited(app.account.daysChanged());
+    app.historyChanged.value++;
     widget.onChanged();
     await _load();
   }
@@ -180,6 +181,7 @@ class _RecordingsState extends State<_Recordings> with AppState<_Recordings> {
     await app.db.restoreDeleted(d.deletion);
     _deleted.remove(sessionId);
     unawaited(app.account.daysChanged());
+    app.historyChanged.value++;
     widget.onChanged();
     await _load();
   }

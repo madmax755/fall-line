@@ -443,7 +443,13 @@ class _LabelText {
     final key = '$lift|${color.toARGB32()}|${halo.toARGB32()}|$family|$text';
     final hit = _cache[key];
     if (hit != null) return hit;
-    if (_cache.length > 800) _cache.clear();
+    if (_cache.length > 800) {
+      for (final entry in _cache.values) {
+        entry.halo.dispose();
+        entry.fill.dispose();
+      }
+      _cache.clear();
+    }
     final base = (lift ? _liftBase : _base).copyWith(fontFamily: family);
     return _cache[key] = _LabelText(
       _layout(

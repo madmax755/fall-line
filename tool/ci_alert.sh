@@ -21,10 +21,21 @@ headers=(
   -H "Content-Type: text/plain; charset=utf-8"
 )
 if [[ -n "${NTFY_TOKEN:-}" ]]; then
-  headers+=(-H "Authorization: Bearer ${NTFY_TOKEN}")
+  escaped_token="${NTFY_TOKEN//\\/\\\\}"
+  escaped_token="${escaped_token//\"/\\\"}"
+  ok=0
+  if printf 'header = "Authorization: Bearer %s"\n' "$escaped_token" | \
+    curl -sS --fail --connect-timeout 10 --max-time 20 -o /dev/null --config - "${headers[@]}" -d "$body" "$url"; then
+    ok=1
+  fi
+else
+  ok=0
+  if curl -sS --fail --connect-timeout 10 --max-time 20 -o /dev/null "${headers[@]}" -d "$body" "$url"; then
+    ok=1
+  fi
 fi
 
-if curl -sS --fail -o /dev/null "${headers[@]}" -d "$body" "$url"; then
+if [[ "$ok" -eq 1 ]]; then
   echo "Sent ntfy alert: $title" >&2
 else
   echo "::warning::ntfy alert failed to send: $title" >&2

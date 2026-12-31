@@ -317,8 +317,7 @@ ${alternateLinks}<meta name="author" content="${author}">
 <meta property="og:locale" content="${lang.replace('-', '_')}">
 <meta property="og:title" content="${esc(page.ogTitle || page.title)}">
 <meta property="og:description" content="${esc(page.description)}">
-<meta property="og:url" content="${canonical}">
-<meta property="og:image" content="${config.siteUrl}/og.png">
+${is404 ? '' : `<meta property="og:url" content="${canonical}">\n`}<meta property="og:image" content="${config.siteUrl}/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${esc(locale?.ogImageAlt || "Fall Line: Ski Tracker. The best ski tracker for Android and iPhone, and it's free, shown on two phone screens.")}">

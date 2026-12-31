@@ -32,8 +32,6 @@ class FakeBackend implements HealthBackend {
   }
 }
 
-Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 80));
-
 void main() {
   group('HeartSeries', () {
     test('sorts, drops nonsense and repeats', () {
@@ -92,7 +90,7 @@ void main() {
       expect(h.dayOf(day).isEmpty, isTrue);
       expect(h.at(noon), isNull);
       expect(await h.writeWorkouts([SkiWorkout(id: 'a', startMs: 0, endMs: 3600000, distanceM: 1)]), 0);
-      await settle();
+      await h.loadDay(day);
       expect(backend.asked, 0);
       expect(backend.written, isEmpty);
     });
@@ -102,19 +100,19 @@ void main() {
       int told = 0;
       h.addListener(() => told++);
       expect(h.dayOf(day).isEmpty, isTrue);
-      await settle();
+      await h.loadDay(day);
       expect(told, greaterThan(0));
       expect(h.at(noon + 30000), 130);
       expect(h.between(noon, noon + 60000)!.max, 150);
       // Asked once; not again within minutes.
       h.dayOf(day);
-      await settle();
+      await h.loadDay(day);
       expect(backend.asked, 1);
       // Later the same day, the watch may have synced more.
       now = now.add(const Duration(minutes: 6));
       backend.samples.add((noon + 120000, 170));
       h.dayOf(day);
-      await settle();
+      await h.loadDay(day);
       expect(backend.asked, 2);
       expect(h.at(noon + 120000), 170);
     });
@@ -122,26 +120,30 @@ void main() {
     test('keeps a day on disk and leaves a settled day alone', () async {
       final a = make();
       a.dayOf(day);
-      await settle();
+      await a.loadDay(day);
       now = DateTime(2026, 12, 20);
       backend.samples = [];
       final b = make();
       b.dayOf(day);
-      await settle();
+      await b.loadDay(day);
       // Old answer was from the day itself, so one more look is due...
       expect(b.at(noon), 110, reason: 'an emptier answer does not wipe the day');
       final asked = backend.asked;
       now = now.add(const Duration(minutes: 6));
       b.dayOf(day);
-      await settle();
+      await b.loadDay(day);
       expect(backend.asked, asked, reason: 'looked once after the day settled; never again');
+      final reopened = make();
+      await reopened.loadDay(day);
+      expect(reopened.at(noon), 110);
+      expect(backend.asked, asked, reason: 'the settled refresh time survives a restart');
     });
 
     test('a failing health store costs nothing', () async {
       backend.fail = true;
       final h = make();
       h.dayOf(day);
-      await settle();
+      await h.loadDay(day);
       expect(h.at(noon), isNull);
     });
 

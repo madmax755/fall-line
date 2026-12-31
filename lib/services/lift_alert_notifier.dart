@@ -47,6 +47,7 @@ class LiftAlertNotifier {
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   Future<bool>? _ready;
   Timer? _clear;
+  bool? _cleanedForChime;
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -121,19 +122,42 @@ class LiftAlertNotifier {
   /// one). With [chime] it is heard as well as felt.
   Future<void> show(LiftAlert alert, {required String title, String? body, required bool chime}) async {
     if (!await _init()) return;
-    try {
-      // The pair of channels not in use goes, so the phone's settings show
-      // each warning once.
-      for (final other in LiftAlert.values) {
-        await _android?.deleteNotificationChannel(channelId: channelId(other, chime: !chime));
+    if (_cleanedForChime != chime) {
+      try {
+        // The pair of channels not in use goes, so the phone's settings show
+        // each warning once.
+        for (final other in LiftAlert.values) {
+          await _android?.deleteNotificationChannel(channelId: channelId(other, chime: !chime));
+        }
+        for (final old in oldChannelIds) {
+          await _android?.deleteNotificationChannel(channelId: old);
+        }
+        _cleanedForChime = chime;
+      } catch (_) {
+        // A channel left behind does no harm.
       }
-      for (final old in oldChannelIds) {
-        await _android?.deleteNotificationChannel(channelId: old);
-      }
-    } catch (_) {
-      // A channel left behind does no harm.
     }
-    if (Platform.isAndroid) unawaited(RawGnss.buzz(liftAlertBuzz[alert]!));
+    if (Platform.isAndroid) {
+      bool canBuzz = false;
+      try {
+        canBuzz = await _android?.areNotificationsEnabled() ?? false;
+        if (canBuzz) {
+          final id = channelId(alert, chime: chime);
+          final channels = await _android?.getNotificationChannels();
+          if (channels != null) {
+            for (final c in channels) {
+              if (c.id == id && c.importance == Importance.none) {
+                canBuzz = false;
+                break;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        canBuzz = false;
+      }
+      if (canBuzz) unawaited(RawGnss.buzz(liftAlertBuzz[alert]!));
+    }
     try {
       await _plugin.show(
         id: notificationId,

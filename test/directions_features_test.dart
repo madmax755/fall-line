@@ -13,8 +13,10 @@ import 'package:skitracker/core/route_places.dart';
 import 'package:skitracker/core/ski_route.dart';
 import 'package:skitracker/core/slope_status.dart';
 import 'package:skitracker/core/track_point.dart';
+import 'package:skitracker/services/app.dart';
 import 'package:skitracker/services/guide_position.dart';
 import 'package:skitracker/services/recorder.dart';
+import 'package:skitracker/services/slope_status_service.dart';
 import 'package:skitracker/ui/friends/friend_view.dart';
 import 'package:skitracker/ui/friends/meetup_eta.dart';
 import 'package:skitracker/ui/map/directions.dart';
@@ -53,15 +55,35 @@ void main() {
     await MapPrefs.instance.reset();
     s.app.pistes.setRegionForTesting('fixture', fixtureWays(), fixtureBounds);
     SkiGraph.of(s.app.pistes.index!);
-    final t = DateTime.now().millisecondsSinceEpoch - statusAgeMin * 60000;
-    s.app.slopeStatus.setForTesting([
+    // The resort's clock (CET) keeps time with the phone's.
+    now = DateTime(2026, 12, 6, 15, 50);
+    DateTime resortNow() => DateTime.utc(2026, 12, 6, 14, 50).add(now.difference(DateTime(2026, 12, 6, 15, 50)));
+    SlopeClock.override = resortNow;
+    addTearDown(() => SlopeClock.override = null);
+    final a = s.app;
+    final status = SlopeStatusService(Directory.systemTemp, now: resortNow, enabled: true);
+    addTearDown(status.dispose);
+    useApp(App.forTesting(
+      a.settings,
+      a.db,
+      a.tracking,
+      a.friends,
+      a.tiles,
+      a.downloader,
+      a.pistes,
+      slopeStatus: status,
+      ratings: a.ratings,
+      weather: a.weather,
+      health: a.health,
+      strava: a.strava,
+      account: a.account,
+      liftNotifier: a.liftNotifier,
+    ));
+    final t = resortNow().millisecondsSinceEpoch - statusAgeMin * 60000;
+    status.setForTesting([
       ...parseOpenPiste(File('test/fixtures/open_piste_les_menuires.json').readAsStringSync(), 'les-menuires', t),
       ...parseResortPage(File('test/fixtures/l3v_les_menuires.html').readAsStringSync(), 'les-menuires', t),
     ]);
-    // The resort's clock (CET) keeps time with the phone's.
-    SlopeClock.override = () => DateTime.utc(2026, 12, 6, 14, 50).add(now.difference(DateTime(2026, 12, 6, 15, 50)));
-    addTearDown(() => SlopeClock.override = null);
-    now = DateTime(2026, 12, 6, 15, 50);
     at(_menuires.latitude, _menuires.longitude);
   }
 
@@ -357,6 +379,35 @@ void main() {
   });
 
   group('on the way', () {
+    testWidgets('guidance warns in place of directions when there is no open route', (tester) async {
+      await makeApp(tester);
+      final c = controller();
+      c.directionsToWay(way('Plein Sud', MapWayKind.lift));
+      expect(c.start(), isNull);
+      final status = c.app.slopeStatus;
+      final checkedAt = status.now.millisecondsSinceEpoch;
+      status.setForTesting([
+        for (final lift in fixtureWays().where((w) => w.kind == MapWayKind.lift && w.name.isNotEmpty))
+          SlopeStatus(
+            name: lift.name,
+            isLift: true,
+            state: SlopeState.closed,
+            area: 'les-menuires',
+            checkedAt: checkedAt,
+            source: SlopeSource.resortPage,
+          ),
+      ]);
+      expect(c.closureWarning, contains('No open alternative found.'));
+      await tester.pumpWidget(inApp(MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(body: GuidanceBanner(controller: c)),
+      )));
+      expect(find.text(c.closureWarning!), findsOneWidget);
+      expect(find.textContaining('Re-routed'), findsNothing);
+      status.setForTesting([]);
+      expect(c.closureWarning, isNull);
+    });
+
     testWidgets('the Track tab strip says the next step and opens the map', (tester) async {
       await makeApp(tester);
       final c = controller();
@@ -463,7 +514,9 @@ void main() {
 
     test('no fix for a while: no longer "finding", and found again with the next fix', () async {
       final ctl = StreamController<RawFix>.broadcast();
+      addTearDown(ctl.close);
       final g = GuidePosition(source: () => ctl.stream, noFixWithin: const Duration(milliseconds: 60));
+      addTearDown(g.dispose);
       var heard = 0;
       g.addListener(() => heard++);
       g.wanted = true;
@@ -475,8 +528,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(g.slow, isFalse);
       expect(g.fix, isNotNull);
-      g.dispose();
-      await ctl.close();
     });
 
     testWidgets('looking for my position: "finding", then what to check', (tester) async {
@@ -513,10 +564,12 @@ void main() {
     test('listens only while wanted, in front, and not recording', () async {
       var opened = 0;
       final ctl = StreamController<RawFix>.broadcast();
+      addTearDown(ctl.close);
       final g = GuidePosition(source: () {
         opened++;
         return ctl.stream;
       });
+      addTearDown(g.dispose);
       expect(g.running, isFalse);
       g.wanted = true;
       expect(g.running, isTrue);
@@ -542,8 +595,6 @@ void main() {
       g.wanted = true;
       expect(g.running, isTrue);
       expect(opened, 4);
-      g.dispose();
-      await ctl.close();
     });
 
     test('a source that ends (no permission) leaves it off', () async {

@@ -109,11 +109,19 @@ int? parseGpxTime(String text) {
   String s = text.trim();
   final sep = s.indexOf(RegExp('[Tt ]'));
   if (sep < 0) return null;
-  if (!_zone.hasMatch(s.substring(sep + 1))) s = '${s}Z';
+  final tail = s.substring(sep + 1);
+  final m = _zone.firstMatch(tail);
+  if (m == null) {
+    s = '${s}Z';
+  } else if (m[2] != null && !_validOffset(int.parse(m[3]!), int.parse(m[4] ?? '0'))) {
+    return null;
+  }
   return DateTime.tryParse(s)?.millisecondsSinceEpoch;
 }
 
 final _zone = RegExp(r'([zZ]|([+-])(\d{2})(?::?(\d{2}))?)$');
+
+bool _validOffset(int hours, int mins) => hours <= 14 && mins < 60 && !(hours == 14 && mins > 0);
 
 /// The numeric UTC offset a GPX time was written with, if any.
 Duration? _writtenOffset(String time) {
@@ -121,7 +129,10 @@ Duration? _writtenOffset(String time) {
   final sep = s.indexOf(RegExp('[Tt ]'));
   final m = sep < 0 ? null : _zone.firstMatch(s.substring(sep + 1));
   if (m == null || m[2] == null) return null;
-  final minutes = int.parse(m[3]!) * 60 + int.parse(m[4] ?? '0');
+  final hours = int.parse(m[3]!);
+  final mins = int.parse(m[4] ?? '0');
+  if (!_validOffset(hours, mins)) return null;
+  final minutes = hours * 60 + mins;
   return Duration(minutes: m[2] == '-' ? -minutes : minutes);
 }
 

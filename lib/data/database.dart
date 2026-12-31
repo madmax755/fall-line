@@ -144,6 +144,8 @@ class AppDatabase {
         onConfigure: (db) async {
           // WAL keeps single-row inserts cheap and durable across a kill.
           await db.rawQuery('PRAGMA journal_mode=WAL');
+          // Wait briefly on cross-isolate write contention (UI + service).
+          await db.rawQuery('PRAGMA busy_timeout=5000');
         },
         onCreate: (db, version) async {
           await _createV1(db);
@@ -738,11 +740,18 @@ class AppDatabase {
 
   /// Give the points of recording [sessionId] at the times in [altitudes]
   /// those altitudes, and have the days they are on summarised afresh.
-  /// Returns how many points changed.
-  Future<int> setAltitudes(int sessionId, Map<int, double> altitudes) async {
+  /// When [markMended] is true, the session is skipped if already marked and
+  /// recorded atomically in `mended_sessions` so relative adjustments cannot
+  /// double-apply across an interrupted startup. Returns how many points changed.
+  Future<int> setAltitudes(int sessionId, Map<int, double> altitudes, {bool markMended = false}) async {
     if (altitudes.isEmpty) return 0;
     int changed = 0;
     await db.transaction((txn) async {
+      if (markMended) {
+        await txn.execute('CREATE TABLE IF NOT EXISTS mended_sessions(session_id INTEGER PRIMARY KEY)');
+        final done = await txn.query('mended_sessions', where: 'session_id = ?', whereArgs: [sessionId]);
+        if (done.isNotEmpty) return;
+      }
       final batch = txn.batch();
       for (final e in altitudes.entries) {
         batch.update('points', {'alt': e.value}, where: 'session_id = ? AND t = ?', whereArgs: [sessionId, e.key]);
@@ -752,8 +761,19 @@ class AppDatabase {
       }
       await txn.rawDelete(
           'DELETE FROM day_summaries WHERE day IN (SELECT DISTINCT day FROM points WHERE session_id = ?)', [sessionId]);
+      if (markMended) {
+        await txn.insert('mended_sessions', {'session_id': sessionId}, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
     });
     return changed;
+  }
+
+  /// Sessions whose altitudes were already adjusted by `mendStuckAltitudes`.
+  Future<Set<int>> mendedSessionIds() async {
+    final tables = await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mended_sessions'");
+    if (tables.isEmpty) return const {};
+    final rows = await db.query('mended_sessions', columns: ['session_id']);
+    return {for (final r in rows) r['session_id'] as int};
   }
 
   /// Delete the fixes kept beside recordings that arrived more than
@@ -831,8 +851,8 @@ class AppDatabase {
         final ends = await txn.rawQuery(
             'SELECT DISTINCT t FROM points WHERE session_id = ? AND t IN (?, ?)', [id, from, to]);
         if (ends.length != 2) return false;
-        // Stored fixes already have finite coordinates and altitude. The
-        // cleaner can start a track at any fix within its accuracy limit.
+        // Imported GPX points can have unknown accuracy (-1). The track
+        // cleaner accepts them, so they also count when checking a trim.
         final usable = await txn.rawQuery(
             'SELECT 1 FROM points WHERE session_id = ? AND t BETWEEN ? AND ? AND accuracy <= ? LIMIT 1',
             [id, from, to, const ClassifierConfig().maxAccuracyM]);

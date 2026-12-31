@@ -32,13 +32,15 @@ List<PisteSkied> pistesSkied(DayProfile profile, PisteIndex? index) {
     final run = profile.runs[r];
     final name = run.name;
     final a = profile.analysisOf(run);
-    if (name == null || name.isEmpty || a == null) continue;
+    if (name == null || name.isEmpty || a == null || a.points.isEmpty) continue;
     final parts = [for (final p in name.split(' · ')) if (p.trim().isNotEmpty) p.trim()];
     // What the map says each piece is, from a few fixes along the run.
     final votes = <String, Map<Difficulty?, int>>{};
     final where = <String, TrackPoint>{};
-    final step = ((run.endIndex - run.startIndex) ~/ 24).clamp(1, 1 << 30);
-    for (int i = run.startIndex; i <= run.endIndex; i += step) {
+    final firstIdx = run.startIndex.clamp(0, a.points.length - 1);
+    final lastIdx = run.endIndex.clamp(0, a.points.length - 1);
+    final step = ((lastIdx - firstIdx) ~/ 24).clamp(1, 1 << 30);
+    for (int i = firstIdx; i <= lastIdx; i += step) {
       final p = a.points[i];
       final w = index?.nearest(p.lat, p.lon, MapWayKind.piste, maxDistanceM: 60);
       if (w is! Piste || !parts.contains(w.name)) continue;
@@ -46,7 +48,7 @@ List<PisteSkied> pistesSkied(DayProfile profile, PisteIndex? index) {
       v[w.difficulty] = (v[w.difficulty] ?? 0) + 1;
       where.putIfAbsent(w.name, () => p);
     }
-    final mid = a.points[(run.startIndex + run.endIndex) ~/ 2];
+    final mid = a.points[((firstIdx + lastIdx) ~/ 2).clamp(0, a.points.length - 1)];
     for (final part in parts) {
       final v = votes[part];
       final difficulty = v != null && v.isNotEmpty
@@ -151,7 +153,7 @@ class _ColourMix {
   _ColourMix.of(List<Segment> runs) : this._(verticalByColour(runs));
   _ColourMix._(this.parts) : total = parts.fold(0.0, (a, p) => a + p.vertical);
 
-  bool get isEmpty => parts.isEmpty;
+  bool get isEmpty => parts.isEmpty || total <= 0;
 }
 
 class _MixBar extends StatelessWidget {

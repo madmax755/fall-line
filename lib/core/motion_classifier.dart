@@ -95,16 +95,31 @@ class MotionClassifier {
         ? _findLifts(pts, alt, cum, hSpeed, vRate, start)
         : _findLiftsOnLines(pts, alt, cum, hSpeed, vRate, start, onLines, decidedAt);
     final segments = <Segment>[];
+    final liftDecidedAt = <int>[];
 
     int cursor = start;
-    for (final l in lifts) {
+    for (int idx = 0; idx < lifts.length; idx++) {
+      final l = lifts[idx];
       final q = _queueStart(pts, cum, cursor, l.start);
+      final before = segments.length;
       _classifyRegion(pts, alt, cum, speed, cursor, q, segments, onLines);
+      if (decidedAt.isNotEmpty) {
+        for (int k = before; k < segments.length; k++) {
+          if (segments[k].type == SegmentType.lift) liftDecidedAt.add(segments[k].endTime);
+        }
+      }
       _addQueue(pts, alt, q, l.start, segments);
       segments.add(_liftSegment(pts, alt, cum, speed, l.start, l.end, name: l.name, queueMs: pts[l.start].t - pts[q].t));
+      if (decidedAt.isNotEmpty) liftDecidedAt.add(decidedAt[idx]);
       cursor = l.end;
     }
+    final before = segments.length;
     _classifyRegion(pts, alt, cum, speed, cursor, n - 1, segments, onLines);
+    if (decidedAt.isNotEmpty) {
+      for (int k = before; k < segments.length; k++) {
+        if (segments[k].type == SegmentType.lift) liftDecidedAt.add(segments[k].endTime);
+      }
+    }
 
     return TrackAnalysis(
       points: pts,
@@ -115,7 +130,7 @@ class MotionClassifier {
       config: config,
       tailVertRate: _tailVertRate(pts, alt),
       tailSpeed: _tailSpeed(pts, cum, speed),
-      liftDecidedAt: decidedAt,
+      liftDecidedAt: liftDecidedAt,
     );
   }
 
@@ -1048,8 +1063,9 @@ class TrackCleaner {
 
   /// Whether [p] is usable (accurate enough, in order, not a teleport).
   bool accept(TrackPoint p) {
-    if (p.accuracy > config.maxAccuracyM) return false;
+    if (p.accuracy.isNaN || p.accuracy > config.maxAccuracyM) return false;
     if (!p.lat.isFinite || !p.lon.isFinite || !p.alt.isFinite) return false;
+    if (p.lat.abs() > 90 || p.lon.abs() > 180) return false;
     final prev = _last;
     if (prev != null) {
       final dt = p.t - prev.t;

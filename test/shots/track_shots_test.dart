@@ -44,7 +44,9 @@ Future<void> snap(WidgetTester tester, String name) async {
     image.dispose();
     return data!.buffer.asUint8List();
   });
-  File('${shotDir!}/$name.png').writeAsBytesSync(png!);
+  final file = File('${shotDir!}/$name.png');
+  file.parent.createSync(recursive: true);
+  file.writeAsBytesSync(png!);
 }
 
 void main() {

@@ -1,7 +1,8 @@
 # App Store Connect forms
 
-Lines marked `OWNER:` are facts or decisions only the account holder has; settle each one before
-submitting. The answers below describe the app with the optional account and backup in it.
+iOS is live on the App Store (`https://apps.apple.com/app/id6847429282`). Keep these answers in sync
+when submitting updates; lines marked `OWNER:` are facts or decisions only the account holder can
+confirm before submitting an update that enables optional accounts or changes store declarations.
 
 ## App Privacy ("nutrition label")
 
@@ -14,25 +15,24 @@ Data collected: **Yes.** Tracking: **No.**
 | Coarse Location | No | App Functionality |
 | Name | No (the name chosen for a group; groups do not use the account) | App Functionality |
 | Other User Content (status messages, meet-up points) | No | App Functionality |
-| Health & Fitness: Health | Yes (only with an account and with Apple Health switched on: the heart rate recorded during a ski day is part of that day's backup) | App Functionality |
+| Health & Fitness: Health | Not collected (heart rate stays on the device and is not included in account backups; it leaves the phone only inside a day the user uploads to Strava) | — |
 | Health & Fitness: Fitness | OWNER: decide, see below | App Functionality |
 
 Apple's label has one answer per data type, so a type that is linked to the user in any case is
 answered Yes. None of it is used for tracking: nothing is combined with data from other companies,
 and there is no advertising and no analytics.
 
-Workouts and distance written to Apple Health stay on the device. Heart rate read from it leaves
-the device in two cases only: in the backup, as above, and with a day the user uploads to Strava.
+Workouts and distance written to Apple Health stay on the device. Heart rate read from it is not
+part of an account backup and leaves the device only inside a day the user chooses to upload to
+Strava.
 
 OWNER: Fitness. The answer so far was "not collected". A backed-up ski day is a record of exercise
 held on the server, so "collected, linked, App Functionality" is the cautious answer; leaving it out
 treats the day as location only.
 
-OWNER: HealthKit. The earlier answer was "Health & Fitness: not collected (never sent off the
-device)", which stops being true once heart rate is part of the backup. App Review guideline 5.1.3
-limits what may be done with HealthKit data; read it before submitting. If you would rather keep
-the old answer, heart rate has to be left out of the backup, which is a change to the app, not to
-this form.
+Heart rate / HealthKit: heart rate is **not** included in account backups (`lib/core/gpx.dart` and
+`lib/services/account_service.dart` omit heart rate; only user-initiated Strava export in
+`lib/core/strava_file.dart` includes it), so HealthKit data is not collected on Fall Line's servers.
 
 The device label stored with each sign-in is only the word "Android" or "iPhone" (`lib/services/app.dart`),
 not an identifier of the device, so "Identifiers: Device ID" is not collected.
@@ -66,9 +66,8 @@ Fall Line: Ski Tracker records a ski day by GPS and tells runs from lifts.
   feature. Start it with the START button on the Track tab; an explanation of location use is shown
   before the system prompt.
 - HealthKit: heart rate is read to show it along recorded runs; each ski day is written as a workout.
-  Heart rate leaves the device only at the user's choice: in the backup of a ski day when signed in
-  to the optional account, and with a day uploaded to Strava. It is never used for advertising.
-  Switch: Settings → Health.
+  Heart rate is not included in account backups and leaves the device only inside a day the user
+  taps Upload on to send to Strava. It is never used for advertising. Switch: Settings → Health.
 - Friends (optional): Friends tab → Join with a code → `4XXD-1VFT` shows a demo group.
 - Away from a ski area the map shows no pistes; to see them, open Map and move to Val Thorens,
   France (45.297, 6.580), or use Settings → Map → Offline maps.

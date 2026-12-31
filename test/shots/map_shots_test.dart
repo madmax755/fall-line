@@ -13,6 +13,7 @@ import 'package:skitracker/core/terrain.dart';
 import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
 import 'package:skitracker/services/app.dart';
+import 'package:skitracker/services/slope_status_service.dart';
 import 'package:skitracker/services/tile_cache.dart';
 import 'package:skitracker/ui/map/chrome.dart';
 import 'package:skitracker/ui/map/directions.dart';
@@ -39,12 +40,37 @@ Future<ShotApp> _app(WidgetTester tester, {bool vector = true, MapStyle style = 
     ..lastCenter = _menuires
     ..lastZoom = zoom;
   if (vector) s.app.pistes.setRegionForTesting('fixture', fixtureWays(), fixtureBounds);
-  return s;
+  final status = SlopeStatusService(
+    Directory.systemTemp,
+    now: () => SlopeClock.override?.call() ?? _clock,
+    enabled: true,
+  );
+  addTearDown(status.dispose);
+  final a = s.app;
+  final app = useApp(App.forTesting(
+    a.settings,
+    a.db,
+    a.tracking,
+    a.friends,
+    a.tiles,
+    a.downloader,
+    a.pistes,
+    slopeStatus: status,
+    ratings: a.ratings,
+    weather: a.weather,
+    health: a.health,
+    strava: a.strava,
+    account: a.account,
+    liftNotifier: a.liftNotifier,
+  ));
+  return ShotApp(app, s.tracking, s.db, s.tiles);
 }
+
+final _clock = DateTime.utc(2026, 12, 6, 14, 50);
 
 /// What both sources really said on 6 December 2026, early in the season.
 void _realStatus(ShotApp s) {
-  final now = DateTime.now().millisecondsSinceEpoch;
+  final now = (SlopeClock.override?.call() ?? _clock).millisecondsSinceEpoch;
   s.app.slopeStatus.setForTesting([
     ...parseOpenPiste(File('test/fixtures/open_piste_les_menuires.json').readAsStringSync(), 'les-menuires', now),
     ...parseResortPage(File('test/fixtures/l3v_les_menuires.html').readAsStringSync(), 'les-menuires', now),
@@ -78,6 +104,9 @@ void _withTerrain(ShotApp s) {
     ratings: a.ratings,
     weather: a.weather,
     health: a.health,
+    strava: a.strava,
+    account: a.account,
+    liftNotifier: a.liftNotifier,
   ));
 }
 
@@ -313,8 +342,10 @@ void main() {
   testWidgets('map: before the first lift opens', (tester) async {
     shotPhone(tester);
     final s = await _app(tester, zoom: 14);
+    SlopeClock.override = () => DateTime.utc(2026, 12, 6, 6, 30);
+    addTearDown(() => SlopeClock.override = null);
     _realStatus(s);
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = DateTime.utc(2026, 12, 6, 6, 30).millisecondsSinceEpoch;
     // Every lift still to open, the first at 08:45.
     s.app.slopeStatus.setForTesting([
       for (final e in s.app.slopeStatus.board.entries)
@@ -330,8 +361,6 @@ void main() {
           source: e.source,
         ),
     ]);
-    SlopeClock.override = () => DateTime.utc(2026, 12, 6, 6, 30);
-    addTearDown(() => SlopeClock.override = null);
     await pumpShot(tester, const HomeShell());
     await tester.tap(find.text('Map'));
     await _snap(tester, 'map_valley_chip_morning');
@@ -427,6 +456,7 @@ void main() {
   // The card a tap on a piste or lift opens, in every state it can be in.
   group('map card', () {
     const area = 'les-menuires';
+    int nowMs() => (SlopeClock.override?.call() ?? _clock).millisecondsSinceEpoch;
     SlopeStatus piste(SlopeState state, {String? opens, String? closes, bool? groomed, int ageMin = 5, String name = 'Bettex'}) => SlopeStatus(
       name: name,
       isLift: false,
@@ -435,7 +465,7 @@ void main() {
       opens: opens,
       closes: closes,
       groomed: groomed,
-      checkedAt: DateTime.now().millisecondsSinceEpoch - ageMin * 60000,
+      checkedAt: nowMs() - ageMin * 60000,
       source: SlopeSource.resortPage,
     );
     SlopeStatus lift(String closes) => SlopeStatus(
@@ -445,12 +475,12 @@ void main() {
       area: area,
       opens: '09:00',
       closes: closes,
-      checkedAt: DateTime.now().millisecondsSinceEpoch - 5 * 60000,
+      checkedAt: nowMs() - 5 * 60000,
       source: SlopeSource.resortPage,
     );
 
     /// [reports] on the board, which a fresh report elsewhere keeps from
-    /// being too old by the phone's own clock.
+    /// being too old by the service's clock.
     void board(ShotApp s, List<SlopeStatus> reports) => s.app.slopeStatus.setForTesting([
       ...reports,
       SlopeStatus(
@@ -458,7 +488,7 @@ void main() {
         isLift: true,
         state: SlopeState.open,
         area: area,
-        checkedAt: DateTime.now().millisecondsSinceEpoch,
+        checkedAt: nowMs(),
         source: SlopeSource.resortPage,
       ),
     ]);

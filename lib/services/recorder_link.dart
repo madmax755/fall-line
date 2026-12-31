@@ -97,19 +97,25 @@ class AndroidServiceLink extends RecorderLink {
 
   @override
   Future<void> stop() async {
+    final pending = _stopped;
+    if (pending != null) return pending.future;
     if (!await FlutterForegroundTask.isRunningService) return;
     final stopped = _stopped = Completer<void>();
-    // Ask the recorder to close the session itself (and send the last
-    // position); it then stops its own service.
-    FlutterForegroundTask.sendDataToTask(RecorderCommand.stop.wire);
     try {
-      await stopped.future.timeout(const Duration(seconds: 6));
-    } on TimeoutException {
-      // Not answering: take the service down anyway.
-    }
-    _stopped = null;
-    if (await FlutterForegroundTask.isRunningService) {
-      await FlutterForegroundTask.stopService();
+      // Ask the recorder to close the session itself (and send the last
+      // position); it then stops its own service.
+      FlutterForegroundTask.sendDataToTask(RecorderCommand.stop.wire);
+      try {
+        await stopped.future.timeout(const Duration(seconds: 6));
+      } on TimeoutException {
+        // Not answering: take the service down anyway.
+      }
+      if (await FlutterForegroundTask.isRunningService) {
+        await FlutterForegroundTask.stopService();
+      }
+    } finally {
+      if (!stopped.isCompleted) stopped.complete();
+      if (identical(_stopped, stopped)) _stopped = null;
     }
   }
 
@@ -137,6 +143,7 @@ class LocalRecorderLink extends RecorderLink {
 
   Recorder? _recorder;
   Timer? _timer;
+  Future<void>? _stopping;
   int _ticks = 0;
   int? _batteryPercent;
 
@@ -194,11 +201,20 @@ class LocalRecorderLink extends RecorderLink {
 
   @override
   Future<void> stop() async {
+    final pending = _stopping;
+    if (pending != null) return pending;
     _timer?.cancel();
     _timer = null;
     final recorder = _recorder;
     _recorder = null;
-    await recorder?.stop(by: 'STOP in the app');
+    if (recorder == null) return;
+    final f = recorder.stop(by: 'STOP in the app');
+    _stopping = f;
+    try {
+      await f;
+    } finally {
+      if (identical(_stopping, f)) _stopping = null;
+    }
   }
 
   @override

@@ -31,9 +31,14 @@ String accountProblemText(Object e) {
 
 Uint8List _pack((int day, List<SessionTrack> tracks) job) => packDayFile(dayGpx(job.$1, job.$2));
 
+/// Maximum compressed day file size accepted by [_unpack] before handing off
+/// to `unpackDayFile` (guards against oversized payloads in memory).
+const int _maxDayGzipBytes = 20 * 1024 * 1024;
+
 /// Null for what is not a day file (an exception may not cross isolates as
 /// itself).
 List<List<TrackPoint>>? _unpack(Uint8List bytes) {
+  if (bytes.length > _maxDayGzipBytes) return null;
   try {
     return unpackDayFile(bytes);
   } on FormatException {
@@ -60,6 +65,8 @@ class AccountService extends ChangeNotifier implements SyncPhone {
   final AppSettings settings;
   final AppDatabase db;
   final AccountApi api;
+  final bool _ownsApi;
+  bool _disposed = false;
 
   /// True while a recording is running.
   final bool Function() isRecording;
@@ -97,6 +104,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     this.online = true,
     this.device,
   })  : api = api ?? HttpAccountApi(userAgent: 'SkiTracker/1.0 (com.maxkendall.skitracker)'),
+        _ownsApi = api == null,
         isRecording = isRecording ?? (() => false),
         _now = now ?? DateTime.now;
 
@@ -136,7 +144,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
       _offered = false;
       _unreached = true;
     }
-    if (settings.serverUrl == server) notifyListeners();
+    if (settings.serverUrl == server) _notify();
   }
 
   // ---- state for the screens ----
@@ -200,7 +208,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     } catch (_) {
       // A database that cannot be read has nothing to count.
     }
-    notifyListeners();
+    _notify();
   }
 
   // ---- signing in and out ----
@@ -218,7 +226,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     _remoteDays = null;
     await settings.setAccountSync(AccountSyncState(accountId: c.accountId));
     await settings.setAccount(c);
-    notifyListeners();
+    _notify();
     unawaited(syncNow());
   }
 
@@ -235,7 +243,11 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     engine
       ..consecutiveFailures = 0
       ..nextAttemptAt = null;
-    notifyListeners();
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
   }
 
   /// Sign this phone out. The days stay here, and the server keeps its
@@ -245,11 +257,15 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     if (c == null) return;
     final pending = _state().deletes;
     await _forget();
-    try {
-      // What was deleted here and not yet there: last chance to say so.
-      for (final day in pending) {
+    // What was deleted here and not yet there: last chance to say so.
+    for (final day in pending) {
+      try {
         await api.deleteDay(c, day);
+      } catch (_) {
+        // Best effort: still attempt to revoke the session below.
       }
+    }
+    try {
       await api.signOut(c);
     } catch (_) {
       // Offline: the session is left to run out on the server.
@@ -312,14 +328,16 @@ class AccountService extends ChangeNotifier implements SyncPhone {
 
   /// Remember which backed-up days were deleted here, while the recently
   /// deleted tables still say so. No network. Call before those tables are
-  /// emptied.
-  Future<void> noteDeletions() async {
-    if (!signedIn) return;
+  /// emptied. Returns true when there was nothing to note or the state saved.
+  Future<bool> noteDeletions() async {
+    if (!signedIn) return true;
     try {
       final local = await localDays();
       await _saveState(settleLocal(_state(), local));
+      return true;
     } catch (_) {
-      // Noted at the next run instead.
+      // Noted at the next run instead; caller must not purge tombstones yet.
+      return false;
     }
   }
 
@@ -338,7 +356,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     if (isRecording()) {
       if (!waitingForRecording) {
         waitingForRecording = true;
-        notifyListeners();
+        _notify();
       }
       return;
     }
@@ -348,7 +366,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     waitingForRecording = false;
     activity = AccountActivity.checking;
     stepDone = stepTotal = 0;
-    notifyListeners();
+    _notify();
     final result = await engine.run(
       c,
       pause: () => isRecording() || account?.token != c.token,
@@ -360,7 +378,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
         };
         stepDone = done;
         stepTotal = total;
-        notifyListeners();
+        _notify();
       },
     );
     activity = AccountActivity.idle;
@@ -368,7 +386,7 @@ class AccountService extends ChangeNotifier implements SyncPhone {
     if (result.restored > 0) onRestored?.call();
     if (account?.token != c.token) {
       // Signed out while it ran: nothing of it is of interest any more.
-      notifyListeners();
+      _notify();
       return;
     }
     if (result.remoteDays != null) _remoteDays = result.remoteDays;
@@ -451,8 +469,10 @@ class AccountService extends ChangeNotifier implements SyncPhone {
 
   @override
   void dispose() {
+    _disposed = true;
     _retry?.cancel();
     _soon?.cancel();
+    if (_ownsApi && api is HttpAccountApi) (api as HttpAccountApi).close();
     super.dispose();
   }
 }

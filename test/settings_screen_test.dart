@@ -971,7 +971,9 @@ void main() {
 
     test('what counts as a web address and as a tile address', () {
       expect(AdvancedSettingsScreen.looksLikeWebAddress('https://ski.example.org'), isTrue);
-      expect(AdvancedSettingsScreen.looksLikeWebAddress('http://192.168.1.20:8080'), isTrue);
+      expect(AdvancedSettingsScreen.looksLikeWebAddress('http://127.0.0.1:8080'), isTrue);
+      expect(AdvancedSettingsScreen.looksLikeWebAddress('http://192.168.1.20:8080'), isFalse);
+      expect(AdvancedSettingsScreen.looksLikeWebAddress('https://ski.example.org/?debug=1'), isFalse);
       expect(AdvancedSettingsScreen.looksLikeWebAddress('ski.example.org'), isFalse);
       expect(AdvancedSettingsScreen.looksLikeWebAddress('ftp://ski.example.org'), isFalse);
       expect(AdvancedSettingsScreen.looksLikeTileUrl(defaultBaseTileUrl), isTrue);

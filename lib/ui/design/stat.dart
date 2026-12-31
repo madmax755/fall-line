@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'animated_number.dart';
 import 'fit.dart';
+import 'motion.dart';
 import 'panel.dart';
 import 'tokens.dart';
 
@@ -500,9 +501,8 @@ class _SplitBarState extends State<SplitBar> {
               ],
             ),
           ),
-          AnimatedSize(
-            duration: Motion.of(context, Motion.base),
-            curve: Motion.standard,
+          EaseSize(
+            duration: Motion.base,
             alignment: Alignment.topCenter,
             child: open == null
                 ? const SizedBox(width: double.infinity)

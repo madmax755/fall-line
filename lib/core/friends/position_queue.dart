@@ -13,6 +13,8 @@ class PositionQueue {
   final int maxLength;
   final List<SharedPosition> _items = [];
   bool _loaded = false;
+  Future<void>? _persisting;
+  bool _persistDirty = false;
 
   PositionQueue(this.file, {this.maxLength = 30});
 
@@ -42,6 +44,14 @@ class PositionQueue {
 
   /// Add a position (replacing one with the same fix time) and persist.
   Future<void> add(SharedPosition p) async {
+    if (!p.lat.isFinite ||
+        !p.lon.isFinite ||
+        (p.alt != null && !p.alt!.isFinite) ||
+        (p.speed != null && !p.speed!.isFinite) ||
+        (p.heading != null && !p.heading!.isFinite) ||
+        (p.accuracy != null && !p.accuracy!.isFinite)) {
+      return;
+    }
     await load();
     _items.removeWhere((e) => e.t == p.t);
     _items.add(p);
@@ -85,13 +95,34 @@ class PositionQueue {
   }
 
   Future<void> _persist() async {
+    _persistDirty = true;
+    final inFlight = _persisting;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+    final loop = _drainPersist();
+    _persisting = loop;
     try {
-      // Write-then-rename so a kill mid-write cannot leave a half file.
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(jsonEncode([for (final p in _items) p.toJson()]), flush: true);
-      await tmp.rename(file.path);
-    } catch (_) {
-      // Persistence is best effort; the in-memory queue still works.
+      await loop;
+    } finally {
+      _persisting = null;
+    }
+  }
+
+  Future<void> _drainPersist() async {
+    while (_persistDirty) {
+      _persistDirty = false;
+      try {
+        // Snapshot synchronously before awaiting I/O; write-then-rename so a
+        // kill mid-write cannot leave a half file.
+        final payload = jsonEncode([for (final p in _items) p.toJson()]);
+        final tmp = File('${file.path}.tmp');
+        await tmp.writeAsString(payload, flush: true);
+        await tmp.rename(file.path);
+      } catch (_) {
+        // Persistence is best effort; the in-memory queue still works.
+      }
     }
   }
 }

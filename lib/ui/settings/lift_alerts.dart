@@ -96,7 +96,10 @@ class _LiftAlertsGroupState extends State<LiftAlertsGroup> with WidgetsBindingOb
     try {
       final wanted = LiftAlert.values.where(app.settings.liftAlertTiming.gives).toList();
       for (final alert in wanted) {
-        if (alert != wanted.first) await Future<void>.delayed(LiftAlertsGroup.tryGap);
+        if (alert != wanted.first) {
+          await Future<void>.delayed(LiftAlertsGroup.tryGap);
+          if (!mounted || !app.settings.liftAlerts) return;
+        }
         await app.liftNotifier.show(
           alert,
           title: liftAlertTitle(alert),

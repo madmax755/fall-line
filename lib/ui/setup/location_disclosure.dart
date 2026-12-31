@@ -19,6 +19,9 @@ const locationDisclosureRest = [
   'Recorded days are stored on this phone. They go to the app\'s server only if you sign in to an account to '
       'back them up. Your position is shared only if you join a friend group and leave sharing on: then the group '
       'sees where you are while you record.',
+  'By default, a rounded position (~1 km) is sent to Open-Meteo for mountain weather and map areas are requested '
+      'to look up pistes and lifts (both can be turned off in Settings). If you connect Strava and upload a day, '
+      'that activity is sent to Strava.',
   'Nothing is used for advertising.',
 ];
 

@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import '../friends/api.dart' show isValidServerUrl;
 import '../server_hosts.dart';
 
 /// An account this phone is signed in to, on one server. The token is what
@@ -17,6 +20,7 @@ class AccountCredentials {
     if (j is! Map) return null;
     final server = j['serverUrl'], id = j['accountId'], email = j['email'], token = j['token'];
     if (server is! String || server.isEmpty || id is! String || id.isEmpty || token is! String || token.isEmpty) return null;
+    if (!isValidServerUrl(server)) return null;
     // Signed in at the server's old address: the same server, now asked at its new one.
     return AccountCredentials(serverUrl: canonicalServerUrl(server), accountId: id, email: email is String ? email : '', token: token);
   }
@@ -43,15 +47,18 @@ class AccountConfig {
   factory AccountConfig.fromJson(Map<String, dynamic> j) => AccountConfig(
         signIn: j['signIn'] is String ? j['signIn'] as String : 'email-code',
         codeLength: _int(j['codeLength']) > 0 ? _int(j['codeLength']) : 6,
-        maxDayBytes: _int(j['maxDayBytes']),
-        maxDays: _int(j['maxDays']),
+        maxDayBytes: math.max(0, _int(j['maxDayBytes'])),
+        maxDays: math.max(0, _int(j['maxDays'])),
       );
 }
 
 /// A day local dates are written as: yyyymmdd, as the database keys them.
 bool isDayKey(int day) {
-  final month = (day ~/ 100) % 100, d = day % 100;
-  return day >= 19700101 && day <= 99991231 && month >= 1 && month <= 12 && d >= 1 && d <= 31;
+  if (day < 19700101 || day > 99991231) return false;
+  final y = day ~/ 10000, month = (day ~/ 100) % 100, d = day % 100;
+  if (month < 1 || month > 12 || d < 1 || d > 31) return false;
+  final dt = DateTime.utc(y, month, d);
+  return dt.year == y && dt.month == month && dt.day == d;
 }
 
 /// One day the server holds for the account.
@@ -191,10 +198,13 @@ class AccountSyncState {
 
   static Map<String, String> _encode(Map<int, String> m) => {for (final e in m.entries) '${e.key}': e.value};
 
+  static final _dayKeyPattern = RegExp(r'^\d{8}$');
+
   static Map<int, String> _decode(Object? j) => {
         if (j is Map)
           for (final e in j.entries)
-            if (int.tryParse('${e.key}') case final day? when e.value is String && isDayKey(day)) day: e.value as String,
+            if ('${e.key}' case final k when _dayKeyPattern.hasMatch(k) && e.value is String)
+              if (int.parse(k) case final day when isDayKey(day)) day: e.value as String,
       };
 
   Map<String, dynamic> toJson() => {

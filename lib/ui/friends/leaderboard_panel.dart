@@ -91,9 +91,13 @@ class LeaderboardPanel extends StatelessWidget {
       );
     }
     final ranked = {for (final e in entries) e.member.id};
-    final without = [
+    final noMetricYet = [
       for (final m in members)
-        if (!ranked.contains(m.id)) m.id == myId ? 'you' : m.name,
+        if (!ranked.contains(m.id) && m.stats?.day == day) m.id == myId ? 'you' : m.name,
+    ];
+    final notRecording = [
+      for (final m in members)
+        if (!ranked.contains(m.id) && m.stats?.day != day) m.id == myId ? 'you' : m.name,
     ];
     final best = entries.isEmpty ? 0.0 : entries.first.value;
     return SurfaceCard(
@@ -122,10 +126,16 @@ class LeaderboardPanel extends StatelessWidget {
               initials: initials[e.member.id] ?? '?',
               share: best <= 0 ? 0 : (e.value / best).clamp(0.0, 1.0),
               behind: best - e.value,
+              best: best,
             ),
-          if (without.isNotEmpty && entries.isNotEmpty) ...[
+          if (noMetricYet.isNotEmpty && entries.isNotEmpty) ...[
             const SizedBox(height: Space.xs),
-            Text('Not recording today: ${without.join(', ')}', style: AppType.caption.copyWith(fontSize: 13)),
+            Text('No ${metric.label.toLowerCase()} yet: ${noMetricYet.join(', ')}',
+                style: AppType.caption.copyWith(fontSize: 13)),
+          ],
+          if (notRecording.isNotEmpty && entries.isNotEmpty) ...[
+            const SizedBox(height: Space.xs),
+            Text('Not recording today: ${notRecording.join(', ')}', style: AppType.caption.copyWith(fontSize: 13)),
           ],
         ],
       ),
@@ -142,6 +152,7 @@ class _Row extends StatelessWidget {
 
   /// How far behind the leader, in the metric's own measure; 0 for the leader.
   final double behind;
+  final double best;
   const _Row({
     required this.entry,
     required this.metric,
@@ -149,14 +160,19 @@ class _Row extends StatelessWidget {
     required this.initials,
     required this.share,
     required this.behind,
+    required this.best,
   });
 
   @override
   Widget build(BuildContext context) {
     final color = isMe ? AppColors.accent : AppColors.text;
     final name = isMe ? '${entry.member.name} (you)' : entry.member.name;
-    // The gap as shown: nothing when it rounds away ("0" behind is a tie).
-    final shownGap = behind > 0 && metric.format(behind) != metric.format(0) ? metric.format(behind) : null;
+    // The gap as shown: nothing when it rounds away ("0" behind or tied display).
+    final shownGap = behind > 0 &&
+            metric.format(entry.value) != metric.format(best) &&
+            metric.format(behind) != metric.format(0)
+        ? metric.format(behind)
+        : null;
     return Semantics(
       container: true,
       label: '${entry.rank}. $name, ${metric.spoken(entry.value)}${shownGap == null ? '' : ', $shownGap behind'}',

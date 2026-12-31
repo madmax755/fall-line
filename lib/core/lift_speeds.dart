@@ -184,7 +184,7 @@ class LiftSpeedBook {
         o.forEach((k, v) {
           final id = int.tryParse('$k');
           if (id == null || v is! List) return;
-          final l = [for (final x in v) if (x is num && x >= 0.5 && x <= 15) x.toDouble()];
+          final l = [for (final x in v) if (x is num && x.isFinite && x >= 0.5 && x <= 15) x.toDouble()];
           if (l.isNotEmpty) own[id] = l;
         });
       }
@@ -192,15 +192,20 @@ class LiftSpeedBook {
         sh.forEach((k, v) {
           final id = int.tryParse('$k');
           if (id == null || v is! List || v.length != 2 || v[0] is! num || v[1] is! num) return;
-          shared[id] = (v: (v[0] as num).toDouble(), n: (v[1] as num).toInt());
+          final speed = v[0] as num, count = v[1] as num;
+          if (!speed.isFinite || speed < 0.5 || speed > 15 || !count.isFinite || count < 0) return;
+          shared[id] = (v: speed.toDouble(), n: count.toInt());
         });
       }
       if (p is List) {
         for (final x in p) {
-          if (x is List && x.length == 2 && x[0] is int && x[1] is num) pending.add((wayId: x[0] as int, speed: (x[1] as num).toDouble()));
+          if (x is List && x.length == 2 && x[0] is int && x[1] is num) {
+            final speed = x[1] as num;
+            if (speed.isFinite && speed >= 0.5 && speed <= 15) pending.add((wayId: x[0] as int, speed: speed.toDouble()));
+          }
         }
       }
-      int n(Object? v) => v is num ? v.toInt() : 0;
+      int n(Object? v) => v is num && v.isFinite ? v.toInt() : 0;
       return LiftSpeedBook(
           own: own, shared: shared, pending: pending, learnedTo: n(j['learnedTo']), since: n(j['since']), fetchedAt: n(j['fetchedAt']));
     } catch (_) {

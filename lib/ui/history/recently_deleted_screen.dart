@@ -33,8 +33,8 @@ class _RecentlyDeletedScreenState extends State<RecentlyDeletedScreen> with AppS
     try {
       final rows = await app.db.listDeleted();
       if (mounted) setState(() => _rows = rows);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Please try again.');
     }
   }
 
@@ -68,8 +68,8 @@ class _RecentlyDeletedScreenState extends State<RecentlyDeletedScreen> with AppS
       if (!mounted) return;
       showSnack(context, days.isEmpty ? 'That was already restored.' : 'Restored ${_title(r)} to History.');
       await _load();
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not restore: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not restore this item. Please try again.');
     } finally {
       if (mounted) setState(() => _restoring = null);
     }
@@ -88,8 +88,8 @@ class _RecentlyDeletedScreenState extends State<RecentlyDeletedScreen> with AppS
       await app.account.noteDeletions();
       await app.db.forgetDeleted(r.id);
       await _load();
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not delete: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not delete this item. Please try again.');
     }
   }
 

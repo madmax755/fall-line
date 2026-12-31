@@ -369,15 +369,25 @@ class TrackOnLines {
     return out;
   }
 
+  static final _sectionSuffix = RegExp(r'(?:[\s\-–]+(?:\d+|[ivx]+)|\d+)$');
+
+  /// "Olympe 2" and "Olympe" are of one family; "Plan des Mains" of its own.
+  static String liftFamily(String name) => name.toLowerCase().replaceAll(_sectionSuffix, '').trim();
+
   /// Whether [next] is the following section of the lift ridden in [prev]:
-  /// the two lines meet at one station and the rider went from one onto the
-  /// other, the same way up or down, without a long wait. Two different
-  /// lifts taken one after the other have their stations apart.
+  /// the two lines meet at one station, have the same type and compatible name
+  /// family, and the rider went from one onto the other, the same way up or
+  /// down, without a long wait. Two different lifts taken one after the other
+  /// have their stations apart.
   static bool _sameLift(LinePass prev, LinePass next) {
     if (next.startTime - prev.endTime > maxStallMs) return false;
     if ((prev.gainM >= minRideGainM) != (next.gainM >= minRideGainM)) return false;
+    if (prev.way.type != next.way.type) return false;
     final a = prev.station(ahead: true), b = next.station(ahead: false);
-    return haversine(a.lat, a.lon, b.lat, b.lon) <= _sameStationM;
+    if (haversine(a.lat, a.lon, b.lat, b.lon) > _sameStationM) return false;
+    final prevFamily = liftFamily(prev.way.name);
+    final nextFamily = liftFamily(next.way.name);
+    return prevFamily.isEmpty || nextFamily.isEmpty || prevFamily == nextFamily;
   }
 
   /// Every pass of at least [minAlongM] along a line, in either direction,

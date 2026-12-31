@@ -58,11 +58,18 @@ class RecapChoice extends ChangeNotifier {
 /// Rasterise the picture under [boundaryKey] to PNG bytes, at
 /// [RecapCard.pixelRatio] times its layout size (1080 pixels wide).
 Future<Uint8List> renderRecap(GlobalKey boundaryKey, {double pixelRatio = RecapCard.pixelRatio}) async {
-  final boundary = boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  final image = await boundary.toImage(pixelRatio: pixelRatio);
+  final context = boundaryKey.currentContext;
+  final renderObject = context?.findRenderObject();
+  if (renderObject is! RenderRepaintBoundary) {
+    throw StateError('Recap card is not ready to render.');
+  }
+  final image = await renderObject.toImage(pixelRatio: pixelRatio);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    return data!.buffer.asUint8List();
+    if (data == null) {
+      throw StateError('Could not encode recap image.');
+    }
+    return data.buffer.asUint8List();
   } finally {
     image.dispose();
   }
@@ -122,11 +129,17 @@ Future<void> _showRecapSheet(
 }) {
   // The buttons rasterise exactly what the preview shows.
   final cardKey = GlobalKey();
-  final choice = RecapChoice.remembered(AppScope.of(context).settings);
+  final settings = AppScope.of(context).settings;
   return showAppSheet<void>(
     context,
     title: title,
-    builder: (context) => RecapControls(choice: choice, cardKey: cardKey, place: place, spoken: spoken, card: card),
+    builder: (context) => _RecapSheetBody(
+      settings: settings,
+      cardKey: cardKey,
+      place: place,
+      spoken: spoken,
+      card: card,
+    ),
     actions: [
       Row(
         children: [
@@ -136,7 +149,46 @@ Future<void> _showRecapSheet(
         ],
       ),
     ],
-  ).whenComplete(choice.dispose);
+  );
+}
+
+/// Owns [RecapChoice] for the lifetime of the sheet widget tree, so it is
+/// disposed only after the exit animation finishes and the sheet unmounts.
+class _RecapSheetBody extends StatefulWidget {
+  final AppSettings settings;
+  final GlobalKey cardKey;
+  final String? place;
+  final String spoken;
+  final Widget Function(RecapChoice) card;
+  const _RecapSheetBody({
+    required this.settings,
+    required this.cardKey,
+    required this.place,
+    required this.spoken,
+    required this.card,
+  });
+
+  @override
+  State<_RecapSheetBody> createState() => _RecapSheetBodyState();
+}
+
+class _RecapSheetBodyState extends State<_RecapSheetBody> {
+  late final RecapChoice _choice = RecapChoice.remembered(widget.settings);
+
+  @override
+  void dispose() {
+    _choice.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RecapControls(
+        choice: _choice,
+        cardKey: widget.cardKey,
+        place: widget.place,
+        spoken: widget.spoken,
+        card: widget.card,
+      );
 }
 
 /// The live preview and the choices under it.
@@ -228,7 +280,9 @@ class RecapControls extends StatelessWidget {
           ],
           const SizedBox(height: Space.sm),
           Text(
-            'No map and no position: only the shape of your track.',
+            place != null && choice.place
+                ? 'No map and no GPS coordinates: only the shape of your track and place names.'
+                : 'No map and no GPS coordinates: only the shape of your track (run and piste names may still show).',
             style: AppType.caption.copyWith(fontSize: 13),
           ),
         ],
@@ -275,8 +329,8 @@ class _ShareButtonState extends State<_ShareButton> {
         // iPad needs an anchor for the share popover.
         sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
       ));
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not share: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not share picture. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -311,8 +365,8 @@ class _SaveButtonState extends State<_SaveButton> {
         bytes: png,
       );
       if (mounted && uri != null) showSnack(context, 'Saved ${widget.fileName}');
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not save: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not save picture. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

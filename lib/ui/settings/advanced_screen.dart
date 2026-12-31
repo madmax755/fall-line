@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/friends/api.dart' show isValidServerUrl;
 import '../../data/settings.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -12,26 +13,46 @@ import 'altitude.dart';
 class AdvancedSettingsScreen extends StatelessWidget {
   const AdvancedSettingsScreen({super.key});
 
-  /// "https://…" with something after it.
-  static bool looksLikeWebAddress(String v) {
-    final uri = Uri.tryParse(v);
-    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+  /// HTTPS, or HTTP on the loopback interface for a local test server.
+  static bool looksLikeWebAddress(String v) => isValidServerUrl(v.trim());
+
+  /// An https:// web address with the three placeholders a tile server needs.
+  static bool looksLikeTileUrl(String v) {
+    final trimmed = v.trim();
+    final uri = Uri.tryParse(trimmed.replaceAll(RegExp(r'[{}]'), ''));
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        !uri.hasFragment &&
+        ['{z}', '{x}', '{y}'].every(trimmed.contains);
   }
 
-  /// A web address with the three placeholders a tile server needs.
-  static bool looksLikeTileUrl(String v) =>
-      looksLikeWebAddress(v.replaceAll(RegExp(r'[{}]'), '')) && ['{z}', '{x}', '{y}'].every(v.contains);
+  String? _serverBlockReason(BuildContext context) {
+    final app = AppScope.of(context);
+    if (app.friends.inGroup) return 'Leave the group before changing the server.';
+    if (app.account.signedIn) return 'Sign out before changing the server.';
+    if (app.strava.account != null) return 'Disconnect Strava before changing the server.';
+    return null;
+  }
 
   Future<void> _changeServer(BuildContext context) async {
     final app = AppScope.of(context);
-    if (app.friends.inGroup) {
-      showSnack(context, 'Leave the group before changing the server.');
+    final blocked = _serverBlockReason(context);
+    if (blocked != null) {
+      showSnack(context, blocked);
       return;
     }
-    final v = await promptText(context, title: 'Server URL', initial: app.settings.serverUrl, maxLength: 120);
-    if (v == null) return;
+    final raw = await promptText(context, title: 'Server URL', initial: app.settings.serverUrl, maxLength: 120);
+    if (raw == null || !context.mounted) return;
+    final nowBlocked = _serverBlockReason(context);
+    if (nowBlocked != null) {
+      showSnack(context, nowBlocked);
+      return;
+    }
+    final v = raw.trim();
     if (v.isNotEmpty && !looksLikeWebAddress(v)) {
-      if (context.mounted) showSnack(context, 'That is not a web address. It should start with https://');
+      showSnack(context, 'That is not a web address. Enter an HTTPS server URL without credentials or a query.');
       return;
     }
     await app.settings.setServerUrl(v);
@@ -39,8 +60,9 @@ class AdvancedSettingsScreen extends StatelessWidget {
 
   Future<void> _resetServer(BuildContext context) async {
     final app = AppScope.of(context);
-    if (app.friends.inGroup) {
-      showSnack(context, 'Leave the group before changing the server.');
+    final blocked = _serverBlockReason(context);
+    if (blocked != null) {
+      showSnack(context, blocked);
       return;
     }
     await app.settings.setServerUrl('');
@@ -49,8 +71,9 @@ class AdvancedSettingsScreen extends StatelessWidget {
 
   Future<void> _changeTiles(BuildContext context) async {
     final s = AppScope.of(context).settings;
-    final v = await promptText(context, title: 'Tile URL ({z}/{x}/{y})', initial: s.baseTileUrl, maxLength: 200);
-    if (v == null) return;
+    final raw = await promptText(context, title: 'Tile URL ({z}/{x}/{y})', initial: s.baseTileUrl, maxLength: 200);
+    if (raw == null) return;
+    final v = raw.trim();
     if (v.isNotEmpty && !looksLikeTileUrl(v)) {
       if (context.mounted) {
         showSnack(context, 'A tile address starts with https:// and contains {z}, {x} and {y}.');
@@ -72,10 +95,12 @@ class AdvancedSettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Advanced')),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([app.settings, app.friends]),
+          listenable: Listenable.merge([app.settings, app.friends, app.account, app.strava]),
           builder: (context, _) {
             final s = app.settings;
             final inGroup = app.friends.inGroup;
+            final signedIn = app.account.signedIn;
+            final stravaConnected = app.strava.account != null;
             return ListView(
               padding: Space.screen,
               children: [
@@ -95,7 +120,11 @@ class AdvancedSettingsScreen extends StatelessWidget {
                   description: inGroup
                       ? 'Where your group\'s positions are exchanged. Leave the group to change it: '
                           'a group lives on one server.'
-                      : 'Where your group\'s positions are exchanged. Change it only if you run your own server.',
+                      : signedIn
+                          ? 'Where your group\'s positions are exchanged. Sign out of your account to change it.'
+                          : stravaConnected
+                              ? 'Where your group\'s positions are exchanged. Disconnect Strava to change it.'
+                              : 'Where your group\'s positions are exchanged. Change it only if you run your own server.',
                   onChange: () => _changeServer(context),
                   onReset: () => _resetServer(context),
                 ),

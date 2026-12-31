@@ -2,6 +2,8 @@ import 'dart:io' show ZLibDecoder;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart' show getCrc32;
+
 import 'format.dart';
 import 'tile_math.dart';
 
@@ -51,10 +53,11 @@ class TerrainGrid {
 /// The tile at zoom [z] holding a point, and where in it the point falls in
 /// pixels of a [size]-pixel tile.
 ({TileId tile, double px, double py}) terrainPixel(double lat, double lon, int z, {int size = 256}) {
-  final n = (1 << z).toDouble();
+  final zz = z.clamp(0, 30);
+  final n = (1 << zz).toDouble();
   final wx = mercatorX(lon) * n, wy = mercatorY(lat) * n;
-  final x = wx.floor().clamp(0, (1 << z) - 1), y = wy.floor().clamp(0, (1 << z) - 1);
-  return (tile: TileId(z, x, y), px: (wx - x) * size, py: (wy - y) * size);
+  final x = wx.floor().clamp(0, (1 << zz) - 1), y = wy.floor().clamp(0, (1 << zz) - 1);
+  return (tile: TileId(zz, x, y), px: (wx - x) * size, py: (wy - y) * size);
 }
 
 /// Decode a terrarium PNG. Null for anything that is not an 8-bit RGB or
@@ -72,47 +75,97 @@ TerrainGrid? decodeTerrarium(Uint8List png) {
   return TerrainGrid(rgba.width, rgba.height, out);
 }
 
+const int _maxPngInputBytes = 16 * 1024 * 1024;
+const int _maxPngDimension = 2048;
+
+final class _ZlibOverflow implements Exception {
+  const _ZlibOverflow();
+}
+
+final class _BoundedZlibSink implements Sink<List<int>> {
+  final int maxBytes;
+  final BytesBuilder builder = BytesBuilder(copy: false);
+  int total = 0;
+
+  _BoundedZlibSink(this.maxBytes);
+
+  @override
+  void add(List<int> data) {
+    total += data.length;
+    if (total > maxBytes) throw const _ZlibOverflow();
+    builder.add(data);
+  }
+
+  @override
+  void close() {}
+}
+
 /// A minimal PNG reader: 8-bit truecolour (with or without alpha), not
 /// interlaced, which is what elevation tiles are. Null for anything else.
 ({int width, int height, Uint8List pixels})? decodePngRgba(Uint8List png) {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (png.length < 33) return null;
+  if (png.length < 33 || png.length > _maxPngInputBytes) return null;
   for (int i = 0; i < 8; i++) {
     if (png[i] != signature[i]) return null;
   }
   final data = ByteData.sublistView(png);
   int width = 0, height = 0, channels = 0;
+  var seenIhdr = false;
+  var seenIend = false;
   final idat = BytesBuilder(copy: false);
   int pos = 8;
-  while (pos + 8 <= png.length) {
+  while (pos + 12 <= png.length) {
     final length = data.getUint32(pos);
     final type = String.fromCharCodes(png, pos + 4, pos + 8);
     final start = pos + 8, end = start + length;
     if (end + 4 > png.length) return null;
-    if (type == 'IHDR') {
-      if (length < 13) return null;
+    final expectedCrc = data.getUint32(end);
+    final actualCrc = getCrc32(Uint8List.sublistView(png, pos + 4, end));
+    if (actualCrc != expectedCrc) return null;
+    if (!seenIhdr) {
+      if (type != 'IHDR' || length != 13) return null;
+      seenIhdr = true;
       width = data.getUint32(start);
       height = data.getUint32(start + 4);
-      final depth = png[start + 8], colour = png[start + 9], interlace = png[start + 12];
-      if (depth != 8 || interlace != 0) return null;
+      final depth = png[start + 8];
+      final colour = png[start + 9];
+      final compression = png[start + 10];
+      final filter = png[start + 11];
+      final interlace = png[start + 12];
+      if (depth != 8 || compression != 0 || filter != 0 || interlace != 0) return null;
       channels = switch (colour) { 2 => 3, 6 => 4, _ => 0 };
-      if (channels == 0 || width == 0 || height == 0 || width > 4096 || height > 4096) return null;
+      if (channels == 0 || width == 0 || height == 0 || width > _maxPngDimension || height > _maxPngDimension) return null;
+    } else if (type == 'IHDR') {
+      return null;
     } else if (type == 'IDAT') {
       idat.add(Uint8List.sublistView(png, start, end));
     } else if (type == 'IEND') {
+      if (length != 0) return null;
+      seenIend = true;
       break;
     }
     pos = end + 4; // past the CRC
   }
-  if (channels == 0) return null;
-  final List<int> raw;
+  if (!seenIhdr || !seenIend || channels == 0) return null;
+  final compressed = idat.takeBytes();
+  if (compressed.isEmpty) return null;
+  final stride = width * channels;
+  final expectedLen = height * (stride + 1);
+  final Uint8List raw;
   try {
-    raw = ZLibDecoder().convert(idat.takeBytes());
+    final sink = _BoundedZlibSink(expectedLen);
+    final decoder = ZLibDecoder().startChunkedConversion(sink);
+    const chunk = 64 * 1024;
+    for (var offset = 0; offset < compressed.length; offset += chunk) {
+      final end = offset + chunk < compressed.length ? offset + chunk : compressed.length;
+      decoder.add(compressed.sublist(offset, end));
+    }
+    decoder.close();
+    raw = sink.builder.takeBytes();
   } catch (_) {
     return null;
   }
-  final stride = width * channels;
-  if (raw.length < height * (stride + 1)) return null;
+  if (raw.length != expectedLen) return null;
   final rows = Uint8List(height * stride);
   for (int y = 0; y < height; y++) {
     final filter = raw[y * (stride + 1)];
@@ -224,10 +277,12 @@ class HeightProfile {
 /// to be made up.
 HeightProfile? heightProfile(List<double> atM, List<double?> heights, {required bool climb}) {
   final n = heights.length;
-  if (n < 2 || atM.length != n || heights.first == null || heights.last == null) return null;
+  if (n < 2 || atM.length != n || heights.first == null || !heights.first!.isFinite || heights.last == null || !heights.last!.isFinite) {
+    return null;
+  }
   int missing = 0, run = 0;
   for (final h in heights) {
-    if (h != null) {
+    if (h != null && h.isFinite) {
       run = 0;
       continue;
     }
@@ -241,7 +296,7 @@ HeightProfile? heightProfile(List<double> atM, List<double?> heights, {required 
   for (int k = 0; k < n; k++) {
     final i = flip ? n - 1 - k : k;
     final h = heights[i];
-    if (h == null) continue;
+    if (h == null || !h.isFinite) continue;
     at.add(flip ? total - atM[i] : atM[i]);
     hs.add(h);
   }

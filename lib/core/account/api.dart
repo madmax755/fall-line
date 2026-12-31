@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import '../friends/api.dart' show ApiException, normaliseServerUrl;
+import '../friends/api.dart' show ApiException, maxJsonResponseBytes, normaliseServerUrl, sendBoundedRequest, validateServerUri;
+import 'day_file.dart' show sha256Hex;
 import 'models.dart';
 
 export '../friends/api.dart' show ApiException;
+
+/// Hard byte cap for a downloaded gzipped day file.
+const int maxDayResponseBytes = 25 * 1024 * 1024;
 
 /// What the app asks of the server about an account: signing in, and the
 /// backed-up days. The same server the friends feature talks to, and the same
@@ -76,11 +79,11 @@ class HttpAccountApi implements AccountApi {
     String? token,
     String accept = 'application/json',
     Duration? within,
+    int maxBytes = maxJsonResponseBytes,
   }) async {
     final Uri uri;
     try {
-      uri = Uri.parse(url);
-      if (!uri.hasScheme || uri.host.isEmpty) throw const FormatException('no host');
+      uri = validateServerUri(url, allowQuery: false);
     } on FormatException {
       throw const ApiException(400, 'bad_url', 'The server address is not a valid URL');
     }
@@ -95,20 +98,7 @@ class HttpAccountApi implements AccountApi {
       req.headers['Content-Type'] = 'application/gzip';
       req.bodyBytes = gzip;
     }
-    final limit = within ?? timeout;
-    try {
-      return await http.Response.fromStream(await _client.send(req).timeout(limit)).timeout(limit);
-    } on TimeoutException {
-      throw const ApiException(null, 'timeout', 'No answer from the server (timeout)');
-    } on SocketException catch (e) {
-      throw ApiException(null, 'offline', 'No connection (${e.message})');
-    } on http.ClientException catch (e) {
-      throw ApiException(null, 'offline', 'No connection (${e.message})');
-    } on HandshakeException {
-      throw const ApiException(null, 'tls', 'Secure connection failed');
-    } on IOException catch (e) {
-      throw ApiException(null, 'offline', 'No connection ($e)');
-    }
+    return sendBoundedRequest(_client, req, limit: within ?? timeout, maxBytes: maxBytes);
   }
 
   static Map<String, dynamic>? _json(http.Response res) {
@@ -122,10 +112,12 @@ class HttpAccountApi implements AccountApi {
 
   static ApiException _failure(http.Response res) {
     final json = _json(res);
+    final err = json?['error'];
+    final msg = json?['message'];
     return ApiException(
       res.statusCode,
-      json?['error'] as String? ?? 'http_${res.statusCode}',
-      json?['message'] as String? ?? 'Unexpected answer from the server',
+      err is String ? err : 'http_${res.statusCode}',
+      msg is String ? msg : 'Unexpected answer from the server',
     );
   }
 
@@ -140,6 +132,18 @@ class HttpAccountApi implements AccountApi {
     final res = await _raw(method, url, body: body, gzip: gzip, token: token, within: within);
     final json = _json(res);
     if (res.statusCode >= 200 && res.statusCode < 300 && json != null) return json;
+    throw _failure(res);
+  }
+
+  Future<void> _sendVoid(
+    String method,
+    String url, {
+    Map<String, dynamic>? body,
+    String? token,
+    Duration? within,
+  }) async {
+    final res = await _raw(method, url, body: body, token: token, within: within);
+    if (res.statusCode == 204 || (res.statusCode >= 200 && res.statusCode < 300)) return;
     throw _failure(res);
   }
 
@@ -168,7 +172,9 @@ class HttpAccountApi implements AccountApi {
       'code': code,
       if (device != null && device.isNotEmpty) 'device': device,
     });
-    final c = AccountCredentials.fromJson({'email': email, ...j, 'serverUrl': base});
+    final jEmail = j['email'];
+    final resolvedEmail = jEmail is String && jEmail.isNotEmpty ? jEmail : email;
+    final c = AccountCredentials.fromJson({...j, 'email': resolvedEmail, 'serverUrl': base});
     if (c == null) throw const ApiException(502, 'bad_response', 'The server sent an incomplete answer');
     return c;
   }
@@ -179,12 +185,12 @@ class HttpAccountApi implements AccountApi {
 
   @override
   Future<void> signOut(AccountCredentials c) async {
-    await _send('DELETE', '${c.serverUrl}/api/account/session', token: c.token);
+    await _sendVoid('DELETE', '${c.serverUrl}/api/account/session', token: c.token);
   }
 
   @override
   Future<void> deleteAccount(AccountCredentials c) async {
-    await _send('DELETE', '${c.serverUrl}/api/account', token: c.token);
+    await _sendVoid('DELETE', '${c.serverUrl}/api/account', token: c.token);
   }
 
   @override
@@ -195,14 +201,31 @@ class HttpAccountApi implements AccountApi {
 
   @override
   Future<Uint8List> getDay(AccountCredentials c, int day) async {
-    final res = await _raw('GET', _dayUrl(c, day), token: c.token, accept: 'application/gzip', within: transferTimeout);
+    final res = await _raw(
+      'GET',
+      _dayUrl(c, day),
+      token: c.token,
+      accept: 'application/gzip',
+      within: transferTimeout,
+      maxBytes: maxDayResponseBytes,
+    );
     if (res.statusCode != 200) throw _failure(res);
+    final contentType = res.headers['content-type']?.toLowerCase() ?? '';
+    if (contentType.contains('text/html')) {
+      throw const ApiException(502, 'bad_response', 'Unexpected answer from the server');
+    }
+    final expectedHash = res.headers['x-content-sha256']?.trim().toLowerCase();
+    if (expectedHash != null && expectedHash.isNotEmpty) {
+      if (sha256Hex(res.bodyBytes) != expectedHash) {
+        throw const ApiException(502, 'checksum_mismatch', 'Downloaded day file failed verification');
+      }
+    }
     return res.bodyBytes;
   }
 
   @override
   Future<void> deleteDay(AccountCredentials c, int day) async {
-    await _send('DELETE', _dayUrl(c, day), token: c.token);
+    await _sendVoid('DELETE', _dayUrl(c, day), token: c.token);
   }
 
   void close() => _client.close();

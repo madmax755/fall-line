@@ -137,7 +137,7 @@ class _DayChartState extends State<DayChart> with AppState<DayChart> {
     final p = widget.profile;
     final health = app.health;
     if (p.isEmpty || !health.enabled) return HeartSeries.empty;
-    final s = health.dayOf(dayKey(DateTime.fromMillisecondsSinceEpoch(p.startTime)));
+    final s = heartSeriesBetween(health, p.startTime, p.endTime);
     return s.between(p.startTime, p.endTime) == null ? HeartSeries.empty : s;
   }
 
@@ -446,6 +446,7 @@ class _DayChartPainter extends CustomPainter {
         Paint()..color = AppColors.surface.withValues(alpha: 0.78),
       );
       tp.paint(canvas, Offset(4, gy - tp.height - 2));
+      tp.dispose();
     }
 
     // Timeline strip.
@@ -477,6 +478,7 @@ class _DayChartPainter extends CustomPainter {
         if (tp.width + 6 <= right - left) {
           tp.paint(canvas, Offset((left + right - tp.width) / 2, top + (stripHeight - tp.height) / 2));
         }
+        tp.dispose();
       }
       if (s.kind == SpanKind.stop && stops.contains(s)) _stopLabel(canvas, s, left, right, top);
     }
@@ -497,18 +499,23 @@ class _DayChartPainter extends CustomPainter {
     // Clock times.
     final axisTop = top + stripHeight + heartHeight + 4;
     final probe = layoutText('00:00', labelStyle, scaler);
-    final ticks = timeTicks(profile.startTime, profile.endTime, math.max(2, (w / (probe.width + 18)).floor()));
+    final probeWidth = probe.width;
+    probe.dispose();
+    final ticks = timeTicks(profile.startTime, profile.endTime, math.max(2, (w / (probeWidth + 18)).floor()));
     final clock = DateFormat('HH:mm');
     double lastRight = -1e9;
     for (final t in ticks) {
       final tx = xt(t);
       final tp = layoutText(clock.format(DateTime.fromMillisecondsSinceEpoch(t)), labelStyle, scaler);
-      if (tp.width > w) continue;
-      final lx = (tx - tp.width / 2).clamp(0.0, w - tp.width);
-      if (lx < lastRight + 6) continue;
-      canvas.drawLine(Offset(tx, axisTop - 4), Offset(tx, axisTop - 1), grid);
-      tp.paint(canvas, Offset(lx, axisTop));
-      lastRight = lx + tp.width;
+      if (tp.width <= w) {
+        final lx = (tx - tp.width / 2).clamp(0.0, w - tp.width);
+        if (lx >= lastRight + 6) {
+          canvas.drawLine(Offset(tx, axisTop - 4), Offset(tx, axisTop - 1), grid);
+          tp.paint(canvas, Offset(lx, axisTop));
+          lastRight = lx + tp.width;
+        }
+      }
+      tp.dispose();
     }
   }
 
@@ -593,12 +600,15 @@ class _DayChartPainter extends CustomPainter {
           Paint()..color = AppColors.surface.withValues(alpha: 0.85));
       peak.paint(canvas, Offset(lx, top + 1));
     }
+    peak.dispose();
     final icon = layoutIcon(Icons.favorite, 11, heartColor);
-    if (icon.width + 8 > w) return;
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(0, top + height - icon.height - 6, icon.width + 8, icon.height + 4), const Radius.circular(3)),
-        Paint()..color = AppColors.surface.withValues(alpha: 0.85));
-    icon.paint(canvas, Offset(4, top + height - icon.height - 4));
+    if (icon.width + 8 <= w) {
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(0, top + height - icon.height - 6, icon.width + 8, icon.height + 4), const Radius.circular(3)),
+          Paint()..color = AppColors.surface.withValues(alpha: 0.85));
+      icon.paint(canvas, Offset(4, top + height - icon.height - 4));
+    }
+    icon.dispose();
   }
 
   /// The heart-rate line coloured by zone, each stretch by the zone of the
@@ -648,20 +658,26 @@ class _DayChartPainter extends CustomPainter {
     final name = stopName(s);
     final icon = layoutIcon(name == 'Lunch' ? Icons.restaurant : Icons.local_cafe, 12, color);
     TextPainter? text;
-    for (final candidate in ['$name ${formatDuration(s.durationMs)}', formatDuration(s.durationMs)]) {
-      final tp = layoutText(candidate, style, scaler);
-      if (icon.width + 4 + tp.width <= room) {
-        text = tp;
-        break;
+    try {
+      for (final candidate in ['$name ${formatDuration(s.durationMs)}', formatDuration(s.durationMs)]) {
+        final tp = layoutText(candidate, style, scaler);
+        if (icon.width + 4 + tp.width <= room) {
+          text = tp;
+          break;
+        }
+        tp.dispose();
       }
+      if (text == null) {
+        if (icon.width <= room) icon.paint(canvas, Offset((left + right - icon.width) / 2, top + (stripHeight - icon.height) / 2));
+        return;
+      }
+      final x = (left + right - icon.width - 4 - text.width) / 2;
+      icon.paint(canvas, Offset(x, top + (stripHeight - icon.height) / 2));
+      text.paint(canvas, Offset(x + icon.width + 4, top + (stripHeight - text.height) / 2));
+    } finally {
+      text?.dispose();
+      icon.dispose();
     }
-    if (text == null) {
-      if (icon.width <= room) icon.paint(canvas, Offset((left + right - icon.width) / 2, top + (stripHeight - icon.height) / 2));
-      return;
-    }
-    final x = (left + right - icon.width - 4 - text.width) / 2;
-    icon.paint(canvas, Offset(x, top + (stripHeight - icon.height) / 2));
-    text.paint(canvas, Offset(x + icon.width + 4, top + (stripHeight - text.height) / 2));
   }
 
   @override

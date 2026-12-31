@@ -142,10 +142,13 @@ void main() {
     addTearDown(tester.view.reset);
     // The settings are loaded; the map's own saved view is still being read.
     final store = _SlowStore();
+    final prevStore = SharedPreferencesStorePlatform.instance;
     SharedPreferences.resetStatic();
     SharedPreferencesStorePlatform.instance = store;
     addTearDown(() {
       if (!store.ready.isCompleted) store.ready.complete();
+      SharedPreferencesStorePlatform.instance = prevStore;
+      SharedPreferences.resetStatic();
     });
     unawaited(MapPrefs.instance.reset());
 

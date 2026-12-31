@@ -9,6 +9,8 @@ import 'package:skitracker/core/pistes.dart';
 import 'package:skitracker/core/slope_status.dart';
 import 'package:skitracker/core/tile_math.dart';
 import 'package:skitracker/main.dart';
+import 'package:skitracker/services/app.dart';
+import 'package:skitracker/services/slope_status_service.dart';
 import 'package:skitracker/ui/map/chrome.dart';
 import 'package:skitracker/ui/map/geometry.dart';
 import 'package:skitracker/ui/map/map_style.dart';
@@ -88,7 +90,7 @@ void main() {
   });
 
   group('valley board', () {
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _resort(15, 50).millisecondsSinceEpoch;
     final board = SlopeBoard(mergeSlopeStatus(_fixture(now)));
 
     test('counts what is open now, by colour, and orders the lifts by closing time', () {
@@ -133,10 +135,29 @@ void main() {
         ..lastCenter = _menuires
         ..lastZoom = 14;
       s.app.pistes.setRegionForTesting('fixture', fixtureWays(), fixtureBounds);
-      s.app.slopeStatus.setForTesting(_fixture(DateTime.now().millisecondsSinceEpoch));
+      final status = SlopeStatusService(Directory.systemTemp, now: () => at, enabled: true);
+      addTearDown(status.dispose);
+      final a = s.app;
+      final app = useApp(App.forTesting(
+        a.settings,
+        a.db,
+        a.tracking,
+        a.friends,
+        a.tiles,
+        a.downloader,
+        a.pistes,
+        slopeStatus: status,
+        ratings: a.ratings,
+        weather: a.weather,
+        health: a.health,
+        strava: a.strava,
+        account: a.account,
+        liftNotifier: a.liftNotifier,
+      ));
+      app.slopeStatus.setForTesting(_fixture(at.millisecondsSinceEpoch));
       SlopeClock.override = () => at;
       addTearDown(() => SlopeClock.override = null);
-      return s;
+      return ShotApp(app, s.tracking, s.db, s.tiles);
     }
 
     Future<void> show(WidgetTester tester, Widget home) async {

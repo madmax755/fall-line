@@ -62,7 +62,10 @@ class NowState {
     switch (activity) {
       case Activity.lift:
         // A confirmed lift reaches the newest fix; anything else is older.
-        final open = last != null && last.type == SegmentType.lift && live.points.last.t - last.endTime <= live.config.liftTrailMs;
+        final open = last != null &&
+            last.type == SegmentType.lift &&
+            live.points.isNotEmpty &&
+            live.points.last.t - last.endTime <= live.config.liftTrailMs;
         return open ? NowState(NowKind.lift, last) : const NowState(NowKind.liftStarting);
       case Activity.skiing:
         // Everything between two lifts is one run, so a run that exists is
@@ -136,7 +139,8 @@ class LastRunCardState extends State<LastRunCard> with AppState<LastRunCard> {
     final run = widget.run;
     final name = run.name;
     final named = name != null && name.isNotEmpty;
-    final mid = widget.analysis.points[(run.startIndex + run.endIndex) ~/ 2];
+    final pts = widget.analysis.points;
+    final mid = pts.isEmpty ? null : pts[((run.startIndex + run.endIndex) ~/ 2).clamp(0, pts.length - 1)];
     final ratings = app.ratings;
     return SurfaceCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -188,7 +192,7 @@ class LastRunCardState extends State<LastRunCard> with AppState<LastRunCard> {
             flatStart: 0,
             padding: EdgeInsets.zero,
           ),
-          if (named) ...[
+          if (named && mid != null) ...[
             const SizedBox(height: Space.sm),
             const Hairline(),
             ListenableBuilder(

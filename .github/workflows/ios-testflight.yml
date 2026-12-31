@@ -42,9 +42,7 @@ name: iOS TestFlight
 # The .p8 is written to the runner only for this job and deleted by the last step.
 #
 # It has its own concurrency group, so a TestFlight upload never waits for or
-# holds up "iOS release" or Build. The group also keeps runs one at a time,
-# which the signing relies on: setup deletes every "Created via API"
-# distribution certificate left over from earlier runs.
+# holds up "iOS release" or Build. The group also keeps runs one at a time.
 on:
   workflow_dispatch:
     inputs:
@@ -107,7 +105,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          tool/ci_version.sh
+          .ci-tools/tool/ci_version.sh
           build_number="$(sed -n 's/^build_number=//p' "$GITHUB_OUTPUT" | tail -1)"
           echo "ios_build_number=$((2000 + build_number))" >>"$GITHUB_OUTPUT"
           echo "iOS CFBundleVersion: $((2000 + build_number))"
@@ -127,7 +125,7 @@ jobs:
             ~/.pub-cache
             ~/Library/Caches/CocoaPods
             ios/Pods
-          key: ios-deps-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          key: ios-deps-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock', 'ios/Podfile') }}
           restore-keys: |
             ios-deps-${{ runner.os }}-
 
@@ -166,6 +164,10 @@ jobs:
           set -euo pipefail
           umask 077
           key_id="$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')"
+          if [[ ! "$key_id" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::APP_STORE_CONNECT_KEY_ID must be alphanumeric."
+            exit 1
+          fi
           key_path="$RUNNER_TEMP/AuthKey_${key_id}.p8"
           printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > "$key_path"
           chmod 600 "$key_path"
@@ -316,7 +318,7 @@ jobs:
           name: ski-tracker-ios-testflight-ipa
           path: build/ios/ipa/*.ipa
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
       # altool takes the key id and issuer here and reads the key itself from
       # ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 (written above).
@@ -384,6 +386,36 @@ jobs:
             echo "| Result | ${JOB_STATUS} |"
           } >>"$GITHUB_STEP_SUMMARY"
 
+      - name: Redact identifiers from Xcode logs
+        if: failure()
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          secrets = [
+              ("".join(os.environ.get(k, "").split()), f"<REDACTED_{k}>")
+              for k in ("KEY_ID", "ISSUER_ID", "TEAM_ID")
+          ]
+          secrets = [(v, r) for v, r in secrets if v]
+          root = pathlib.Path("build/xcode-logs")
+          if root.is_dir() and secrets:
+              for path in root.rglob("*"):
+                  if not path.is_file():
+                      continue
+                  try:
+                      text = path.read_text(encoding="utf-8", errors="replace")
+                  except OSError:
+                      continue
+                  updated = text
+                  for value, replacement in secrets:
+                      updated = updated.replace(value, replacement)
+                  if updated != text:
+                      path.write_text(updated, encoding="utf-8")
+          PY
+
       - name: Upload Xcode logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -391,7 +423,7 @@ jobs:
           name: ios-testflight-logs
           path: build/xcode-logs/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 1
 
       # Before the key is removed: the cleanup needs it to delete this run's
       # certificate and profile in App Store Connect. Never fails the job.

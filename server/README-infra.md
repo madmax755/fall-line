@@ -49,7 +49,15 @@ A green push to a `claude/**` branch is merged into `main` by the **Tests** work
 
 The job runs on a **repo-scoped self-hosted runner** on server1. It never opens SSH to the internet and there is no deploy key or Tailscale key in GitHub secrets. The runner user can only `sudo /usr/local/sbin/ski-tracker-deploy` (see `/etc/sudoers.d/ski-tracker-deploy`).
 
-The deploy script is idempotent: it backs up `/opt/ski-tracker-server`, copies the new `server/` tree, restarts `ski-tracker.service`, waits for `GET /health` to return `{"ok":true}`, and **rolls the code back** if health fails or group identities change. It never writes into `/var/lib/ski-tracker` on a successful deploy, so existing groups survive; the accounts' files there (`accounts.json`, `accounts/`) are not touched by a deploy or a rollback at all.
+The deploy script is idempotent: it syntax-checks `server.js`, backs up `/opt/ski-tracker-server`
+(plus a snapshot of `state.json` rotated separately: up to 7 code backups and up to 7 `.data`
+snapshots, none older than 7 days), copies the new `server/` tree, restarts `ski-tracker.service`,
+waits for `GET /health` to return `{"ok":true}`, and **rolls the code back** if health fails. It
+never writes into `/var/lib/ski-tracker` on a healthy deploy (benign startup purges and live client
+writes do not trigger a rollback). If `state.json` becomes unreadable or unexpectedly drops from
+non-empty to zero without a startup purge log, it stops `ski-tracker.service` first, restores code
+and atomically replaces `state.json` from the snapshot, then starts the service again;
+`accounts.json` and `accounts/` are never touched by a deploy or a rollback.
 
 To ship a server change:
 

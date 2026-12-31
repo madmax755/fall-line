@@ -212,7 +212,17 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
       if (mounted) _applyPrefs();
     });
     _refusalsSeen = _store.refusals;
-    if (!widget.preview) _statusTimer = Timer.periodic(const Duration(minutes: 1), (_) => _refreshStatus());
+    if (!widget.preview) {
+      _statusTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        _refreshStatus();
+        if (!mounted) return;
+        final minute = SlopeClock.minutes(app.slopeStatus);
+        if (_tapped != null || minute != _lastStatusMinute) {
+          _lastStatusMinute = minute;
+          setState(() {});
+        }
+      });
+    }
     _store.status.addListener(_onStore);
     widget.showWay?.addListener(_onShowWay);
     _recovered = _store.networkRecovered.listen((_) {
@@ -479,8 +489,9 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
         final settings = app.settings;
         final index = settings.showPisteOverlay ? app.pistes.index : null;
         final scene = index == null || index.isEmpty ? null : PisteScene.of(index);
-        final closed =
-            widget.preview || !widget.liveStatus || index == null ? const <int>{} : _closedWays(index, app.slopeStatus.board);
+        final closed = widget.preview || !widget.liveStatus || index == null
+            ? const <int>{}
+            : _closedWays(index, app.slopeStatus.board, SlopeClock.minutes(app.slopeStatus));
         final opening = _openingCamera();
         final pad = widget.overlayPadding;
         final hasRuns = widget.analyses.any((a) => a.segments.any((s) => s.type == SegmentType.run));
@@ -719,20 +730,24 @@ class _SkiMapState extends State<SkiMap> with SingleTickerProviderStateMixin, Wi
     );
   }
 
-  // The ways not open right now, worked out once per status board and map.
+  // The ways not open right now, worked out once per status board, map and minute.
   SlopeBoard? _closedBoard;
   PisteIndex? _closedIndex;
+  int _closedMinute = -1;
+  int _lastStatusMinute = -1;
   Set<int> _closed = const {};
 
-  Set<int> _closedWays(PisteIndex index, SlopeBoard board) {
-    if (identical(board, _closedBoard) && identical(index, _closedIndex)) return _closed;
+  Set<int> _closedWays(PisteIndex index, SlopeBoard board, int now) {
+    if (identical(board, _closedBoard) && identical(index, _closedIndex) && now == _closedMinute) return _closed;
     _closedBoard = board;
     _closedIndex = index;
+    _closedMinute = now;
+    _lastStatusMinute = now;
     if (board.isEmpty) return _closed = const {};
     final out = <int>{};
     for (final w in index.ways) {
       final s = board.forWay(w);
-      if (s != null && !s.isOpen) out.add(w.id);
+      if (s != null && !openNow(s, now)) out.add(w.id);
     }
     return _closed = out;
   }

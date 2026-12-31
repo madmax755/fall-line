@@ -85,10 +85,7 @@ class _MeetupEditorScreenState extends State<MeetupEditorScreen> with AppState<M
     super.dispose();
   }
 
-  MyPosition? get _me {
-    final fix = app.tracking.lastFix;
-    return fix == null ? null : MyPosition(fix.lat, fix.lon, fix.alt);
-  }
+  MyPosition? get _me => freshMyPosition(app);
 
   void _setPlace(MeetupPlace p) {
     _place = p;

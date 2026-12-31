@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -33,39 +34,115 @@ const pisteLayerName = 'pistes';
 const terrainLayerName = 'terrain';
 
 class _Notifier extends ChangeNotifier {
-  void notify() => notifyListeners();
+  bool _disposed = false;
+  void notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+bool _isAllowedHttpUri(Uri uri) {
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme == 'https') return uri.host.isNotEmpty;
+  if (scheme == 'http') {
+    final h = uri.host.toLowerCase();
+    return h == '127.0.0.1' || h == 'localhost' || h == '::1';
+  }
+  return false;
 }
 
 /// On-disk tile store: `<root>/<layer>/<z>/<x>/<y>.png`.
 class TileStore {
   final Directory root;
   final http.Client client = http.Client();
+  bool _disposed = false;
+  static int _tmpSeq = 0;
+
+  /// Hard cap on a single downloaded tile response to prevent memory exhaustion.
+  static const int maxTileBytes = 8 * 1024 * 1024;
 
   TileStore(this.root);
+
+  String? _layerOf(File file) {
+    final rel = p.relative(file.path, from: root.path);
+    final parts = p.split(rel);
+    return parts.length >= 2 && parts.first != '..' ? parts.first : null;
+  }
 
   File fileFor(String layer, int z, int x, int y) => File(p.join(root.path, layer, '$z', '$x', '$y.png'));
 
   static String urlFor(String template, int z, int x, int y) =>
       template.replaceAll('{z}', '$z').replaceAll('{x}', '$x').replaceAll('{y}', '$y').replaceAll('{s}', 'a').replaceAll('{r}', '');
 
-  /// Download one tile to disk. Returns the bytes. A 404 (no data for that
-  /// tile, common for the piste overlay) is stored as a transparent tile.
+  /// Download one tile to disk. Returns the bytes. For sparse overlay layers,
+  /// a 404/204 is stored as a transparent tile; for base and terrain layers it
+  /// is not permanently cached as blank.
   Future<Uint8List> fetch(String url, File file, {Duration timeout = const Duration(seconds: 15)}) async {
-    final res = await client.get(Uri.parse(url), headers: {'User-Agent': tileUserAgent}).timeout(timeout);
+    final uri = Uri.tryParse(url);
+    if (uri == null || !_isAllowedHttpUri(uri)) {
+      throw HttpException('Only HTTPS tile URLs are allowed', uri: uri);
+    }
+    final req = http.Request('GET', uri)..headers['User-Agent'] = tileUserAgent;
+    final streamed = await client.send(req).timeout(timeout);
+    if (streamed.contentLength != null && streamed.contentLength! > maxTileBytes) {
+      await streamed.stream.listen((_) {}).cancel();
+      throw HttpException('Tile response too large (${streamed.contentLength} bytes)', uri: uri);
+    }
+    final builder = BytesBuilder(copy: false);
+    int total = 0;
+    final done = Completer<void>();
+    late final StreamSubscription<List<int>> sub;
+    sub = streamed.stream.listen(
+      (chunk) {
+        total += chunk.length;
+        if (total > maxTileBytes) {
+          unawaited(sub.cancel());
+          if (!done.isCompleted) {
+            done.completeError(HttpException('Tile response exceeded $maxTileBytes bytes', uri: uri));
+          }
+          return;
+        }
+        builder.add(chunk);
+      },
+      onError: (Object e, StackTrace st) {
+        if (!done.isCompleted) done.completeError(e, st);
+      },
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+      cancelOnError: true,
+    );
+    try {
+      await done.future.timeout(timeout);
+    } catch (_) {
+      await sub.cancel();
+      rethrow;
+    }
+    final bodyBytes = builder.takeBytes();
     Uint8List bytes;
-    if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-      bytes = res.bodyBytes;
-    } else if (res.statusCode == 404 || res.statusCode == 204) {
+    if (streamed.statusCode == 200 && bodyBytes.isNotEmpty) {
+      bytes = bodyBytes;
+    } else if ((streamed.statusCode == 404 || streamed.statusCode == 204) &&
+        _layerOf(file) != baseLayerName &&
+        _layerOf(file) != terrainLayerName) {
       bytes = TileProvider.transparentImage;
     } else {
-      throw HttpException('HTTP ${res.statusCode}', uri: Uri.parse(url));
+      throw HttpException('HTTP ${streamed.statusCode}', uri: uri);
     }
+    final tmp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.${++_tmpSeq}.part');
     try {
       await file.parent.create(recursive: true);
-      final tmp = File('${file.path}.part');
       await tmp.writeAsBytes(bytes, flush: false);
       await tmp.rename(file.path);
     } catch (_) {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync();
+      } catch (_) {}
       // A full disk must not stop the map from showing the tile.
     }
     return bytes;
@@ -198,7 +275,7 @@ class TileStore {
     if (!now && time.difference(_lastRecovery) < const Duration(seconds: 5)) return;
     _lastRecovery = time;
     _missed = false;
-    _recovered.add(null);
+    if (!_disposed && !_recovered.isClosed) _recovered.add(null);
   }
 
   /// [fetch] for tiles the map is showing: queued, and refused straight away
@@ -327,6 +404,14 @@ class TileStore {
   Future<void> clear() async {
     if (await root.exists()) await root.delete(recursive: true);
   }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    client.close();
+    unawaited(_recovered.close());
+    _status.dispose();
+  }
 }
 
 /// flutter_map tile provider that reads tiles from [TileStore] and falls back
@@ -413,9 +498,11 @@ class CachedTileImage extends ImageProvider<CachedTileImage> {
   }
 
   // Enlarging sixteen neighbours from the same parent should decode it once.
-  static final LinkedHashMap<String, Future<ui.Image?>> _parents = LinkedHashMap();
+  // Entries are reference-counted so evicted GPU textures are disposed once
+  // no in-flight ancestor crop still references them.
+  static final LinkedHashMap<String, _ParentEntry> _parents = LinkedHashMap();
 
-  Future<ui.Image?> _parent(int pz, int px, int py) {
+  _ParentEntry _parent(int pz, int px, int py) {
     final key = '${store.root.path}|$layer|$hillshade|$pz/$px/$py';
     final hit = _parents.remove(key);
     if (hit != null) return _parents[key] = hit;
@@ -428,31 +515,41 @@ class CachedTileImage extends ImageProvider<CachedTileImage> {
         return null;
       }
     }();
-    _parents[key] = loading;
-    if (_parents.length > 24) _parents.remove(_parents.keys.first);
-    return loading;
+    final entry = _ParentEntry(loading);
+    _parents[key] = entry;
+    if (_parents.length > 24) {
+      final old = _parents.remove(_parents.keys.first);
+      old?.evict();
+    }
+    return entry;
   }
 
   /// This tile cut out of the nearest stored lower-zoom tile, or null.
   Future<ui.Image?> _fromAncestor() async {
     for (int up = 1; up <= maxAncestorLevels && z - up >= 0; up++) {
-      final parent = await _parent(z - up, x >> up, y >> up);
-      if (parent == null) continue;
-      final n = 1 << up;
-      final sw = parent.width / n, sh = parent.height / n;
-      final src = Rect.fromLTWH((x % n) * sw, (y % n) * sh, sw, sh);
-      final recorder = ui.PictureRecorder();
-      Canvas(recorder).drawImageRect(
-        parent,
-        src,
-        Rect.fromLTWH(0, 0, parent.width.toDouble(), parent.height.toDouble()),
-        Paint()..filterQuality = FilterQuality.medium,
-      );
-      final picture = recorder.endRecording();
+      final entry = _parent(z - up, x >> up, y >> up);
+      entry.retain();
       try {
-        return await picture.toImage(parent.width, parent.height);
+        final parent = await entry.image;
+        if (parent == null) continue;
+        final n = 1 << up;
+        final sw = parent.width / n, sh = parent.height / n;
+        final src = Rect.fromLTWH((x % n) * sw, (y % n) * sh, sw, sh);
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawImageRect(
+          parent,
+          src,
+          Rect.fromLTWH(0, 0, parent.width.toDouble(), parent.height.toDouble()),
+          Paint()..filterQuality = FilterQuality.medium,
+        );
+        final picture = recorder.endRecording();
+        try {
+          return await picture.toImage(parent.width, parent.height);
+        } finally {
+          picture.dispose();
+        }
       } finally {
-        picture.dispose();
+        entry.release();
       }
     }
     return null;
@@ -468,6 +565,33 @@ class CachedTileImage extends ImageProvider<CachedTileImage> {
 
   @override
   int get hashCode => Object.hash(url, layer, hillshade);
+}
+
+class _ParentEntry {
+  final Future<ui.Image?> image;
+  int _uses = 0;
+  bool _evicted = false;
+  bool _disposed = false;
+
+  _ParentEntry(this.image);
+
+  void retain() => _uses++;
+
+  void release() {
+    _uses--;
+    _maybeDispose();
+  }
+
+  void evict() {
+    _evicted = true;
+    _maybeDispose();
+  }
+
+  void _maybeDispose() {
+    if (!_evicted || _uses > 0 || _disposed) return;
+    _disposed = true;
+    unawaited(image.then((img) => img?.dispose(), onError: (_) {}));
+  }
 }
 
 class _TileCompleter extends ImageStreamCompleter {

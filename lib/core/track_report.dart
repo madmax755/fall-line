@@ -221,7 +221,7 @@ class TrackReport {
               'distanceM': s.distanceM,
               'maxSpeed': s.maxSpeed,
               if (s.name != null) 'name': s.name,
-              if (s.difficulty != null) 'difficulty': s.difficulty,
+              if (s.difficulty != null) 'difficulty': s.difficulty!.name,
             },
         ],
         if (oracle != null)
@@ -268,7 +268,10 @@ Duration? parseUtcOffset(String s) {
   if (s == 'Z' || s == 'z' || s == '0') return Duration.zero;
   final m = RegExp(r'^([+-])(\d{1,2})(?::?(\d{2}))?$').firstMatch(s);
   if (m == null) return null;
-  final minutes = int.parse(m[2]!) * 60 + int.parse(m[3] ?? '0');
+  final hours = int.parse(m[2]!);
+  final mins = int.parse(m[3] ?? '0');
+  if (hours > 14 || mins >= 60 || (hours == 14 && mins > 0)) return null;
+  final minutes = hours * 60 + mins;
   return Duration(minutes: m[1] == '-' ? -minutes : minutes);
 }
 
@@ -365,7 +368,10 @@ class TrackExpectations {
         if (at != null) {
           final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(at.trim());
           if (m == null) throw FormatException('"at" must be HH:MM, got "$at"');
-          minute = int.parse(m[1]!) * 60 + int.parse(m[2]!);
+          final hour = int.parse(m[1]!);
+          final min = int.parse(m[2]!);
+          if (hour >= 24 || min >= 60) throw FormatException('"at" must be a valid time HH:MM, got "$at"');
+          minute = hour * 60 + min;
         }
         out.add((name: get<String>(e, 'name'), atMinute: minute));
       }
@@ -492,11 +498,16 @@ class TrackExpectations {
   }
 
   static bool _covers(Segment s, int minuteOfDay, int offsetMs, int tolMs) {
-    // Compare within the segment's own local day.
+    // Compare within the segment's local day, allowing segments that cross midnight.
     final startLocal = s.startTime + offsetMs;
+    final endLocal = s.endTime + offsetMs;
     final dayStart = startLocal - startLocal % 86400000;
-    final t = dayStart + minuteOfDay * 60000;
-    return t + 60000 >= startLocal - tolMs && t <= s.endTime + offsetMs + tolMs;
+    final base = dayStart + minuteOfDay * 60000;
+    for (final shift in const [-86400000, 0, 86400000]) {
+      final t = base + shift;
+      if (t + 60000 >= startLocal - tolMs && t <= endLocal + tolMs) return true;
+    }
+    return false;
   }
 
   static String _hm(int minute) => '${_two(minute ~/ 60)}:${_two(minute % 60)}';

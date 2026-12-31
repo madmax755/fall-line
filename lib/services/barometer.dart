@@ -31,6 +31,7 @@ class BarometerSampler {
   static const int _maxRetries = 3;
 
   final PressureTrack track = PressureTrack();
+  Zone? _zone;
   StreamSubscription<double>? _sub;
   Timer? _retryTimer;
   Timer? _silenceTimer;
@@ -44,6 +45,7 @@ class BarometerSampler {
   void start() {
     if (_running) return;
     _running = true;
+    _zone = Zone.current;
     _retries = 0;
     _delivering = false;
     _listen();
@@ -89,7 +91,8 @@ class BarometerSampler {
     }
     _retries++;
     if (_retries == 1) _report('unavailable: $why');
-    _retryTimer = Timer(const Duration(seconds: 30), () {
+    // Schedule in the caller's zone so retries do not nest guarded zones.
+    _retryTimer = (_zone ?? Zone.current).createTimer(const Duration(seconds: 30), () {
       if (_running) _listen();
     });
   }
@@ -110,6 +113,7 @@ class BarometerSampler {
 
   Future<void> stop() async {
     _running = false;
+    _zone = null;
     _retryTimer?.cancel();
     _silenceTimer?.cancel();
     final sub = _sub;

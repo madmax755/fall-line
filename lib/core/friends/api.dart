@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -100,14 +101,123 @@ abstract class LiftSpeedApi {
   Future<({int serverTime, Map<int, ({double v, int n})> lifts})> getLiftSpeeds(GroupCredentials c, {int since = 0});
 }
 
+final _hasScheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://');
+const _loopbackHosts = {'127.0.0.1', '::1', 'localhost'};
+
+/// Default byte cap for JSON API responses.
+const int maxJsonResponseBytes = 2 * 1024 * 1024;
+
 String normaliseServerUrl(String url) {
   var u = url.trim();
   if (u.isEmpty) return u;
-  if (!u.contains('://')) u = 'https://$u';
+  if (!_hasScheme.hasMatch(u)) u = 'https://$u';
   while (u.endsWith('/')) {
     u = u.substring(0, u.length - 1);
   }
   return u;
+}
+
+/// Validates a server URL or request URI: requires `https` (allowing `http`
+/// only for loopback hosts for local tests), a non-empty host, no userinfo,
+/// no fragment, and optionally no query string. Throws [FormatException].
+Uri validateServerUri(String url, {bool allowQuery = true}) {
+  final uri = Uri.parse(url);
+  final scheme = uri.scheme.toLowerCase();
+  final host = uri.host.toLowerCase().replaceAll('[', '').replaceAll(']', '');
+  if (host.isEmpty) throw const FormatException('no host');
+  if (scheme != 'https' && !(scheme == 'http' && _loopbackHosts.contains(host))) {
+    throw const FormatException('https required');
+  }
+  if (uri.userInfo.isNotEmpty) throw const FormatException('userinfo not allowed');
+  if (uri.hasFragment) throw const FormatException('fragment not allowed');
+  if (!allowQuery && uri.hasQuery) throw const FormatException('query not allowed');
+  return uri;
+}
+
+/// Whether [url] is an acceptable base server address (HTTPS or loopback HTTP,
+/// no userinfo, query, or fragment).
+bool isValidServerUrl(String url) {
+  try {
+    validateServerUri(url, allowQuery: false);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+final class _ResponseOverflow implements Exception {
+  const _ResponseOverflow();
+}
+
+/// Sends [req] via [client] with a single shared timeout budget [limit] and a
+/// strict response body byte cap [maxBytes].
+Future<http.Response> sendBoundedRequest(
+  http.Client client,
+  http.Request req, {
+  required Duration limit,
+  required int maxBytes,
+}) async {
+  req.followRedirects = false;
+  final sw = Stopwatch()..start();
+  Duration remaining() {
+    final left = limit - sw.elapsed;
+    if (left <= Duration.zero) throw TimeoutException('request timed out');
+    return left;
+  }
+
+  try {
+    final streamed = await client.send(req).timeout(remaining());
+    final declared = streamed.contentLength;
+    if (declared != null && declared > maxBytes) {
+      await streamed.stream.listen(null).cancel();
+      throw const ApiException(502, 'response_too_large', 'The server sent an answer that is too large');
+    }
+    final builder = BytesBuilder(copy: false);
+    var total = 0;
+    final sub = streamed.stream;
+    final completer = Completer<Uint8List>();
+    late final StreamSubscription<List<int>> subscription;
+    subscription = sub.listen(
+      (chunk) {
+        total += chunk.length;
+        if (total > maxBytes) {
+          subscription.cancel();
+          if (!completer.isCompleted) completer.completeError(const _ResponseOverflow());
+          return;
+        }
+        builder.add(chunk);
+      },
+      onError: (Object e, StackTrace st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      },
+      onDone: () {
+        if (!completer.isCompleted) completer.complete(builder.takeBytes());
+      },
+      cancelOnError: true,
+    );
+    final Uint8List bytes;
+    try {
+      bytes = await completer.future.timeout(remaining());
+    } on TimeoutException {
+      await subscription.cancel();
+      rethrow;
+    } on _ResponseOverflow {
+      throw const ApiException(502, 'response_too_large', 'The server sent an answer that is too large');
+    }
+    return http.Response.bytes(bytes, streamed.statusCode, headers: streamed.headers);
+  } on ApiException {
+    rethrow;
+  } on TimeoutException {
+    throw const ApiException(null, 'timeout', 'No answer from the server (timeout)');
+  } on SocketException catch (e) {
+    throw ApiException(null, 'offline', 'No connection (${e.message})');
+  } on http.ClientException catch (e) {
+    throw ApiException(null, 'offline', 'No connection (${e.message})');
+  } on HandshakeException {
+    throw const ApiException(null, 'tls', 'Secure connection failed');
+  } on IOException catch (e) {
+    throw ApiException(null, 'offline', 'No connection ($e)');
+  }
 }
 
 class HttpFriendsApi implements FriendsApiV2, LiftSpeedApi {
@@ -118,7 +228,7 @@ class HttpFriendsApi implements FriendsApiV2, LiftSpeedApi {
   HttpFriendsApi({http.Client? client, this.timeout = const Duration(seconds: 12), this.userAgent = 'SkiTracker/1.0'})
       : _client = client ?? http.Client();
 
-  Future<Map<String, dynamic>> _send(
+  Future<http.Response> _raw(
     String method,
     String url, {
     Map<String, dynamic>? body,
@@ -127,8 +237,7 @@ class HttpFriendsApi implements FriendsApiV2, LiftSpeedApi {
   }) async {
     final Uri uri;
     try {
-      uri = Uri.parse(url);
-      if (!uri.hasScheme || uri.host.isEmpty) throw const FormatException('no host');
+      uri = validateServerUri(url);
     } on FormatException {
       throw const ApiException(400, 'bad_url', 'The server address is not a valid URL');
     }
@@ -141,33 +250,51 @@ class HttpFriendsApi implements FriendsApiV2, LiftSpeedApi {
       req.headers['Content-Type'] = 'application/json';
       req.body = jsonEncode(body);
     }
-    final http.Response res;
-    try {
-      res = await http.Response.fromStream(await _client.send(req).timeout(timeout)).timeout(timeout);
-    } on TimeoutException {
-      throw const ApiException(null, 'timeout', 'No answer from the server (timeout)');
-    } on SocketException catch (e) {
-      throw ApiException(null, 'offline', 'No connection (${e.message})');
-    } on http.ClientException catch (e) {
-      throw ApiException(null, 'offline', 'No connection (${e.message})');
-    } on HandshakeException {
-      throw const ApiException(null, 'tls', 'Secure connection failed');
-    } on IOException catch (e) {
-      throw ApiException(null, 'offline', 'No connection ($e)');
-    }
-    Map<String, dynamic>? json;
+    return sendBoundedRequest(_client, req, limit: timeout, maxBytes: maxJsonResponseBytes);
+  }
+
+  static Map<String, dynamic>? _decodeJson(http.Response res) {
     try {
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-      if (decoded is Map<String, dynamic>) json = decoded;
+      return decoded is Map<String, dynamic> ? decoded : null;
     } catch (_) {
-      json = null;
+      return null;
     }
-    if (res.statusCode >= 200 && res.statusCode < 300 && json != null) return json;
-    throw ApiException(
+  }
+
+  static ApiException _failure(http.Response res, Map<String, dynamic>? json) {
+    final err = json?['error'];
+    final msg = json?['message'];
+    return ApiException(
       res.statusCode,
-      json?['error'] as String? ?? 'http_${res.statusCode}',
-      json?['message'] as String? ?? 'Unexpected answer from the server',
+      err is String ? err : 'http_${res.statusCode}',
+      msg is String ? msg : 'Unexpected answer from the server',
     );
+  }
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String url, {
+    Map<String, dynamic>? body,
+    String? groupToken,
+    String? memberSecret,
+  }) async {
+    final res = await _raw(method, url, body: body, groupToken: groupToken, memberSecret: memberSecret);
+    final json = _decodeJson(res);
+    if (res.statusCode >= 200 && res.statusCode < 300 && json != null) return json;
+    throw _failure(res, json);
+  }
+
+  Future<void> _sendVoid(
+    String method,
+    String url, {
+    Map<String, dynamic>? body,
+    String? groupToken,
+    String? memberSecret,
+  }) async {
+    final res = await _raw(method, url, body: body, groupToken: groupToken, memberSecret: memberSecret);
+    if (res.statusCode == 204 || (res.statusCode >= 200 && res.statusCode < 300)) return;
+    throw _failure(res, _decodeJson(res));
   }
 
   GroupCredentials _creds(String serverUrl, Map<String, dynamic> j) {
@@ -253,20 +380,23 @@ class HttpFriendsApi implements FriendsApiV2, LiftSpeedApi {
 
   @override
   Future<void> rename(GroupCredentials c, String name) async {
-    await _send('PATCH', _memberUrl(c), body: {'name': name}, groupToken: c.groupToken, memberSecret: c.memberSecret);
+    await _sendVoid('PATCH', _memberUrl(c), body: {'name': name}, groupToken: c.groupToken, memberSecret: c.memberSecret);
   }
 
   @override
   Future<void> leave(GroupCredentials c) async {
-    await _send('DELETE', _memberUrl(c), groupToken: c.groupToken, memberSecret: c.memberSecret);
+    await _sendVoid('DELETE', _memberUrl(c), groupToken: c.groupToken, memberSecret: c.memberSecret);
   }
 
   @override
   Future<void> postLiftSpeeds(GroupCredentials c, List<({int wayId, double speed})> rides) async {
-    await _send('POST', '${_memberUrl(c)}/liftspeeds',
-        body: {
-          'rides': [for (final r in rides) {'id': r.wayId, 'v': (r.speed * 100).round() / 100}],
-        },
+    final valid = [
+      for (final r in rides)
+        if (r.speed.isFinite && r.speed > 0) {'id': r.wayId, 'v': (r.speed * 100).round() / 100},
+    ];
+    if (valid.isEmpty) return;
+    await _sendVoid('POST', '${_memberUrl(c)}/liftspeeds',
+        body: {'rides': valid},
         groupToken: c.groupToken,
         memberSecret: c.memberSecret);
   }

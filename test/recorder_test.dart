@@ -815,7 +815,7 @@ void main() {
 
     test('the app classifies again when piste data arrives, changes or is removed', () async {
       await stored(open: false);
-      final today = dayKey(DateTime.now());
+      final today = dayKey(DateTime.fromMillisecondsSinceEpoch(day.last.t));
       final ui = TrackingService(db, settings);
       await ui.init();
       expectWithout(ui.todayAnalysis.stats);

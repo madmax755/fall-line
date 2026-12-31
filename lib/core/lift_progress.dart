@@ -150,8 +150,7 @@ class LiftCourse {
   }
 
   /// "Olympe 2" and "Olympe" are of one family; "Plan des Mains" of its own.
-  static String _family(String name) =>
-      name.toLowerCase().replaceAll(RegExp(r'[\s\-–]*(\d+|[ivx]+)$'), '').trim();
+  static String _family(String name) => TrackOnLines.liftFamily(name);
 
   /// Where (lat, lon) lies along the course and how far from it, metres.
   ({double m, double off}) locate(double lat, double lon) {
@@ -389,7 +388,7 @@ class LiftProgress {
       double? altHere, altTop;
       double hereGap = double.infinity, far = -1;
       double first = double.nan;
-      for (int i = r.start; i <= r.end && i < r.points.length; i++) {
+      for (int i = r.start; i <= r.end && i < r.points.length && i < r.altitude.length; i++) {
         final at = course.locate(r.points[i].lat, r.points[i].lon);
         if (at.off > LiftLines.corridorM) continue;
         if (first.isNaN) first = at.m;

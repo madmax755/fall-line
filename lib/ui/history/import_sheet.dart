@@ -167,11 +167,11 @@ class _ImportSheetState extends State<ImportSheet> with AppState<ImportSheet> {
         activeStarts: await app.db.activeSessionStarts(),
         liveDay: app.tracking.isRecording ? app.tracking.today : null,
       );
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _stage = _Stage.intro;
-          _problem = 'Could not read what is already stored: $e';
+          _problem = 'Could not read what is already stored. Please try again.';
         });
       }
       return;
@@ -205,8 +205,8 @@ class _ImportSheetState extends State<ImportSheet> with AppState<ImportSheet> {
           // One transaction per file; the database decides again, day by
           // day, against what is stored at this moment.
           _written[file] = _Stored(await app.db.importRecordings(file.recordings));
-        } catch (e) {
-          _written[file] = _NotStored('Could not be stored, so nothing of this file was added ($e)');
+        } catch (_) {
+          _written[file] = const _NotStored('Could not be stored, so nothing of this file was added.');
         }
       }
       if (mounted) setState(() => _step++);

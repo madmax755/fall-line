@@ -92,7 +92,7 @@ class SlopeStatus {
   static SlopeStatus? fromJson(Object? j) {
     if (j is! Map) return null;
     final name = j['n'], state = j['s'], area = j['a'], t = j['t'];
-    if (name is! String || state is! String || area is! String || t is! num) return null;
+    if (name is! String || state is! String || area is! String || t is! num || !t.isFinite) return null;
     final s = SlopeState.values.where((v) => v.name == state).firstOrNull;
     if (s == null) return null;
     return SlopeStatus(
@@ -102,8 +102,8 @@ class SlopeStatus {
       area: area,
       checkedAt: t.toInt(),
       source: j['src'] == SlopeSource.resortPage.name ? SlopeSource.resortPage : SlopeSource.openPiste,
-      opens: j['o'] is String ? j['o'] as String : null,
-      closes: j['c'] is String ? j['c'] as String : null,
+      opens: _time(j['o']),
+      closes: _time(j['c']),
       detail: j['d'] is String ? j['d'] as String : '',
       groomed: j['g'] is bool ? j['g'] as bool : null,
     );
@@ -510,7 +510,11 @@ int resortMinutesNow(DateTime utcOrLocal) {
 /// [nowMinutes] is the resort's local time of day, to say "closes" or "closed
 /// at" the right way round.
 String slopeStatusLine(SlopeStatus s, {int? nowMinutes}) {
-  int? mins(String? t) => t == null ? null : int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
+  int? mins(String? t) {
+    final norm = _time(t);
+    if (norm == null) return null;
+    return int.parse(norm.substring(0, 2)) * 60 + int.parse(norm.substring(3));
+  }
   final opens = mins(s.opens), closes = mins(s.closes);
   final hours = s.opens != null && s.closes != null ? '${s.opens}–${s.closes}' : null;
   switch (s.state) {
@@ -520,7 +524,7 @@ String slopeStatusLine(SlopeStatus s, {int? nowMinutes}) {
       final groomed = s.groomed == true ? ' · groomed' : '';
       return s.closes == null ? 'Open$groomed' : 'Open · closes ${s.closes}$groomed';
     case SlopeState.scheduled:
-      if (s.opens != null && (nowMinutes == null || opens! > nowMinutes)) return 'Not open yet · due ${s.opens}';
+      if (opens != null && (nowMinutes == null || opens > nowMinutes)) return 'Not open yet · due ${s.opens}';
       return hours == null ? 'Not open yet today' : 'Not open yet today · $hours';
     case SlopeState.closed:
       return hours == null ? 'Closed today' : 'Closed today · usually $hours';

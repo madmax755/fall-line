@@ -297,17 +297,22 @@ class _TodayPainter extends CustomPainter {
         textScaler: scaler,
       )..layout();
       final left = (x(t) - tp.width / 2).clamp(0.0, math.max(0.0, w - tp.width)).toDouble();
-      if (left < lastRight + 8) continue;
-      tp.paint(canvas, Offset(left, ribbonTop + _ribbon + 4));
-      lastRight = left + tp.width;
+      if (left >= lastRight + 8) {
+        tp.paint(canvas, Offset(left, ribbonTop + _ribbon + 4));
+        lastRight = left + tp.width;
+      }
+      tp.dispose();
     }
   }
 
   @override
   bool shouldRepaint(_TodayPainter old) =>
+      !listEquals(old.runs, runs) ||
       !mapEquals(old.times, times) ||
       !listEquals(old.spans, spans) ||
       old.start != start ||
       old.end != end ||
+      old.avg != avg ||
+      old.best != best ||
       old.scale != scale;
 }

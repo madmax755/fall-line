@@ -34,14 +34,26 @@ Future<bool> showJoinGroupSheet(BuildContext context) async {
   return ok ?? false;
 }
 
-String _host(String url) {
-  var u = url.trim().toLowerCase();
-  final i = u.indexOf('://');
-  if (i >= 0) u = u.substring(i + 3);
-  while (u.endsWith('/')) {
-    u = u.substring(0, u.length - 1);
-  }
-  return u;
+({String scheme, String host, int port})? _parseServer(String url) {
+  var raw = url.trim();
+  if (raw.isEmpty) return null;
+  if (!raw.contains('://')) raw = 'https://$raw';
+  final uri = Uri.tryParse(raw);
+  if (uri == null || uri.host.isEmpty) return null;
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme != 'http' && scheme != 'https') return null;
+  final host = uri.host.toLowerCase();
+  final defaultPort = scheme == 'https' ? 443 : 80;
+  final port = uri.hasPort ? uri.port : defaultPort;
+  return (scheme: scheme, host: host, port: port);
+}
+
+String _serverLabel(String url) {
+  final p = _parseServer(url);
+  if (p == null) return url.trim();
+  final defaultPort = p.scheme == 'https' ? 443 : 80;
+  final portPart = p.port == defaultPort ? '' : ':${p.port}';
+  return '${p.scheme}://${p.host}$portPart';
 }
 
 class _GroupForm extends StatefulWidget {
@@ -119,7 +131,13 @@ class _GroupFormState extends State<_GroupForm> with AppState<_GroupForm> {
   @override
   Widget build(BuildContext context) {
     final invite = widget.join ? parseInvite(_invite.text) : null;
-    final otherServer = invite?.serverUrl != null && _host(invite!.serverUrl!) != _host(app.settings.serverUrl);
+    final inviteServer = invite?.serverUrl == null ? null : _parseServer(invite!.serverUrl!);
+    final appServer = _parseServer(app.settings.serverUrl);
+    final otherServer = invite?.serverUrl != null &&
+        (inviteServer == null || appServer == null
+            ? invite!.serverUrl!.trim().toLowerCase() != app.settings.serverUrl.trim().toLowerCase()
+            : inviteServer != appServer);
+    final insecureInvite = inviteServer?.scheme == 'http';
     final ready = widget.join ? invite != null : true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,8 +199,17 @@ class _GroupFormState extends State<_GroupForm> with AppState<_GroupForm> {
             Padding(
               padding: const EdgeInsets.only(top: Space.sm),
               child: Text(
-                'This link points at ${_host(invite.serverUrl!)}, but the app is set to ${_host(app.settings.serverUrl)}. '
+                '${insecureInvite ? 'Warning: this link uses unencrypted http://. ' : ''}'
+                'This link points at ${_serverLabel(invite!.serverUrl!)}, but the app is set to ${_serverLabel(app.settings.serverUrl)}. '
                 'If joining fails, change the server in Settings.',
+                style: AppType.caption,
+              ),
+            )
+          else if (insecureInvite)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.sm),
+              child: Text(
+                'Warning: this invite link uses unencrypted http:// (${_serverLabel(invite!.serverUrl!)}).',
                 style: AppType.caption,
               ),
             ),

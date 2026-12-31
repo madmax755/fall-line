@@ -48,3 +48,23 @@ node_modules/
 
 # Website
 site/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Secrets & local data
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.mobileprovision
+*service-account*.json
+*.sqlite
+*.db
+*.zip
+*.bak
+*.tcx
+*.fit
+/*.gpx

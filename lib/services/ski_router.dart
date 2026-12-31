@@ -2,6 +2,8 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/analysis_version.dart';
+import '../core/motion_classifier.dart' show Segment;
 import '../core/pace.dart';
 import '../core/pistes.dart';
 import '../core/route_guide.dart';
@@ -24,6 +26,11 @@ class SkiRoutes extends ChangeNotifier {
   PisteIndex? _building;
   final Map<String, SkiRoute?> _cache = {};
   final Map<String, RouteWays> _ways = {};
+  Map<int, double>? _speedsRef;
+  String _speedsKey = '';
+  Pace? _pace;
+  PaceLog? _paceLog;
+  Object? _paceFor;
 
   static final Expando<bool> _unreadable = Expando();
 
@@ -66,12 +73,30 @@ class SkiRoutes extends ChangeNotifier {
     return null;
   }
 
-  static String _key(SkiGraph graph, double fromLat, double fromLon, double toLat, double toLon, bool onLift, Pace pace,
+  static String _paceKey(Pace pace) {
+    final keys = pace.byRank.keys.toList()..sort();
+    return '${pace.base}:${pace.personal}:${[for (final k in keys) '$k=${pace.byRank[k]}'].join(',')}';
+  }
+
+  static String _profileKey(Object profile) =>
+      profile is RouteProfile ? '${profile.easy}:${profile.avoidBlack}' : '$profile';
+
+  String _liftSpeedsKey() {
+    final cur = learnedLiftSpeeds;
+    if (identical(cur, _speedsRef)) return _speedsKey;
+    _speedsRef = cur;
+    if (cur.isEmpty) return _speedsKey = '';
+    final keys = cur.keys.toList()..sort();
+    return _speedsKey = [for (final k in keys) '$k=${cur[k]}'].join(',');
+  }
+
+  String _key(SkiGraph graph, double fromLat, double fromLon, double toLat, double toLon, bool onLift, Pace pace,
       SlopeBoard? board, int? nowMinutes, Object profile) {
     String r(double v) => (v * 5000).round().toString();
     return [
-      identityHashCode(graph), r(fromLat), r(fromLon), r(toLat), r(toLon), onLift, pace.hashCode, identityHashCode(learnedLiftSpeeds), //
-      identityHashCode(board), nowMinutes == null ? '' : nowMinutes ~/ 5, profile,
+      identityHashCode(graph), r(fromLat), r(fromLon), r(toLat), r(toLon), onLift, _paceKey(pace), _liftSpeedsKey(),
+      board == null ? '' : '${identityHashCode(board)}:${board.checkedAt}:${board.entries.length}',
+      nowMinutes == null ? '' : nowMinutes ~/ 5, _profileKey(profile),
     ].join('|');
   }
 
@@ -93,7 +118,7 @@ class SkiRoutes extends ChangeNotifier {
       int? nowMinutes,
       RouteProfile profile = RouteProfile.fastest}) {
     final p = pace ?? Pace(scale);
-    final key = _key(graph, fromLat, fromLon, toLat, toLon, onLift, p, board, nowMinutes, profile.hashCode);
+    final key = _key(graph, fromLat, fromLon, toLat, toLon, onLift, p, board, nowMinutes, profile);
     if (_cache.containsKey(key)) return _cache[key];
     final useBoard = board != null && !board.isEmpty;
     SkiRoute? go(StatusOf? status) => graph.route(
@@ -212,19 +237,29 @@ DateTime Function()? resortClockOverride;
 /// The time lift hours are judged by (the map's and the router's alike).
 DateTime resortNow(SlopeStatusService status) => resortClockOverride?.call() ?? status.now;
 
-/// The day the pace was last worked out for, and the answer.
-Pace? _pace;
-Object? _paceFor;
+/// Digest of today's runs (count, difficulty, distance, moving duration) so
+/// reclassifications that change run colours invalidate the cached pace.
+int _runsDigest(List<Segment> runs) {
+  int h = runs.length;
+  for (final r in runs) {
+    h = Object.hash(h, r.difficulty, r.distanceM.round(), r.movingMs);
+  }
+  return h;
+}
 
 /// This phone's skier's pace: their earlier days kept in the settings and
 /// today's runs so far; an ordinary skier's with too little to go by.
 Pace myPace(App app) {
   final day = app.tracking.todayAnalysis;
   final log = app.settings.paceLog;
-  final key = (identityHashCode(log), day.day, day.stats.runCount, day.stats.skiMs);
-  if (_paceFor == key && _pace != null) return _pace!;
-  _paceFor = key;
-  return _pace = log.pace(except: day.day, today: tallyRuns(day.runs));
+  final routes = app.routes;
+  final key = (analysisVersion, day.day, day.stats.runCount, day.stats.skiMs, _runsDigest(day.runs));
+  if (identical(routes._paceLog, log) && routes._paceFor == key && routes._pace != null) {
+    return routes._pace!;
+  }
+  routes._paceLog = log;
+  routes._paceFor = key;
+  return routes._pace = log.pace(except: day.day, today: tallyRuns(day.runs));
 }
 
 /// Keep today's runs for the pace of later days (called when a recording

@@ -109,6 +109,8 @@ class _TripPanelState extends State<TripPanel> {
     setState(() => _sharing = true);
     try {
       await widget.onShare!();
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not share this trip.');
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -399,11 +401,18 @@ class _BarsPainter extends CustomPainter {
     final valueStyle = AppType.mono.copyWith(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w700);
     final dayStyle = AppType.monoLabel.copyWith(letterSpacing: 0.5);
     final numStyle = AppType.mono.copyWith(fontSize: 12, color: AppColors.textDim);
+    Size measure(String s, TextStyle st) {
+      final tp = _text(s, st, scaler);
+      final sz = tp.size;
+      tp.dispose();
+      return sz;
+    }
+
     // Weekday in three letters when they fit, else one.
-    final wide = _text('WED', dayStyle, scaler).width + 4 <= pitch;
-    final dayH = _text('W', dayStyle, scaler).height;
-    final numH = _text('0', numStyle, scaler).height;
-    final valueH = _text('0', valueStyle, scaler).height;
+    final wide = measure('WED', dayStyle).width + 4 <= pitch;
+    final dayH = measure('W', dayStyle).height;
+    final numH = measure('0', numStyle).height;
+    final valueH = measure('0', valueStyle).height;
     final floor = size.height - dayH - numH - 8;
     final top = valueH + 6;
     final maxV = values.fold<double>(0, (a, v) => math.max(a, v ?? 0));
@@ -438,8 +447,10 @@ class _BarsPainter extends CustomPainter {
         scaler,
       );
       dayTp.paint(canvas, Offset(cx - dayTp.width / 2, floor + 5));
+      dayTp.dispose();
       final numTp = _text('${date.day}', numStyle.copyWith(color: rest ? AppColors.textFaint : null), scaler);
       numTp.paint(canvas, Offset(cx - numTp.width / 2, floor + 5 + dayH));
+      numTp.dispose();
 
       if (rest) {
         canvas.drawCircle(Offset(cx, floor - 4), 2, Paint()..color = AppColors.textFaint);
@@ -469,8 +480,12 @@ class _BarsPainter extends CustomPainter {
     // Values over the bars: every one when each fits its slot, else the
     // best and the latest day, the best first if they would collide.
     if (grow < 0.6) return;
-    final allFit = labels.every((l) => l == null || _text(l, valueStyle, scaler).width + 4 <= pitch);
-    final order = [days.indexOf(best ?? -1), days.indexOf(latest), if (allFit) ...List.generate(n, (i) => i)];
+    final allFit = labels.every((l) => l == null || measure(l, valueStyle).width + 4 <= pitch);
+    final order = <int>{
+      if (best != null) days.indexOf(best!),
+      days.indexOf(latest),
+      if (allFit) ...List.generate(n, (i) => i),
+    };
     final placed = <Rect>[];
     for (final i in order) {
       final label = i < 0 ? null : labels[i];
@@ -483,9 +498,11 @@ class _BarsPainter extends CustomPainter {
       final tp = _text(label, valueStyle.copyWith(color: color), scaler);
       final x = ((i + 0.5) * pitch - tp.width / 2).clamp(0.0, math.max(0.0, size.width - tp.width)).toDouble();
       final r = Rect.fromLTWH(x, tops[i]! - tp.height - 3, tp.width, tp.height);
-      if (placed.any((p) => p.inflate(2).overlaps(r))) continue;
-      placed.add(r);
-      tp.paint(canvas, r.topLeft);
+      if (!placed.any((p) => p.inflate(2).overlaps(r))) {
+        placed.add(r);
+        tp.paint(canvas, r.topLeft);
+      }
+      tp.dispose();
     }
   }
 
@@ -496,6 +513,7 @@ class _BarsPainter extends CustomPainter {
       old.latest != latest ||
       old.scaler != scaler ||
       !_same(old.values, values) ||
+      !_same(old.labels, labels) ||
       !_same(old.days, days);
 
   static bool _same<T>(List<T> a, List<T> b) {

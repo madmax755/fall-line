@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="${1:-build/store-shots}"
+failed=0
 # logical size close to the designed 412x892 phone; pixel size is exact for each store.
 # Play phone: 1080x2340 (~19.5:9). iPhone 6.9": 1320x2868. iPhone 6.5": 1284x2778.
 render() {
@@ -15,7 +16,7 @@ render() {
   local out="$root/$name"
   mkdir -p "$out"
   echo "Rendering $name at ${width_px}x${height_px} (dp ${width_dp}x${height_dp}, dpr $dpr)"
-  SHOT_DIR="$(cd "$out" && pwd)" SHOT_WIDTH_DP="$width_dp" SHOT_HEIGHT_DP="$height_dp" SHOT_DPR="$dpr" \
+  if ! SHOT_DIR="$(cd "$out" && pwd)" SHOT_WIDTH_DP="$width_dp" SHOT_HEIGHT_DP="$height_dp" SHOT_DPR="$dpr" \
     flutter test --reporter compact \
       test/shots/track_shots_test.dart \
       test/shots/map_shots_test.dart \
@@ -23,7 +24,10 @@ render() {
       test/shots/friends_map_shots_test.dart \
       test/shots/day_history_shots_test.dart \
       test/shots/directions_shots_test.dart \
-      test/shots/settings_shots_test.dart     || echo "Some $name tests failed; keeping the PNGs that were written."
+      test/shots/settings_shots_test.dart; then
+    echo "Some $name tests failed; keeping the PNGs that were written." >&2
+    failed=1
+  fi
 }
 
 
@@ -31,3 +35,4 @@ render play-phone 1080 2340 412
 render iphone-6.9 1320 2868 440
 render iphone-6.5 1284 2778 428
 echo "Done. PNGs under $root"
+exit "$failed"

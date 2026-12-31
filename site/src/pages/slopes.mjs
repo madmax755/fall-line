@@ -32,7 +32,7 @@ ${ctx.cta()}
 <ul class="ticks">
 <li>Recording from an Apple Watch.</li>
 <li>3D replays and live resort status.</li>
-<li>Automatic upload to Strava.</li>
+<li>Automatic upload to Strava (Fall Line offers file upload, or one-tap upload when connected).</li>
 </ul>
 
 <h2>Bring your history</h2>

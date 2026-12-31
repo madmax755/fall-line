@@ -20,9 +20,9 @@ import 'support/fake_phone.dart';
 import 'support/app_host.dart';
 
 /// Renders the recording screen (idle / READY state) and writes a PNG to
-/// [outPath] for visual review. Not a golden test: nothing is compared and no
-/// PNG lives in git.
-const outPath = '/workspace/ski-tracker-dist/track-screen.png';
+/// `SHOT_DIR/track-screen.png` for visual review. Not a golden test: nothing is
+/// compared and no PNG lives in git. Skipped unless `SHOT_DIR` is set.
+final String? _shotDir = Platform.environment['SHOT_DIR'];
 
 /// Best effort: load real fonts so the PNG is readable instead of Ahem boxes.
 /// Missing files are skipped; the test still passes without them.
@@ -81,7 +81,12 @@ void main() {
       app = useApp(App.forTesting(settings, db, tracking, friends, tiles, AreaDownloader(tiles), PisteService(dir)));
       await friends.init(dir);
     });
-    addTearDown(() => app.friends.dispose());
+    addTearDown(() {
+      app.friends.dispose();
+      app.account.dispose();
+      app.tips.dispose();
+      app.weather.dispose();
+    });
 
     tester.view.physicalSize = const Size(824, 1830);
     tester.view.devicePixelRatio = 2; // 412x915 logical
@@ -112,13 +117,8 @@ void main() {
     });
     expect(png, isNotNull);
     expect(png!.length, greaterThan(1000));
-    try {
-      final file = File(outPath);
-      file.parent.createSync(recursive: true);
-      file.writeAsBytesSync(png);
-    } on FileSystemException catch (e) {
-      // e.g. CI runners without /workspace: the render itself is still tested.
-      debugPrint('Screenshot not written: $e');
-    }
-  });
+    final file = File('${_shotDir!}/track-screen.png');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(png);
+  }, skip: _shotDir == null);
 }

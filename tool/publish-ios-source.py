@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import os
 import plistlib
+import re
 import shutil
 import sys
 import tempfile
@@ -107,17 +109,21 @@ def read_ipa_metadata(ipa: Path) -> dict:
         if isinstance(key, str) and "UsageDescription" in key and isinstance(value, str):
             privacy[key] = value
 
-    bundle_id = info.get("CFBundleIdentifier")
-    version = info.get("CFBundleShortVersionString")
-    build = info.get("CFBundleVersion")
+    bundle_id = str(info.get("CFBundleIdentifier") or "")
+    version = str(info.get("CFBundleShortVersionString") or "")
+    build = str(info.get("CFBundleVersion") or "")
     min_os = info.get("MinimumOSVersion") or "15.0"
     name = info.get("CFBundleDisplayName") or info.get("CFBundleName") or APP_NAME
     if not bundle_id or not version or not build:
         die("IPA Info.plist is missing CFBundleIdentifier, CFBundleShortVersionString or CFBundleVersion")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        die(f"IPA CFBundleShortVersionString must match X.Y.Z, got {version!r}")
+    if not re.fullmatch(r"\d+", build):
+        die(f"IPA CFBundleVersion must be numeric, got {build!r}")
     return {
-        "bundle_id": str(bundle_id),
-        "version": str(version),
-        "build": str(build),
+        "bundle_id": bundle_id,
+        "version": version,
+        "build": build,
         "min_os": str(min_os),
         "name": str(name),
         "privacy": privacy,
@@ -235,14 +241,24 @@ def load_or_init_source(path: Path, meta: dict, base_url: str) -> dict:
     return data
 
 
+def _version_sort_key(v: dict) -> tuple[int, int, int, int, str]:
+    raw_ver = str(v.get("version") or "")
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", raw_ver)
+    if m:
+        ver_tuple = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    else:
+        ver_tuple = (0, 0, 0)
+    raw_build = str(v.get("buildVersion") or "")
+    build_num = int(raw_build) if raw_build.isdigit() else 0
+    return (*ver_tuple, build_num, str(v.get("date") or ""))
+
+
 def upsert_version(app: dict, entry: dict, keep: int) -> list[str]:
     versions = [v for v in app["versions"] if isinstance(v, dict)]
-    versions = [
-        v
-        for v in versions
-        if not (str(v.get("version")) == entry["version"] and str(v.get("buildVersion")) == entry["buildVersion"])
-    ]
-    versions.insert(0, entry)
+    # Deduplicate by version so replacing an IPA never leaves stale build metadata.
+    versions = [v for v in versions if str(v.get("version")) != entry["version"]]
+    versions.append(entry)
+    versions.sort(key=_version_sort_key, reverse=True)
     kept = versions[:keep]
     app["versions"] = kept
     return [str(v.get("version")) for v in kept if v.get("version")]
@@ -275,10 +291,17 @@ def validate_source(data: dict, meta: dict) -> None:
     for key in ("version", "buildVersion", "date", "downloadURL", "size"):
         if key not in latest:
             die(f"latest version is missing {key!r}")
-    if latest["version"] != meta["version"] or str(latest["buildVersion"]) != meta["build"]:
-        die("latest version does not match the IPA just published")
-    if not isinstance(latest["size"], int) or latest["size"] != meta["size"]:
-        die(f"latest version size {latest.get('size')!r} != IPA size {meta['size']}")
+    matching = [
+        v for v in versions
+        if v.get("version") == meta["version"] and str(v.get("buildVersion")) == meta["build"]
+    ]
+    if matching:
+        entry = matching[0]
+        for key in ("version", "buildVersion", "date", "downloadURL", "size"):
+            if key not in entry:
+                die(f"published version is missing {key!r}")
+        if not isinstance(entry["size"], int) or entry["size"] != meta["size"]:
+            die(f"published version size {entry.get('size')!r} != IPA size {meta['size']}")
     perms = app["appPermissions"]
     if not isinstance(perms, dict) or "entitlements" not in perms or "privacy" not in perms:
         die("appPermissions must include entitlements and privacy")
@@ -303,40 +326,51 @@ def main() -> None:
     date = args.date or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     notes = args.notes or f"Fall Line: Ski Tracker {meta['version']}"
     filename = f"ski-tracker-{meta['version']}.ipa"
+    dest_path = (dest / filename).resolve()
+    if dest_path.parent != dest.resolve():
+        die(f"refusing unsafe output path: {filename!r}")
     download_url = f"{base_url}/{filename}"
 
     dest.mkdir(parents=True, exist_ok=True)
-    atomic_copy(ipa, dest / filename)
+    lock_path = dest / ".publish.lock"
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(lock_fd, "a+", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        source_path = dest / "source.json"
+        data = load_or_init_source(source_path, meta, base_url)
+        app = data["apps"][0]
+        entry = {
+            "version": meta["version"],
+            "buildVersion": meta["build"],
+            "date": date,
+            "localizedDescription": notes,
+            "downloadURL": download_url,
+            "size": meta["size"],
+            "sha256": meta["sha256"],
+            "minOSVersion": meta["min_os"],
+        }
+        kept = upsert_version(app, entry, args.keep)
+        validate_source(data, meta)
+        retained = meta["version"] in kept
 
-    if args.icon:
-        if not args.icon.is_file():
-            die(f"icon not found: {args.icon}")
-        atomic_copy(args.icon, dest / "icon.png")
-    elif not (dest / "icon.png").is_file():
-        die("no icon.png in the destination and --icon was not given")
+        if retained:
+            atomic_copy(ipa, dest_path)
 
-    source_path = dest / "source.json"
-    data = load_or_init_source(source_path, meta, base_url)
-    app = data["apps"][0]
-    entry = {
-        "version": meta["version"],
-        "buildVersion": meta["build"],
-        "date": date,
-        "localizedDescription": notes,
-        "downloadURL": download_url,
-        "size": meta["size"],
-        "sha256": meta["sha256"],
-        "minOSVersion": meta["min_os"],
-    }
-    kept = upsert_version(app, entry, args.keep)
-    validate_source(data, meta)
-    atomic_write_json(source_path, data)
-    prune_ipas(dest, kept)
+        if args.icon:
+            if not args.icon.is_file():
+                die(f"icon not found: {args.icon}")
+            atomic_copy(args.icon, dest / "icon.png")
+        elif not (dest / "icon.png").is_file():
+            die("no icon.png in the destination and --icon was not given")
+
+        atomic_write_json(source_path, data)
+        prune_ipas(dest, kept)
 
     print(
         json.dumps(
             {
                 "ok": True,
+                "retained": retained,
                 "bundleIdentifier": meta["bundle_id"],
                 "version": meta["version"],
                 "buildVersion": meta["build"],

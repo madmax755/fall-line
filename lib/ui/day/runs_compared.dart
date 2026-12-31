@@ -288,11 +288,15 @@ class _ColumnsPainter extends CustomPainter {
     final gy = (ay - block / 2).clamp(0.0, plotHeight - block);
     avgLabel.paint(canvas, Offset(gx, gy));
     avgValue.paint(canvas, Offset(gx, gy + avgLabel.height));
+    avgLabel.dispose();
+    avgValue.dispose();
 
     // Run numbers: the best and the one in focus first, then the first run
     // and round numbers wherever they do not crowd them.
     final probe = layoutText('${n}0', monoStyle(size: 11), scaler);
-    final every = probe.width + 2 <= slot ? 1 : (probe.width * 2 <= slot * 5 ? 5 : 10);
+    final probeWidth = probe.width;
+    probe.dispose();
+    final every = probeWidth + 2 <= slot ? 1 : (probeWidth * 2 <= slot * 5 ? 5 : 10);
     final order = [
       best,
       if (focus != null && focus != best) focus!,
@@ -307,13 +311,21 @@ class _ColumnsPainter extends CustomPainter {
           scaler);
       final cx = slot * (i + 0.5);
       final box = Offset((cx - tp.width / 2).clamp(0.0, w - tp.width), plotHeight + 4) & tp.size;
-      if (taken.any((t) => t.inflate(6).overlaps(box))) continue;
-      taken.add(box);
-      tp.paint(canvas, box.topLeft);
+      if (!taken.any((t) => t.inflate(6).overlaps(box))) {
+        taken.add(box);
+        tp.paint(canvas, box.topLeft);
+      }
+      tp.dispose();
     }
   }
 
   @override
   bool shouldRepaint(_ColumnsPainter old) =>
-      old.values != values || old.best != best || old.focus != focus || old.scaler != scaler || old.plotHeight != plotHeight;
+      old.values != values ||
+      old.best != best ||
+      old.focus != focus ||
+      old.average != average ||
+      old.averageText != averageText ||
+      old.scaler != scaler ||
+      old.plotHeight != plotHeight;
 }

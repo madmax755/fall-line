@@ -60,7 +60,8 @@ Map<int, double> learnedLiftSpeeds = const {};
 double liftSpeedOf(Lift w) {
   final kind = liftSpeed(w.type);
   final learned = learnedLiftSpeeds[w.id];
-  return learned == null ? kind : learned.clamp(0.5 * kind, 2 * kind);
+  if (learned == null || !learned.isFinite || learned <= 0) return kind;
+  return learned.clamp(0.5 * kind, 2 * kind);
 }
 
 /// Getting on: the queue and, for a cable car, the wait for the next cabin.
@@ -243,7 +244,14 @@ class SkiRoute {
 /// What is known about whether a line can be used: null for nothing known.
 typedef StatusOf = SlopeStatus? Function(MapWay way);
 
-int? _minutes(String? t) => t == null ? null : int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
+final _clockPattern = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$');
+
+int? _minutes(String? t) {
+  if (t == null) return null;
+  final m = _clockPattern.firstMatch(t.trim());
+  if (m == null) return null;
+  return int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+}
 
 /// The routing graph of a set of ways. Build once per piste index ([of]).
 class SkiGraph {
@@ -545,7 +553,8 @@ class SkiGraph {
       if (l.way case final Lift lift) {
         final s = statusOf(lift);
         final closes = _minutes(s?.closes);
-        if (closes != null && nowMinutes + t / 60 >= closes) late.add(LateLift(lift, s!.closes!));
+        final wait = (l.seconds - l.lengthM / liftSpeedOf(lift)).clamp(0.0, liftBoardS(lift.type) + rideDownExtraS);
+        if (closes != null && nowMinutes + (t + wait) / 60 >= closes) late.add(LateLift(lift, s!.closes!));
       }
       t += l.seconds;
     }
@@ -579,7 +588,8 @@ class SkiGraph {
       final opens = _minutes(s.opens), closes = _minutes(s.closes);
       if (s.state == SlopeState.scheduled && (opens == null || at < opens)) return false;
       if (opens != null && at < opens) return false;
-      return !keepHours || closes == null || at < closes;
+      final boardAt = nowMinutes + (atS + liftBoardS((ways[w] as Lift).type)) / 60;
+      return !keepHours || closes == null || boardAt < closes;
     }
 
     // Starting on a lift: up to its top.
@@ -679,6 +689,7 @@ class SkiGraph {
         }
         final v = _to[e];
         final nd = d + s * weight;
+        if (!s.isFinite || s < 0 || !nd.isFinite) continue;
         if (nd < dist[v]) {
           dist[v] = nd;
           time[v] = time[u] + s;

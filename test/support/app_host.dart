@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:skitracker/services/app.dart';
 import 'package:skitracker/ui/app_scope.dart';
 
@@ -8,7 +9,13 @@ App? _app;
 App get testApp => _app!;
 
 /// Make [app] the one widgets pumped with [inApp] find.
-App useApp(App app) => _app = app;
+App useApp(App app) {
+  _app = app;
+  addTearDown(() {
+    if (identical(_app, app)) _app = null;
+  });
+  return app;
+}
 
 /// [child] with the test's app above it, as the real app has it above the
 /// navigator. Without one (a widget that needs none), [child] as it is.

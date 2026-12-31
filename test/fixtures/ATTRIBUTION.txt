@@ -15,3 +15,20 @@ resort_lines.json
   Rounded ground heights at the ends of each line (lift start/end, piste start/end) sampled
   from Mapzen Terrain Tiles at zoom 12. https://github.com/tilezen/joerd/blob/master/docs/attribution.md
   No recorded tracks.
+
+open_piste_les_menuires.json
+  Snapshot of the Open Piste API response for Les Menuires, fetched 6 December 2026.
+  https://open-piste.raed.workers.dev/resorts/les-menuires
+  Retained as a parser/test fixture; verify upstream terms before redistributing outside tests.
+
+l3v_les_menuires.html
+  Trimmed snapshot of the Les 3 Vallées public opening-status page for Les Menuires (status
+  section only; graphics removed), fetched 6 December 2026.
+  https://www.les3vallees.com/en/live/lifts-and-trails-opening/les-menuires
+  Retained as a parser/test fixture; copyright remains with Les 3 Vallées / S3V.
+
+open_meteo_forecast.json
+  Saved Open-Meteo API forecast response for (45.33, 6.58) at 1450 m / 3200 m, fetched
+  6 December 2026 (request URL embedded in the file).
+  Weather data by Open-Meteo.com (https://open-meteo.com/), licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/).

@@ -705,14 +705,15 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
             (resume ? Sizes.tap + 2 * Space.xs + Space.xs : 0);
         final safe = MediaQuery.paddingOf(context);
         // The same views, in the same order, as the Friends tab.
-        final friends = orderFriends(buildFriendViews(
+        final friendViews = buildFriendViews(
           members: engine.members,
           ageOf: engine.lastSeenAgeMs,
           statusOf: engine.statusOf,
           myId: myId,
           pistes: app.pistes.index,
           me: _myPosition,
-        ));
+        );
+        final friends = orderFriends(friendViews);
         final groupState = _groupState;
         final meetup = engine.meetup;
         final hasTopBar = MapFriendsBar.hasContent(friends: friends.length, meetup: meetup, state: groupState);
@@ -746,6 +747,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
                 ...friendMapLayers(
                 members: engine.members,
                 ages: friendAges(engine.members, engine.lastSeenAgeMs),
+                views: friendViews,
                 myId: myId,
                 pistes: app.pistes.index,
                 selectedId: _selectedFriend,

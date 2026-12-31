@@ -11,7 +11,9 @@ import 'package:skitracker/core/ski_route.dart';
 import 'package:skitracker/core/slope_status.dart';
 import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
+import 'package:skitracker/services/app.dart';
 import 'package:skitracker/services/recorder.dart';
+import 'package:skitracker/services/slope_status_service.dart';
 import 'package:skitracker/ui/map/chrome.dart';
 import 'package:skitracker/ui/map/directions.dart';
 import 'package:skitracker/ui/map/map_style.dart';
@@ -62,13 +64,34 @@ void main() {
     s.app.pistes.setRegionForTesting('fixture', fixtureWays(), fixtureBounds);
     // Built here, not in an isolate the test would have to wait for.
     SkiGraph.of(s.app.pistes.index!);
-    final t = DateTime.now().millisecondsSinceEpoch;
+    final resortNow = DateTime.utc(2026, 12, 6, 14, 50);
+    SlopeClock.override = () => resortNow;
+    addTearDown(() => SlopeClock.override = null);
+    final status = SlopeStatusService(Directory.systemTemp, now: () => resortNow, enabled: true);
+    addTearDown(status.dispose);
+    final a = s.app;
+    final app = useApp(App.forTesting(
+      a.settings,
+      a.db,
+      a.tracking,
+      a.friends,
+      a.tiles,
+      a.downloader,
+      a.pistes,
+      slopeStatus: status,
+      ratings: a.ratings,
+      weather: a.weather,
+      health: a.health,
+      strava: a.strava,
+      account: a.account,
+      liftNotifier: a.liftNotifier,
+    ));
+    s = ShotApp(app, s.tracking, s.db, s.tiles);
+    final t = resortNow.millisecondsSinceEpoch;
     s.app.slopeStatus.setForTesting([
       ...parseOpenPiste(File('test/fixtures/open_piste_les_menuires.json').readAsStringSync(), 'les-menuires', t),
       ...parseResortPage(File('test/fixtures/l3v_les_menuires.html').readAsStringSync(), 'les-menuires', t),
     ]);
-    SlopeClock.override = () => DateTime.utc(2026, 12, 6, 14, 50);
-    addTearDown(() => SlopeClock.override = null);
     now = DateTime(2026, 12, 6, 15, 50);
   }
 

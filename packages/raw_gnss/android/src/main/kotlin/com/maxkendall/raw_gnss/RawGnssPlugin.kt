@@ -184,15 +184,24 @@ class RawGnssPlugin : FlutterPlugin, EventChannel.StreamHandler, MethodChannel.M
     private fun describe(fix: Location): Map<String, Any?> {
         val m = HashMap<String, Any?>()
         m["t"] = fix.time
-        val elapsedMs = fix.elapsedRealtimeNanos / 1000000L
-        m["elapsedMs"] = elapsedMs
-        // The same moment by the phone's clock, which everything else the
-        // app times goes by. The satellites' own time can be a second out
-        // against it, and on old receivers years.
-        m["clockT"] = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - elapsedMs)
+        val elapsedNanos = fix.elapsedRealtimeNanos
+        if (elapsedNanos > 0L) {
+            val elapsedMs = elapsedNanos / 1000000L
+            m["elapsedMs"] = elapsedMs
+            // The same moment by the phone's clock, which everything else the
+            // app times goes by. The satellites' own time can be a second out
+            // against it, and on old receivers years.
+            m["clockT"] = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - elapsedMs)
+        }
         m["lat"] = fix.latitude
         m["lon"] = fix.longitude
         m["provider"] = fix.provider
+        m["mock"] = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            fix.isMock
+        } else {
+            @Suppress("DEPRECATION")
+            fix.isFromMockProvider
+        }
         // Height above the WGS84 ellipsoid, as the platform gives it.
         if (fix.hasAltitude()) m["alt"] = fix.altitude
         if (fix.hasAccuracy()) m["acc"] = fix.accuracy.toDouble()

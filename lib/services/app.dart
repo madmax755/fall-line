@@ -175,7 +175,9 @@ class App {
       ..packInBackground = true;
     // What was deleted more than 30 days ago goes for good; a backed-up day
     // among it is first written down as deleted, for the server to be told.
-    unawaited(account.noteDeletions().then((_) => db.purgeDeleted()).then((_) {}, onError: (_) {}));
+    unawaited(account.noteDeletions().then((ok) async {
+      if (ok) await db.purgeDeleted();
+    }).then((_) {}, onError: (_) {}));
     final app = App._(settings, db, tracking, friends, tiles, AreaDownloader(tiles), pistes, diagnostics, weather, slopeStatus,
         ratings, health, strava, account, liftNotifier, ReviewPrompter(settings), TipJar());
     unawaited(app.tips.start());

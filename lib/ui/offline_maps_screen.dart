@@ -48,8 +48,20 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> with SingleTicker
   @override
   void initState() {
     super.initState();
-    // The tile cache may have been cleared since the list was read.
-    _regions.load().then((_) => _regions.verify()).then((_) => _refreshSizes());
+    unawaited(_init());
+  }
+
+  Future<void> _init() async {
+    try {
+      // The tile cache may have been cleared since the list was read.
+      await _regions.load();
+      if (!mounted) return;
+      await _regions.verify();
+      if (!mounted) return;
+      await _refreshSizes();
+    } catch (_) {
+      // Loading/verifying saved regions must not crash the screen on open.
+    }
   }
 
   @override
@@ -108,7 +120,12 @@ class _OfflineMapsScreenState extends State<OfflineMapsScreen> with SingleTicker
       maxLength: 40,
     );
     if (name == null || !mounted) return;
-    final region = await _regions.download(name, bounds, _detail);
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      showSnack(context, 'Enter a name for this area.');
+      return;
+    }
+    final region = await _regions.download(trimmed, bounds, _detail);
     if (!mounted) return;
     if (region == null) {
       showSnack(context, 'Another download is running. Wait for it to finish.');

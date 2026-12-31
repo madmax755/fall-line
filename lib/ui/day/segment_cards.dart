@@ -18,14 +18,14 @@ import 'run_chart.dart';
 HeartZone? _topZone(App app, Segment run) {
   final max = app.settings.heartMax;
   if (max == null || !app.health.enabled) return null;
-  final series = app.health.dayOf(dayKey(DateTime.fromMillisecondsSinceEpoch(run.startTime)));
+  final series = heartSeriesBetween(app.health, run.startTime, run.endTime);
   return zoneTimes(series, run.startTime, run.endTime, max).top;
 }
 
 /// The watch's heart rate over [run]; null without a watch or readings.
 ({int avg, int max, int samples})? _heartOf(HealthService health, Segment run) {
   if (!health.enabled) return null;
-  final h = health.dayOf(dayKey(DateTime.fromMillisecondsSinceEpoch(run.startTime))).between(run.startTime, run.endTime);
+  final h = heartSeriesBetween(health, run.startTime, run.endTime).between(run.startTime, run.endTime);
   return h == null || h.samples < 2 ? null : h;
 }
 

@@ -84,7 +84,8 @@ class HeartSeries {
     if (t is! List || b is! List || t.length != b.length) return empty;
     return HeartSeries.of([
       for (int i = 0; i < t.length; i++)
-        if (t[i] is num && b[i] is num) ((t[i] as num).toInt(), b[i] as num),
+        if (t[i] is num && (t[i] as num).isFinite && b[i] is num && (b[i] as num).isFinite)
+          ((t[i] as num).toInt(), b[i] as num),
     ]);
   }
 }

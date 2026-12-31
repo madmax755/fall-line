@@ -5,6 +5,9 @@
 /// cached day summaries are stamped with it, so after a bump History recomputes
 /// every day instead of showing numbers from the old rules.
 ///
+/// 1: initial windowed climb/run classification.
+/// 2: improved lift/run heuristics and downhill lift detection.
+/// 3: lift lines from offline piste data used in classification.
 /// 4: altitude fused with the barometer where fixes carry a pressure.
 /// 5: positions believed over a reported speed stuck at nothing.
 /// 6: speed smoothed over three fixes, not five: short bursts keep their top speed.

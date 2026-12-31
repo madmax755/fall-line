@@ -42,6 +42,9 @@ PMTILES_SHA256_arm64=f8bd47e7ea866863489cad588fbaf2f31f42e5821f7a03f009b3769f058
 BASEMAPS_VERSION=5.7.2            # npm @protomaps/basemaps: the style
 BASEMAPS_SHA256=2d5d41b29cdd2364f7092ad439bd9d170b4f38cbec8858cefbe84d0f98125ce6
 ASSETS_COMMIT=028c18f713baecad011301ff7a69acc39bcc2ae7   # protomaps/basemaps-assets: fonts, sprites
+# Optional SHA-256 pin for the basemaps-assets tarball. Set this after
+# verifying the archive on CT 110 (`sha256sum assets.tgz`).
+ASSETS_SHA256="${ASSETS_SHA256:-}"
 SPRITE_SET=sprites/v4/light       # what basemaps 5.x draws its icons from
 
 MAXZOOM="${MAXZOOM:-15}"
@@ -151,6 +154,11 @@ build_style() {
     rm -rf "${assets:?}.part"
     mkdir -p "$assets.part"
     curl -fsSL --retry 3 -o "$assets.part/assets.tgz" "https://codeload.github.com/protomaps/basemaps-assets/tar.gz/$ASSETS_COMMIT"
+    if [[ -n "$ASSETS_SHA256" ]]; then
+      echo "$ASSETS_SHA256  $assets.part/assets.tgz" | sha256sum -c --quiet - || die "basemaps-assets download does not match its pinned checksum"
+    else
+      log "WARNING: ASSETS_SHA256 is not pinned; verify archive SHA-256 ($(sha256sum "$assets.part/assets.tgz" | awk '{print $1}')) and pin it in build-basemap.sh"
+    fi
     tar -xzf "$assets.part/assets.tgz" -C "$assets.part" --strip-components=1
     rm -f "$assets.part/assets.tgz"
     swap_dir "$assets.part" "$assets"

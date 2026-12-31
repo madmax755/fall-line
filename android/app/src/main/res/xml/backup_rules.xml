@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 6 to 11 (Auto Backup). Everything is backed up except the offline
-     map tiles in files/tiles: at 80-150 MB they alone exceed the 25 MB an app
-     may back up, and when that limit is exceeded nothing is saved at all,
-     recorded days included. Tiles can be downloaded again. -->
+<!-- Android 6 to 11 (Auto Backup). Recorded days are backed up. Shared
+     preferences (which hold account, group and Strava tokens), heart-rate
+     data, caches and offline map tiles are left out: tokens and health data
+     must not go to cloud backup, and tiles alone exceed the 25 MB an app may
+     back up (when exceeded, nothing is saved at all, recorded days included).
+     Tiles and caches can be downloaded again. -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="." />
     <exclude domain="file" path="tiles" />
+    <exclude domain="file" path="piste_tiles" />
+    <exclude domain="file" path="heart" />
+    <exclude domain="file" path="health_workouts.json" />
+    <exclude domain="file" path="weather_cache.json" />
+    <exclude domain="file" path="slope_status.json" />
+    <exclude domain="file" path="friend_queue.json" />
+    <exclude domain="file" path="friend_view_queue.json" />
 </full-backup-content>

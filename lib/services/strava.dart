@@ -29,10 +29,30 @@ const stravaScope = 'activity:write';
 String stravaCallbackServer(String server) =>
     canonicalServerUrl(server) == defaultServerUrl ? legacyDefaultServerUrl : server;
 
+bool _isAllowedHttpUri(Uri uri) {
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme == 'https') return uri.host.isNotEmpty;
+  if (scheme == 'http') {
+    final h = uri.host.toLowerCase();
+    return h == '127.0.0.1' || h == 'localhost' || h == '::1';
+  }
+  return false;
+}
+
+bool _sameOrigin(String a, String b) {
+  final ua = Uri.tryParse(canonicalServerUrl(a));
+  final ub = Uri.tryParse(canonicalServerUrl(b));
+  if (ua == null || ub == null || !ua.hasScheme || !ub.hasScheme) return false;
+  int portOf(Uri u) => u.hasPort ? u.port : (u.scheme.toLowerCase() == 'https' ? 443 : 80);
+  return ua.scheme.toLowerCase() == ub.scheme.toLowerCase() &&
+      ua.host.toLowerCase() == ub.host.toLowerCase() &&
+      portOf(ua) == portOf(ub);
+}
+
 /// A connected Strava account. The tokens are kept in the app's settings on
 /// this phone and sent to Strava only, and the refresh token also to the
-/// friends server, which holds the app's Strava secret and swaps it for a
-/// new access token.
+/// friends server that issued it, which holds the app's Strava secret and
+/// swaps it for a new access token.
 class StravaAccount {
   final String accessToken;
   final String refreshToken;
@@ -45,6 +65,10 @@ class StravaAccount {
   /// What the skier allowed, as Strava reports it; null if not reported.
   final String? scope;
 
+  /// The server that issued this connection; null for accounts stored by
+  /// older app versions. Refresh/revoke never send tokens to another host.
+  final String? serverUrl;
+
   const StravaAccount({
     required this.accessToken,
     required this.refreshToken,
@@ -52,7 +76,18 @@ class StravaAccount {
     this.athleteId,
     this.athleteName = '',
     this.scope,
+    this.serverUrl,
   });
+
+  StravaAccount withServerUrl(String url) => StravaAccount(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+        expiresAt: expiresAt,
+        athleteId: athleteId,
+        athleteName: athleteName,
+        scope: scope,
+        serverUrl: url,
+      );
 
   /// Uploading was allowed (Strava lets the skier untick it).
   bool get canUpload => scope == null || scope!.split(RegExp(r'[ ,]')).contains(stravaScope);
@@ -71,6 +106,7 @@ class StravaAccount {
       if (athlete['id'] is num) id = (athlete['id'] as num).toInt();
     }
     final scope = j['scope'];
+    final server = j['serverUrl'];
     return StravaAccount(
       accessToken: access,
       refreshToken: refresh,
@@ -78,6 +114,7 @@ class StravaAccount {
       athleteId: id,
       athleteName: name,
       scope: scope is String ? scope : previous?.scope,
+      serverUrl: server is String && server.isNotEmpty ? server : previous?.serverUrl,
     );
   }
 
@@ -87,6 +124,7 @@ class StravaAccount {
         'expires_at': expiresAt,
         'athlete': {'id': athleteId, 'firstname': athleteName},
         'scope': scope,
+        if (serverUrl != null) 'serverUrl': serverUrl,
       };
 }
 
@@ -99,7 +137,10 @@ class StravaException implements Exception {
 
   /// Strava turned the access token down: worth renewing it once.
   final bool renew;
-  const StravaException(this.message, {this.reconnect = false, this.renew = false});
+
+  /// Transient rate-limit wait before retrying (e.g. connect claim polling).
+  final Duration? retryAfter;
+  const StravaException(this.message, {this.reconnect = false, this.renew = false, this.retryAfter});
 
   @override
   String toString() => message;
@@ -111,7 +152,10 @@ class StravaPending {
   final String clientId;
   final String state;
   final String key;
-  const StravaPending(this.clientId, this.state, this.key);
+
+  /// The server this connection was started on; claims are only sent here.
+  final String? serverUrl;
+  const StravaPending(this.clientId, this.state, this.key, [this.serverUrl]);
 }
 
 /// An upload being processed, or done.
@@ -145,10 +189,23 @@ class StravaUploadStatus {
 /// upload itself.
 class StravaApi {
   final http.Client _client;
+  final bool _ownsClient;
   final Duration timeout;
-  StravaApi({http.Client? client, this.timeout = const Duration(seconds: 20)}) : _client = client ?? http.Client();
+  StravaApi({http.Client? client, this.timeout = const Duration(seconds: 20)})
+      : _client = client ?? http.Client(),
+        _ownsClient = client == null;
 
-  Uri _server(String server, String path) => Uri.parse('${server.replaceAll(RegExp(r'/+$'), '')}/strava/$path');
+  void close() {
+    if (_ownsClient) _client.close();
+  }
+
+  Uri _server(String server, String path) {
+    final uri = Uri.tryParse('${server.replaceAll(RegExp(r'/+$'), '')}/strava/$path');
+    if (uri == null || !_isAllowedHttpUri(uri)) {
+      throw const StravaException('Only HTTPS server addresses are allowed.');
+    }
+    return uri;
+  }
 
   Future<http.Response> _post(Uri uri, Map<String, Object?> body) => _client
       .post(uri, headers: {'content-type': 'application/json'}, body: jsonEncode(body))
@@ -180,7 +237,7 @@ class StravaApi {
     if (r.statusCode != 200 || j is! Map || j['state'] is! String || j['key'] is! String || j['clientId'] is! String) {
       throw StravaException('The server answered ${r.statusCode}.');
     }
-    return StravaPending(j['clientId'] as String, j['state'] as String, j['key'] as String);
+    return StravaPending(j['clientId'] as String, j['state'] as String, j['key'] as String, server);
   }
 
   /// Strava's page asking the skier to allow uploads. Opens the Strava app
@@ -198,6 +255,13 @@ class StravaApi {
   Future<StravaAccount?> claim(String server, StravaPending p) async {
     final r = await _post(_server(server, 'claim'), {'state': p.state, 'key': p.key});
     if (r.statusCode == 202) return null;
+    if (r.statusCode == 429) {
+      final after = int.tryParse(r.headers['retry-after'] ?? '');
+      throw StravaException(
+        'Too many checks right now. Still waiting for Strava…',
+        retryAfter: Duration(seconds: (after ?? 10).clamp(5, 60)),
+      );
+    }
     final j = _json(r);
     if (r.statusCode == 403 && j is Map && j['error'] == 'denied') {
       throw const StravaException('Strava was not given access. Nothing was connected.');
@@ -321,6 +385,7 @@ enum StravaStage { sending, processing }
 class StravaService extends ChangeNotifier {
   final AppSettings settings;
   final StravaApi api;
+  final bool _ownsApi;
 
   /// Opens a web address in the browser (or the Strava app).
   final Future<bool> Function(Uri) launch;
@@ -332,6 +397,7 @@ class StravaService extends ChangeNotifier {
 
   StravaService(this.settings, {StravaApi? api, required this.launch, DateTime Function()? now, this.online = true})
       : api = api ?? StravaApi(),
+        _ownsApi = api == null,
         _now = now ?? DateTime.now;
 
   StravaAccount? get account {
@@ -349,6 +415,8 @@ class StravaService extends ChangeNotifier {
   StravaPending? _pending;
   Timer? _poll;
   DateTime? _pollUntil;
+  DateTime? _nextClaimAt;
+  int _accountGen = 0;
 
   /// Why the last connection did not work, for Settings.
   String? problem;
@@ -398,9 +466,10 @@ class StravaService extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      _pending = p;
+      _pending = StravaPending(p.clientId, p.state, p.key, p.serverUrl ?? server);
+      _nextClaimAt = null;
       notifyListeners();
-      if (!await launch(api.authorizeUrl(server, p))) {
+      if (!await launch(api.authorizeUrl(server, _pending!))) {
         _pending = null;
         problem = 'Could not open Strava\'s page.';
         notifyListeners();
@@ -429,21 +498,35 @@ class StravaService extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (_nextClaimAt != null && _now().isBefore(_nextClaimAt!)) return;
+    final target = p.serverUrl ?? settings.serverUrl;
+    if (p.serverUrl != null && !_sameOrigin(p.serverUrl!, settings.serverUrl)) {
+      _stopPolling();
+      problem = 'The server address changed while connecting to Strava. Try again.';
+      notifyListeners();
+      return;
+    }
     _claiming = true;
     try {
-      final a = await api.claim(settings.serverUrl, p);
+      final a = await api.claim(target, p);
       if (a == null || !identical(p, _pending)) return;
       _stopPolling();
       if (!a.canUpload) {
         problem = 'Strava was connected without "Upload your activities". Connect again and leave it ticked.';
-        unawaited(api.revoke(settings.serverUrl, a).catchError((_) {}));
+        unawaited(api.revoke(target, a).catchError((_) {}));
         notifyListeners();
         return;
       }
-      await settings.setStravaAccount(jsonEncode(a.toJson()));
+      _accountGen++;
+      await settings.setStravaAccount(jsonEncode(a.withServerUrl(canonicalServerUrl(target)).toJson()));
       notifyListeners();
     } on StravaException catch (e) {
       if (!identical(p, _pending)) return;
+      if (e.retryAfter != null) {
+        // Back off on 429 instead of aborting the connect flow.
+        _nextClaimAt = _now().add(e.retryAfter!);
+        return;
+      }
       _stopPolling();
       problem = e.message;
       notifyListeners();
@@ -458,6 +541,7 @@ class StravaService extends ChangeNotifier {
     _poll?.cancel();
     _poll = null;
     _pending = null;
+    _nextClaimAt = null;
   }
 
   void cancelConnect() {
@@ -467,12 +551,15 @@ class StravaService extends ChangeNotifier {
 
   /// Forget the account here, and ask Strava to forget the app.
   Future<void> disconnect() async {
+    _accountGen++;
+    _stopPolling();
     final a = account;
     await settings.setStravaAccount(null);
     notifyListeners();
-    if (a != null) {
+    final target = a?.serverUrl;
+    if (a != null && target != null) {
       try {
-        await api.revoke(settings.serverUrl, a);
+        await api.revoke(target, a);
       } catch (_) {
         // Strava still lists the app under My Apps; it can be revoked there.
       }
@@ -487,12 +574,26 @@ class StravaService extends ChangeNotifier {
   }
 
   Future<StravaAccount> _refresh(StravaAccount a) async {
+    final target = a.serverUrl;
+    if (target == null) {
+      await _lost();
+      throw const StravaException('Connect to Strava again to renew this older connection.', reconnect: true);
+    }
+    if (!_sameOrigin(target, settings.serverUrl)) {
+      throw const StravaException(
+        'The server address changed since Strava was connected. Switch back or disconnect Strava first.',
+      );
+    }
+    final gen = _accountGen;
     try {
-      final fresh = await api.refresh(settings.serverUrl, a);
-      await settings.setStravaAccount(jsonEncode(fresh.toJson()));
-      return fresh;
+      final fresh = await api.refresh(target, a);
+      final pinned = fresh.withServerUrl(target);
+      if (gen == _accountGen) {
+        await settings.setStravaAccount(jsonEncode(pinned.toJson()));
+      }
+      return pinned;
     } on StravaException catch (e) {
-      if (e.reconnect) await _lost();
+      if (e.reconnect && gen == _accountGen) await _lost();
       rethrow;
     } catch (_) {
       throw const StravaException('Could not reach the friends server to renew the Strava connection.');
@@ -500,6 +601,7 @@ class StravaService extends ChangeNotifier {
   }
 
   Future<void> _lost() async {
+    _accountGen++;
     await settings.setStravaAccount(null);
     notifyListeners();
   }
@@ -519,6 +621,7 @@ class StravaService extends ChangeNotifier {
     Duration pollEvery = const Duration(seconds: 2),
     int maxPolls = 45,
   }) async {
+    final gen = _accountGen;
     var a = await _fresh();
     final gz = gzip.encode(utf8.encode(gpx));
     Future<StravaUploadStatus> send(StravaAccount a) => api.upload(a,
@@ -535,7 +638,7 @@ class StravaService extends ChangeNotifier {
       s = await send(a);
     } on StravaException catch (e) {
       if (!e.renew) {
-        if (e.reconnect) await _lost();
+        if (e.reconnect && gen == _accountGen) await _lost();
         rethrow;
       }
       // An access token Strava ended early: renew once.
@@ -543,7 +646,7 @@ class StravaService extends ChangeNotifier {
       try {
         s = await send(a);
       } on StravaException catch (e) {
-        if (e.reconnect) await _lost();
+        if (e.reconnect && gen == _accountGen) await _lost();
         rethrow;
       }
     } on TimeoutException {
@@ -559,7 +662,8 @@ class StravaService extends ChangeNotifier {
       await Future<void>.delayed(pollEvery);
       try {
         s = await api.status(a, s.uploadId);
-      } on StravaException {
+      } on StravaException catch (e) {
+        if (e.reconnect && gen == _accountGen) await _lost();
         rethrow;
       } catch (_) {
         // A dropped poll: ask again.
@@ -567,13 +671,14 @@ class StravaService extends ChangeNotifier {
     }
     final id = s.activityId ?? s.duplicateOf;
     if (id == null) throw StravaException('Strava could not make an activity of the file: ${s.error}');
-    await settings.setStravaSent(day, id);
+    if (gen == _accountGen) await settings.setStravaSent(day, id);
     return id;
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    if (_ownsApi) api.close();
     super.dispose();
   }
 }

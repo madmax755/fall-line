@@ -81,6 +81,12 @@ void main() {
     }
   });
 
+  test('a future first fix does not shift the startup pairing', () {
+    final t = filled(20);
+    t.pressureFor(fixT: start + 70000, arrivalMs: start + 10200);
+    expect(t.pressureFor(fixT: start + 20000, arrivalMs: start + 20200), closeTo(at(20), 1e-9));
+  });
+
   test('a fix older than everything kept gets nothing', () {
     final t = filled(400);
     expect(t.pressureFor(fixT: start + 400000, arrivalMs: start + 400100), closeTo(at(400), 1e-9));

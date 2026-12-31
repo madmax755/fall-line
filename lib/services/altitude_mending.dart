@@ -20,19 +20,28 @@ import 'diagnostics.dart';
 /// points changed.
 Future<int> mendStuckAltitudes(AppDatabase db, AppSettings settings, {Diagnostics? diagnostics}) async {
   if (settings.altitudesMended) return 0;
+  final alreadyMended = await db.mendedSessionIds();
+  final mendedSessions = {...alreadyMended};
   int changed = 0;
-  final days = <int>{};
   for (final sid in await db.sessionsWithReceiverFixes()) {
+    if (alreadyMended.contains(sid)) continue;
     final stored = await db.altitudesOfSession(sid);
     if (stored.isEmpty) continue;
     final mended =
         mendedAltitudes(await db.gnssFixesForSession(sid), stored, correction: await db.altOffsetOfSession(sid));
     if (mended.isEmpty) continue;
-    final n = await db.setAltitudes(sid, mended);
+    final n = await db.setAltitudes(sid, mended, markMended: true);
+    mendedSessions.add(sid);
+    if (n == 0) continue;
     changed += n;
-    days.addAll(await db.daysOfSession(sid));
     diagnostics?.log(DiagKind.altitude,
         'Recording #$sid: fused altitude was stuck, $n of ${stored.length} points given the GPS receiver\'s');
+  }
+  // A restart can happen after the SQLite transaction commits and before the
+  // backup settings are saved. Include sessions mended on the previous attempt.
+  final days = <int>{};
+  for (final sid in mendedSessions) {
+    days.addAll(await db.daysOfSession(sid));
   }
   final sync = settings.accountSync;
   if (sync.uploaded.keys.any(days.contains)) {

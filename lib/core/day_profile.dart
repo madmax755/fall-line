@@ -385,7 +385,7 @@ List<int> downsample(int start, int end, int columns, double Function(int) x, do
 /// A round step so that [range] is cut into at most [maxTicks] intervals
 /// (1, 2, 2.5 or 5 times a power of ten).
 double niceStep(double range, int maxTicks) {
-  if (range <= 0 || maxTicks <= 0) return 1;
+  if (!range.isFinite || range <= 0 || maxTicks <= 0) return 1;
   final raw = range / maxTicks;
   final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
   for (final m in const [1.0, 2.0, 2.5, 5.0, 10.0]) {

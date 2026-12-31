@@ -84,6 +84,10 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
   /// Why the last re-plan happened, when it was not being off the way.
   String? rerouteReason;
 
+  /// A closure on the current route for which there is no open alternative.
+  String? get closureWarning => _closureWarning;
+  String? _closureWarning;
+
   /// Counts plans made, so the map can tell a new route from the same one.
   int revision = 0;
 
@@ -93,6 +97,7 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
   RouteFollower? _follower;
   DateTime? _lastFixSeen, _lastPlan, _lastFollow;
   ({double lat, double lon})? _plannedFrom;
+  bool _disposed = false;
 
   PlannedRoute? get route => choice == RouteChoice.easiest && easiest != null ? easiest : fastest;
 
@@ -343,6 +348,7 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
     progress = null;
     reroutedAt = null;
     rerouteReason = null;
+    _closureWarning = null;
     unawaited(app.settings.setRouteResume(null));
   }
 
@@ -449,7 +455,15 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
       final closed = old == null ? const <MapWay>[] : closedOn(old.route, board.forWay);
       final result = _ways(destination!, myFix());
       final next = result.chosen(easy: choice == RouteChoice.easiest);
-      if (next == null || old == null || _sameWay(next, old)) return;
+      if (next == null || old == null || next.route.closedWays.isNotEmpty || _sameWay(next, old)) {
+        final warning = _warningFor(closed);
+        if (warning != _closureWarning) {
+          _closureWarning = warning;
+          if (warning != null) Haptics.tick();
+          notifyListeners();
+        }
+        return;
+      }
       _apply(result, null);
       _follower = RouteFollower(next);
       final f = myFix();
@@ -460,6 +474,9 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
   }
+
+  static String? _warningFor(List<MapWay> closed) =>
+      closed.isEmpty ? null : '${_wayName(closed.first)} has closed. No open alternative found.';
 
   static bool _sameWay(PlannedRoute a, PlannedRoute b) {
     String sig(PlannedRoute r) => [for (final s in r.steps) '${s.kind.index}:${s.wayIds.join(',')}'].join('|');
@@ -505,15 +522,18 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _lastFollow = now;
-    destination = d.movedTo(lat, lon, name: name);
+    final movedDest = d.movedTo(lat, lon, name: name);
     if (phase == DirectionsPhase.overview) {
+      destination = movedDest;
       _plan();
     } else if (phase == DirectionsPhase.pinned) {
+      destination = movedDest;
       notifyListeners();
     } else if (phase == DirectionsPhase.guiding) {
-      final result = _ways(destination!, myFix());
+      final result = _ways(movedDest, myFix());
       final next = result.chosen(easy: choice == RouteChoice.easiest);
       if (next != null) {
+        destination = movedDest;
         _apply(result, null);
         _follower = RouteFollower(next);
         final f = myFix();
@@ -597,6 +617,7 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
     fastest = result?.fastest;
     easiest = result?.easiest;
     blackUnavoidable = result?.blackUnavoidable ?? false;
+    _closureWarning = _warningFor(route?.route.closedWays ?? const []);
     if (result != null) {
       _plannedFrom = myFix();
       _lastPlan = clock();
@@ -738,10 +759,17 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
     if (!s.isLift) return null;
     final board = app.slopeStatus.board;
     if (board.isEmpty) return null;
-    final index = app.pistes.index;
-    MapWay? way;
-    for (final w in index?.ways ?? const <MapWay>[]) {
-      if (s.wayIds.contains(w.id)) way = w;
+    var way = s.way;
+    if (way == null) {
+      final index = app.pistes.index;
+      if (index != null) {
+        for (final w in index.ways) {
+          if (s.wayIds.contains(w.id)) {
+            way = w;
+            break;
+          }
+        }
+      }
     }
     final closes = way == null ? null : board.forWay(way)?.closes;
     final c = clockMinutes(closes);
@@ -807,7 +835,9 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
         for (final s in r.steps) {
           if (s.kind == LegKind.walk || s.path.length < 4) continue;
           final a = await heights.heightAt(s.path[0], s.path[1]);
+          if (_disposed) return;
           final b = await heights.heightAt(s.path[s.path.length - 2], s.path.last);
+          if (_disposed) return;
           if (a == null || b == null) {
             known = false;
             break;
@@ -821,6 +851,7 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
       } catch (_) {
         known = false;
       }
+      if (_disposed) return;
       _heights[r] = known ? RouteHeights(climb, descent) : const RouteHeights(null, null);
       if (identical(route, r) || identical(fastest, r) || identical(easiest, r)) notifyListeners();
     }();
@@ -842,6 +873,7 @@ class DirectionsController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     app.routes.removeListener(_onGraph);
     app.tracking.removeListener(_onTracking);

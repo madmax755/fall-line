@@ -13,6 +13,7 @@ import 'package:skitracker/core/slope_status.dart';
 import 'package:skitracker/core/track_point.dart';
 import 'package:skitracker/main.dart';
 import 'package:skitracker/services/app.dart';
+import 'package:skitracker/services/slope_status_service.dart';
 import 'package:skitracker/services/tile_cache.dart';
 import 'package:skitracker/ui/map/directions.dart';
 import 'package:skitracker/ui/map/map_style.dart';
@@ -64,16 +65,36 @@ Future<ShotApp> _app(WidgetTester tester, {MapStyle style = MapStyle.night, Size
   ]);
   SkiGraph.of(s.app.pistes.index!);
   final a = s.app;
-  useApp(App.forTesting(a.settings, a.db, a.tracking, a.friends, _TerrainTiles(s.tiles.root), a.downloader, a.pistes,
-      slopeStatus: a.slopeStatus, ratings: a.ratings, weather: a.weather, health: a.health));
-  final t = DateTime.now().millisecondsSinceEpoch;
-  s.app.slopeStatus.setForTesting([
+  final status = SlopeStatusService(
+    Directory.systemTemp,
+    now: () => SlopeClock.override?.call() ?? DateTime.utc(2026, 12, 6, 14, 50),
+    enabled: true,
+  );
+  addTearDown(status.dispose);
+  SlopeClock.override = () => DateTime.utc(2026, 12, 6, 14, 50);
+  addTearDown(() => SlopeClock.override = null);
+  final app = useApp(App.forTesting(
+    a.settings,
+    a.db,
+    a.tracking,
+    a.friends,
+    _TerrainTiles(s.tiles.root),
+    a.downloader,
+    a.pistes,
+    slopeStatus: status,
+    ratings: a.ratings,
+    weather: a.weather,
+    health: a.health,
+    strava: a.strava,
+    account: a.account,
+    liftNotifier: a.liftNotifier,
+  ));
+  final t = DateTime.utc(2026, 12, 6, 14, 50).millisecondsSinceEpoch;
+  app.slopeStatus.setForTesting([
     ...parseOpenPiste(File('test/fixtures/open_piste_les_menuires.json').readAsStringSync(), 'les-menuires', t),
     ...parseResortPage(File('test/fixtures/l3v_les_menuires.html').readAsStringSync(), 'les-menuires', t),
   ]);
-  SlopeClock.override = () => DateTime.utc(2026, 12, 6, 14, 50);
-  addTearDown(() => SlopeClock.override = null);
-  return s;
+  return ShotApp(app, s.tracking, s.db, s.tiles);
 }
 
 Future<void> _snap(WidgetTester tester, String name) async {
@@ -112,6 +133,7 @@ void _crew(ShotApp s) {
     GroupMember(
         id: 'sam',
         name: 'Samantha',
+        // Server time: FriendSyncEngine._serverTimeAtSync is 0 before any sync.
         lastSeen: -140000,
         activity: Activity.skiing,
         battery: 60,
