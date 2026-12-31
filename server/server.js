@@ -738,6 +738,30 @@ class Html {
   }
 }
 
+// Branded "page not found" for browsers. nginx serves the static website first and
+// passes anything it does not have to this server, so an unknown website address
+// ends here. A browser navigation (GET/HEAD asking for HTML, outside /api/) gets the
+// website's own 404 page; apps and API clients keep the JSON error.
+const SITE_404_FILE = process.env.SITE_404_FILE || '/var/www/ski-tracker-site/404.html';
+const SITE_404_FALLBACK = '<!doctype html><html lang="en-GB"><head><meta charset="utf-8">'
+  + '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
+  + '<title>Page not found | Fall Line: Ski Tracker</title></head><body><h1>Page not found</h1>'
+  + '<p>That page does not exist or has moved. <a href="/">Back to Fall Line</a></p></body></html>';
+function wantsSiteNotFoundPage(req) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const accept = String(req.headers.accept || '');
+  if (!accept.includes('text/html')) return false;
+  const pathname = String(req.url || '/').split('?')[0];
+  return !pathname.startsWith('/api/');
+}
+function siteNotFoundPage() {
+  try {
+    return fs.readFileSync(SITE_404_FILE, 'utf8');
+  } catch {
+    return SITE_404_FALLBACK;
+  }
+}
+
 /** A response that is a file's bytes: a backed-up day. */
 class Bytes {
   constructor(body, headers = {}) {
@@ -3018,6 +3042,10 @@ function createApp(options = {}) {
         if (err instanceof HttpError) {
           // The request body may be unread (e.g. 413): close so the socket is not reused.
           if (err.status === 413) res.setHeader('Connection', 'close');
+          if (err.status === 404 && err.message === 'no such endpoint' && wantsSiteNotFoundPage(req)) {
+            send(res, 404, new Html(siteNotFoundPage(), { 'Cache-Control': 'no-store' }));
+            return;
+          }
           send(res, err.status, { error: err.code, message: err.message });
         } else {
           cfg.log(`internal error: ${err && err.stack ? err.stack : err}`);
