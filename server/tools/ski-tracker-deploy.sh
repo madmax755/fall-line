@@ -35,6 +35,7 @@ fi
 command -v rsync >/dev/null || die "rsync is required"
 command -v curl >/dev/null || die "curl is required"
 command -v /usr/bin/node >/dev/null || die "/usr/bin/node is required"
+/usr/bin/node --check "$SRC/server.js" || die "syntax check failed for $SRC/server.js"
 
 fingerprint_state() {
   if [[ -f "$DATA_DIR/state.json" ]]; then
@@ -46,17 +47,23 @@ fingerprint_state() {
 
 group_summary() {
   python3 - <<'PY'
-import json
+import json, hashlib
 from pathlib import Path
 p = Path("/var/lib/ski-tracker/state.json")
 if not p.exists():
-    print("groups=0 state=missing")
+    print("groups=0 state=missing id_hash=none parse=missing")
     raise SystemExit
-d = json.loads(p.read_text())
+try:
+    d = json.loads(p.read_text())
+except Exception:
+    print(f"groups=0 state=corrupt id_hash=none parse=bad bytes={p.stat().st_size}")
+    raise SystemExit
+if not isinstance(d, dict) or not isinstance(d.get("groups"), (list, dict)):
+    print(f"groups=0 state=bad_shape id_hash=none parse=bad bytes={p.stat().st_size}")
+    raise SystemExit
 groups = d.get("groups") or []
 n = len(groups)
 # hash identities only — never print codes or tokens
-import hashlib
 ids = []
 if isinstance(groups, list):
     for g in groups:
@@ -64,11 +71,11 @@ if isinstance(groups, list):
             ids.append(str(g.get("id") or g.get("code") or ""))
         else:
             ids.append("")
-elif isinstance(groups, dict):
+else:
     ids = list(groups.keys())
     n = len(ids)
 h = hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()[:16]
-print(f"groups={n} id_hash={h} version={d.get('version')} bytes={p.stat().st_size}")
+print(f"groups={n} id_hash={h} parse=ok version={d.get('version')} bytes={p.stat().st_size}")
 PY
 }
 
@@ -89,18 +96,33 @@ wait_health() {
   return 1
 }
 
-restore_from() {
+restore_code() {
   local bak="$1"
   log "rolling back code from $bak"
-  rsync -a --delete --exclude 'DEPLOYED' "$bak/" "$APP_DIR/"
+  rsync -a --delete "$bak/" "$APP_DIR/"
   chown -R ski-tracker:ski-tracker "$APP_DIR"
   chmod 2775 "$APP_DIR"
+}
+
+restore_from() {
+  local bak="$1"
+  restore_code "$bak"
   systemctl restart "$SERVICE"
   if wait_health; then
     log "rollback health check passed"
   else
     log "rollback health check FAILED"
   fi
+}
+
+restore_state_atomic() {
+  local src="$1"
+  local tmp
+  tmp="$(mktemp "$DATA_DIR/state.json.restore.XXXXXX")"
+  cp -a "$src" "$tmp"
+  chown ski-tracker:ski-tracker "$tmp"
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$DATA_DIR/state.json"
 }
 
 # Record pre-deploy group data so we can confirm it survived. Never modify DATA_DIR.
@@ -146,9 +168,8 @@ chmod 2775 "$APP_DIR"
 # (We never rsync into DATA_DIR.)
 
 log "restarting $SERVICE"
-systemctl restart "$SERVICE"
-
-if ! wait_health; then
+restart_epoch="$(date +%s)"
+if ! systemctl restart "$SERVICE" || ! wait_health; then
   log "health check failed after deploy of $COMMIT"
   restore_from "$BAK"
   die "deploy of $COMMIT failed health check; rolled back to $BAK"
@@ -158,29 +179,47 @@ post_fp="$(fingerprint_state)"
 post_sum="$(group_summary)"
 log "post-deploy state $post_sum sha256=$post_fp"
 if [[ "$pre_fp" != "$post_fp" ]]; then
-  # A rewrite on startup can change whitespace/key order but must keep the same groups.
+  # Only roll back state if the file became corrupt or unexpectedly dropped from
+  # non-empty to zero without a startup purge log. Benign purges and live client
+  # writes during startup must not trigger a false rollback.
   pre_n="${pre_sum##*groups=}"; pre_n="${pre_n%% *}"
   post_n="${post_sum##*groups=}"; post_n="${post_n%% *}"
-  pre_h="$(echo "$pre_sum" | sed -n 's/.*id_hash=\([^ ]*\).*/\1/p')"
-  post_h="$(echo "$post_sum" | sed -n 's/.*id_hash=\([^ ]*\).*/\1/p')"
-  if [[ "$pre_n" != "$post_n" || -n "$pre_h" && "$pre_h" != "$post_h" ]]; then
-    log "group data changed unexpectedly after deploy"
-    restore_from "$BAK"
-    # Restore the state snapshot only if the running server rewrote it badly.
-    if [[ -f "$BAK.data/state.json" ]]; then
-      cp -a "$BAK.data/state.json" "$DATA_DIR/state.json"
-      chown ski-tracker:ski-tracker "$DATA_DIR/state.json"
-      chmod 600 "$DATA_DIR/state.json"
-      systemctl restart "$SERVICE"
-      wait_health || true
+  pre_parse="$(echo "$pre_sum" | sed -n 's/.*parse=\([^ ]*\).*/\1/p')"
+  post_parse="$(echo "$post_sum" | sed -n 's/.*parse=\([^ ]*\).*/\1/p')"
+  need_state_rollback=0
+  if [[ "$pre_parse" == "ok" && "$post_parse" != "ok" ]]; then
+    log "state.json became unreadable after deploy ($post_sum)"
+    need_state_rollback=1
+  elif [[ "$pre_parse" == "ok" && "$pre_n" -gt 0 && "$post_n" -eq 0 ]]; then
+    if journalctl -u "$SERVICE" --since "@$restart_epoch" --no-pager 2>/dev/null |
+        grep -E 'purged [1-9][0-9]* groups,' >/dev/null; then
+      log "state.json went from $pre_n to 0 groups during startup purge; not rolling back"
+    else
+      log "state.json dropped from $pre_n to 0 groups without purge log"
+      need_state_rollback=1
     fi
-    die "deploy of $COMMIT changed group data; rolled back"
+  else
+    log "state.json changed after deploy ($pre_sum -> $post_sum); leaving live state intact"
   fi
-  log "state.json bytes changed but group identities are intact"
+
+  if (( need_state_rollback )); then
+    # Stop service BEFORE restoring state.json so shutdown snapshot cannot overwrite the backup.
+    systemctl stop "$SERVICE" || die "could not stop $SERVICE for state rollback"
+    restore_code "$BAK"
+    if [[ -f "$BAK.data/state.json" ]]; then
+      restore_state_atomic "$BAK.data/state.json"
+      log "restored state.json from $BAK.data/state.json"
+    fi
+    systemctl start "$SERVICE"
+    wait_health || log "rollback health check FAILED"
+    die "deploy of $COMMIT corrupted group data; rolled back"
+  fi
 fi
 
-# Keep a handful of code backups.
-ls -1dt "$BACKUP_ROOT"/20* 2>/dev/null | tail -n +8 | xargs -r rm -rf
+# Rotate code backups and .data snapshots separately (keep 7 each; drop .data older than 7 days).
+ls -1dt "$BACKUP_ROOT"/20*Z 2>/dev/null | tail -n +8 | xargs -r rm -rf
+ls -1dt "$BACKUP_ROOT"/20*.data 2>/dev/null | tail -n +8 | xargs -r rm -rf
+find "$BACKUP_ROOT" -maxdepth 1 -name '20*.data' -mtime +7 -exec rm -rf {} + 2>/dev/null || true
 
 log "deploy $COMMIT ok"
 log "local health: $(curl -sS -m 3 --noproxy '*' "$HEALTH_URL")"

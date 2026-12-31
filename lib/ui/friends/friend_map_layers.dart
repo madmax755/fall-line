@@ -34,6 +34,7 @@ import 'friend_view.dart';
 List<Widget> friendMapLayers({
   required List<GroupMember> members,
   required Map<String, int?> ages,
+  List<FriendView>? views,
   String? myId,
   PisteIndex? pistes,
   String? selectedId,
@@ -48,16 +49,17 @@ List<Widget> friendMapLayers({
   VoidCallback? onMeetupTap,
   EdgeInsets keepClear = EdgeInsets.zero,
 }) {
-  final views = buildFriendViews(
-    members: members,
-    ageOf: (m) => ages[m.id],
-    statusOf: statusOf,
-    myId: myId,
-    pistes: pistes,
-    me: myPosition == null ? null : MyPosition(myPosition.latitude, myPosition.longitude, myAltitude),
-  );
+  final resolvedViews = views ??
+      buildFriendViews(
+        members: members,
+        ageOf: (m) => ages[m.id],
+        statusOf: statusOf,
+        myId: myId,
+        pistes: pistes,
+        me: myPosition == null ? null : MyPosition(myPosition.latitude, myPosition.longitude, myAltitude),
+      );
   final others = [
-    for (final v in views)
+    for (final v in resolvedViews)
       if (!v.isMe && v.hasPosition) v,
   ];
   return [
@@ -95,7 +97,10 @@ List<Polyline> friendTrailPolylines(Iterable<FriendView> friends, {int? nowMs}) 
   final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
   final out = <Polyline>[];
   for (final f in friends) {
-    final trail = f.member.trail;
+    final trail = [
+      for (final p in f.member.trail)
+        if (p.lat.isFinite && p.lon.isFinite && now - p.t <= _trailWindowMs) p,
+    ];
     if (trail.length < 2) continue;
     int step(TrailPoint p) {
       final fresh = 1 - ((now - p.t) / _trailWindowMs).clamp(0.0, 1.0);
@@ -138,7 +143,9 @@ List<Polyline> friendTrailPolylines(Iterable<FriendView> friends, {int? nowMs}) 
     }
     // Join the trail to the disc when the position is newer than its last point.
     final pos = f.member.position!;
-    if (pos.t >= trail.last.t && pos.t - trail.last.t <= _trailGapMs) run.add(LatLng(pos.lat, pos.lon));
+    if (pos.lat.isFinite && pos.lon.isFinite && pos.t >= trail.last.t && pos.t - trail.last.t <= _trailGapMs) {
+      run.add(LatLng(pos.lat, pos.lon));
+    }
     flush();
   }
   return out;

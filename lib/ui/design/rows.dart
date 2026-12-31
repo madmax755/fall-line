@@ -150,50 +150,88 @@ class ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onTap = enabled ? this.onTap : null;
-    final content = Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: Sizes.glove),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+    final trailing = this.trailing;
+    Widget mainContent({required bool includeTrailing}) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: Sizes.glove),
+          child: Padding(
+            padding: includeTrailing ? const EdgeInsets.fromLTRB(14, 10, 12, 10) : const EdgeInsets.fromLTRB(14, 10, 0, 10),
+            child: Row(
+              children: [
+                if (leading != null) ...[
+                  IconTheme.merge(data: const IconThemeData(color: AppColors.textDim, size: 24), child: leading!),
+                  const SizedBox(width: Space.md + 2),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.heading.copyWith(fontSize: 17)),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: Space.xxs),
+                        Text(subtitle!, maxLines: subtitleLines, overflow: TextOverflow.ellipsis, style: AppType.caption),
+                      ],
+                    ],
+                  ),
+                ),
+                if (value != null) ...[
+                  const SizedBox(width: Space.md),
+                  Text(value!, style: AppType.mono.copyWith(fontSize: 15, color: AppColors.text)),
+                ],
+                if (includeTrailing && trailing != null) ...[
+                  const SizedBox(width: Space.sm),
+                  trailing,
+                ],
+                if (onTap != null && chevron && trailing == null) ...[
+                  const SizedBox(width: Space.xs),
+                  const Icon(Icons.chevron_right, color: AppColors.textFaint, size: 24),
+                ],
+              ],
+            ),
+          ),
+        );
+
+    if (onTap == null) {
+      final content = Opacity(opacity: enabled ? 1 : 0.45, child: mainContent(includeTrailing: true));
+      return card ? SurfaceCard(padding: EdgeInsets.zero, child: content) : content;
+    }
+
+    if (trailing != null) {
+      // Keep interactive trailing widgets (e.g. PopupMenuButton, Switch) out of
+      // the row's MergeSemantics(button: true) node so screen readers reach both.
+      final split = Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: Material(
+          type: MaterialType.transparency,
           child: Row(
             children: [
-              if (leading != null) ...[
-                IconTheme.merge(data: const IconThemeData(color: AppColors.textDim, size: 24), child: leading!),
-                const SizedBox(width: Space.md + 2),
-              ],
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.heading.copyWith(fontSize: 17)),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: Space.xxs),
-                      Text(subtitle!, maxLines: subtitleLines, overflow: TextOverflow.ellipsis, style: AppType.caption),
-                    ],
-                  ],
+                child: MergeSemantics(
+                  child: Semantics(
+                    button: true,
+                    child: InkWell(
+                      onTap: () {
+                        Haptics.tick();
+                        onTap();
+                      },
+                      child: mainContent(includeTrailing: false),
+                    ),
+                  ),
                 ),
               ),
-              if (value != null) ...[
-                const SizedBox(width: Space.md),
-                Text(value!, style: AppType.mono.copyWith(fontSize: 15, color: AppColors.text)),
-              ],
-              if (trailing != null) ...[
-                const SizedBox(width: Space.sm),
-                trailing!,
-              ],
-              if (onTap != null && chevron && trailing == null) ...[
-                const SizedBox(width: Space.xs),
-                const Icon(Icons.chevron_right, color: AppColors.textFaint, size: 24),
-              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.sm, 10, 12, 10),
+                child: trailing,
+              ),
             ],
           ),
         ),
-      ),
-    );
+      );
+      return card ? SurfaceCard(padding: EdgeInsets.zero, child: split) : split;
+    }
+
+    final content = Opacity(opacity: enabled ? 1 : 0.45, child: mainContent(includeTrailing: true));
     if (card) return SurfaceCard(padding: EdgeInsets.zero, onTap: onTap, child: content);
-    if (onTap == null) return content;
     return MergeSemantics(
       child: Semantics(
         button: true,

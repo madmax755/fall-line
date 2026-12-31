@@ -46,9 +46,11 @@ class SlopeStatusService extends ChangeNotifier {
 
   SlopeBoard _board = SlopeBoard.empty;
   bool _enabled;
+  bool _disposed = false;
   bool busy = false;
   Future<void>? _loading;
   DateTime? _pagesAt, _openPisteAt, _lastAttempt;
+  static int _tmpSeq = 0;
 
   // What each source said last, kept apart so one failing keeps the other.
   final Map<String, List<SlopeStatus>> _bySource = {};
@@ -95,9 +97,13 @@ class SlopeStatusService extends ChangeNotifier {
     }
   }
 
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
   void _remerge() {
     _board = SlopeBoard(mergeSlopeStatus(_bySource.values.expand((l) => l)));
-    notifyListeners();
+    _notify();
   }
 
   bool _fixed = false;
@@ -126,10 +132,10 @@ class SlopeStatusService extends ChangeNotifier {
     if (!force && _lastAttempt != null && now.difference(_lastAttempt!) < const Duration(minutes: 2)) return;
     _lastAttempt = now;
     busy = true;
-    notifyListeners();
+    _notify();
     try {
       final jobs = <Future<void>>[];
-      int got = 0;
+      int gotPages = 0, gotOpenPiste = 0;
       for (final a in slopeAreas) {
         if (wantOpenPiste) {
           for (final slug in a.openPiste) {
@@ -137,10 +143,11 @@ class SlopeStatusService extends ChangeNotifier {
               if (body == null) return;
               final at = _now().millisecondsSinceEpoch;
               final list = parseOpenPiste(body, a.id, at);
-              // An empty answer (a resort the source has stopped listing) must
-              // not wipe what the other one knows; it just holds nothing.
+              // An empty answer (a resort the source has stopped listing or a
+              // transient empty response) keeps the last good answer.
+              if (list.isEmpty) return;
               _bySource['op:$slug'] = list;
-              got++;
+              gotOpenPiste++;
             }));
           }
         }
@@ -151,20 +158,21 @@ class SlopeStatusService extends ChangeNotifier {
             // A page that no longer parses keeps its last good answer.
             if (list.isEmpty) return;
             _bySource['page:${a.page}'] = list;
-            got++;
+            gotPages++;
           }));
         }
       }
       await Future.wait(jobs);
-      if (got > 0) {
-        if (wantPages) _pagesAt = now;
-        if (wantOpenPiste) _openPisteAt = now;
+      if (!_enabled || _disposed) return;
+      if (gotPages > 0 || gotOpenPiste > 0) {
+        if (gotPages > 0) _pagesAt = now;
+        if (gotOpenPiste > 0) _openPisteAt = now;
         _board = SlopeBoard(mergeSlopeStatus(_bySource.values.expand((l) => l)));
         unawaited(_save());
       }
     } finally {
       busy = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -179,20 +187,24 @@ class SlopeStatusService extends ChangeNotifier {
   }
 
   Future<void> _save() async {
+    final tmp = File('${_file.path}.${DateTime.now().microsecondsSinceEpoch}.${++_tmpSeq}.tmp');
     try {
-      final tmp = File('${_file.path}.tmp');
       await tmp.writeAsString(jsonEncode({
         'v': _cacheVersion,
         'sources': {for (final e in _bySource.entries) e.key: [for (final s in e.value) s.toJson()]},
       }));
       await tmp.rename(_file.path);
     } catch (_) {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync();
+      } catch (_) {}
       // No cache this time.
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     if (_ownsClient) _client.close();
     super.dispose();
   }

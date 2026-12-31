@@ -27,6 +27,7 @@ class FriendsService extends ChangeNotifier {
   final HttpFriendsApi api = HttpFriendsApi(userAgent: 'SkiTracker/1.0 (com.maxkendall.skitracker)');
 
   late final FriendSyncEngine engine;
+  bool _engineReady = false;
   Timer? _timer;
   StreamSubscription<void>? _changeSub;
   int _visibleCount = 0;
@@ -40,6 +41,7 @@ class FriendsService extends ChangeNotifier {
       api: api,
       queue: PositionQueue(File(p.join(dir.path, 'friend_view_queue.json'))),
     );
+    _engineReady = true;
     engine.sharingEnabled = settings.sharingEnabled;
     // After STOP and in the evening the day's final numbers go to the group
     // from here; while recording they ride with the recorder's positions.
@@ -221,6 +223,8 @@ class FriendsService extends ChangeNotifier {
     _timer?.cancel();
     _changeSub?.cancel();
     tracking.removeListener(_onTrackingChanged);
+    if (_engineReady) engine.dispose();
+    api.close();
     super.dispose();
   }
 }

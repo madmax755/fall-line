@@ -177,7 +177,8 @@ void main() {
       respond = (_) => gate.future;
       final s = make();
       final first = refresh(s);
-      while (!s.busy) {
+      for (int i = 0; !s.busy; i++) {
+        if (i >= 200) fail('WeatherService did not become busy');
         await Future<void>.delayed(const Duration(milliseconds: 1));
       }
       await refresh(s);

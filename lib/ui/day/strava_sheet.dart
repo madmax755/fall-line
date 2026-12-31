@@ -156,8 +156,8 @@ class _StravaSheetState extends State<StravaSheet> with AppState<StravaSheet> {
       if (mounted) setState(() => _uploaded = id);
     } on StravaException catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Could not upload: $e');
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not upload this day. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -187,8 +187,8 @@ class _StravaSheetState extends State<StravaSheet> with AppState<StravaSheet> {
         subject: _title,
         sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
       ));
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not share: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not share the file. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -206,8 +206,8 @@ class _StravaSheetState extends State<StravaSheet> with AppState<StravaSheet> {
         bytes: utf8.encode(_build().gpx),
       );
       if (mounted && uri != null) showSnack(context, 'Saved $name');
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not save: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not save the file. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -233,6 +233,7 @@ class _StravaSheetState extends State<StravaSheet> with AppState<StravaSheet> {
           children: [
             TextField(
               controller: _name,
+              enabled: !_busy,
               maxLength: 120,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Title on Strava', counterText: ''),

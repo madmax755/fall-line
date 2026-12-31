@@ -37,7 +37,7 @@ export function faq(ctx) {
     { q: 'What can my friends see?',
       a: `<p>Members of your group see your name, position, speed, battery and the day's totals, only while you record with “Share my position” on. The server forgets positions after 2 hours. See <a href="/ski-with-friends-location-sharing/">how ski location sharing works</a>.</p>` },
     { q: 'Can I export my days or send them to Strava?',
-      a: `<p>Yes. Export any day, or all of them, as GPX, and import GPX from other apps. For Strava the app makes a file that you upload at strava.com.</p>` },
+      a: `<p>Yes. Export any day, or all of them, as GPX, and import GPX from other apps. For Strava, you can connect your account for one-tap upload where the server supports it, or save a ready file to upload at strava.com.</p>` },
     { q: 'Does it work with Apple Health and Health Connect?',
       a: `<p>Yes, if you switch it on. It reads heart rate to show along your runs and saves each ski day as a workout.</p>` },
   ];

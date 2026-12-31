@@ -96,22 +96,31 @@ final _hasLetter = RegExp(r'[A-Za-z]');
 /// buried in a sentence is only recognised when it follows the word "code",
 /// or has letters and is written in capitals or contains a digit. A code on
 /// its own is always recognised.
+const int _maxInviteInputChars = 4096;
+
 Invite? parseInvite(String text) {
-  final input = text.trim();
+  var input = text.trim();
   if (input.isEmpty) return null;
+  if (input.length > _maxInviteInputChars) input = input.substring(0, _maxInviteInputChars);
 
   // 1. An invite link, alone or inside a message.
-  for (final m in _linkPattern.allMatches(input)) {
-    String raw = m.group(2)!;
-    try {
-      raw = Uri.decodeComponent(raw);
-    } catch (_) {
-      // Not valid escaping: try it as it is.
+  if (input.contains('/j/') || input.contains('/J/')) {
+    for (final m in _linkPattern.allMatches(input)) {
+      String raw = m.group(2)!;
+      try {
+        raw = Uri.decodeComponent(raw);
+      } catch (_) {
+        // Not valid escaping: try it as it is.
+      }
+      final code = normaliseGroupCode(raw);
+      if (code == null) continue;
+      final base = _base(m.group(1)!);
+      final parsed = Uri.tryParse(base);
+      if (parsed == null || parsed.host.isEmpty || (parsed.hasPort && (parsed.port < 1 || parsed.port > 65535))) continue;
+      // A link to the app's own server, at either of its addresses, names
+      // [defaultServerUrl].
+      return Invite(code, serverUrl: canonicalServerUrl(base));
     }
-    final code = normaliseGroupCode(raw);
-    // A link to the app's own server, at either of its addresses, names
-    // [defaultServerUrl].
-    if (code != null) return Invite(code, serverUrl: canonicalServerUrl(_base(m.group(1)!)));
   }
 
   // 2. Nothing but a code.

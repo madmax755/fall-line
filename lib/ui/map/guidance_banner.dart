@@ -24,6 +24,23 @@ class GuidanceBanner extends StatelessWidget {
     final r = c.route;
     final p = c.progress;
     if (r == null || p == null || r.steps.isEmpty) return const SizedBox.shrink();
+    final warning = c.closureWarning;
+    if (warning != null) {
+      return Semantics(
+        liveRegion: true,
+        child: MapPanel(
+          radius: Radii.xl,
+          tint: routeInk,
+          padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, Space.xs, Space.sm),
+          child: Row(
+            children: [
+              Expanded(child: Text(warning, style: AppType.body.copyWith(color: AppColors.warning))),
+              RouteCloseButton(onPressed: c.endGuidance, tooltip: 'End guidance'),
+            ],
+          ),
+        ),
+      );
+    }
     final dest = c.destination?.name ?? 'the end';
     final words = guidanceWords(r, p, dest);
     final step = words.step;

@@ -37,14 +37,12 @@ only you have.
    support@falllineapp.co.uk). The Markdown source is [`../privacy-policy.md`](../privacy-policy.md);
    the public page is [`../privacy/index.html`](../privacy/index.html), published with
    `tool/publish-privacy.sh`.
-2. **Google Play:** create the developer account, create the app with package
-   `com.maxkendall.skitracker`, enrol in Play App Signing with the existing upload key, fill the
-   forms from `google-play-forms.md`, record the background-location video, and run the closed test
-   (new personal accounts: 12 testers for 14 days) before applying for production.
-3. **Apple:** join the Developer Program, register the bundle id with the HealthKit and In-App Purchase capabilities,
-   create a distribution certificate and profile, and add signing to the iOS build job (it builds an
-   unsigned IPA today). Test on a real iPhone through TestFlight before submitting: background
-   recording, Apple Health and notifications have not been run on a device.
+2. **Google Play:** currently in closed testing (production release expected early January 2027).
+   Keep the forms in `google-play-forms.md` current when promoting to production or enabling
+   optional accounts.
+3. **Apple:** live on the App Store (`https://apps.apple.com/app/id6847429282`). Keep the App Privacy
+   answers and review notes in `apple-app-store-forms.md` in sync with app updates (for example,
+   when optional accounts are enabled on the default server).
 4. **Screenshots and icon** in the sizes each store asks for.
 5. **Permissions you rely on from others** (kept as they are at your decision): live lift status is
    read from the Three Valleys website, which can be cut off or objected to once the app is public.
@@ -54,8 +52,10 @@ only you have.
    review notes.
 7. **Accounts.** Choose the email provider that sends the sign-in codes and switch accounts on on
    the server; without that the app shows no account feature. Republish the privacy page
-   (`tool/publish-privacy.sh`): the public copy still says there are no accounts until you do. Then
-   settle the `OWNER:` lines in the forms files: the web link for account deletion that Google asks
-   for, how reviewers sign in when the code goes by email, the health and fitness answers now that
-   heart rate is part of a backed-up day, and what the device label holds. The server must be
-   sending codes while the app is in review.
+   (`tool/publish-privacy.sh`) whenever `docs/privacy-policy.md` or `docs/privacy/index.html`
+   changes. Settle the remaining `OWNER:` lines in the forms files before submitting an update
+   with accounts enabled: confirm the account-deletion anchor
+   (`https://falllineapp.co.uk/privacy/#deleting-your-data`) is live, decide how reviewers sign in
+   when the code goes by email, and confirm the Fitness answer (heart rate is excluded from account
+   backups and only leaves the device on user-initiated Strava upload). The server must be sending
+   codes while the app is in review.

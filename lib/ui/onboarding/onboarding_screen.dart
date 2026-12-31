@@ -84,7 +84,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
   Future<void> _saveName() async {
     final name = _name.text.trim();
     if (name.isEmpty || name == app.settings.displayName) return;
-    await app.friends.renameSelf(name);
+    try {
+      await app.friends.renameSelf(name);
+    } catch (_) {
+      // Saving the name must never block finishing onboarding or leak an async error.
+    }
   }
 
   void _goTo(int page) {
@@ -111,7 +115,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
   }
 
   void _onPageChanged(int page) {
-    if (_page == _namePage && page != _namePage) _saveName();
+    if (_page == _namePage && page != _namePage) unawaited(_saveName());
     // Having seen the background page here, the user has been walked through
     // the checklist: the Track screen will not open it again after START.
     if (page == _backgroundPage) unawaited(_rememberSetupSeen());
@@ -219,14 +223,14 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 56,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.sm),
         child: Row(
           children: [
-            SizedBox(
-              width: 72,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 72),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: onBack == null
@@ -258,8 +262,8 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(
-              width: 72,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 72),
               child: Align(
                 alignment: Alignment.centerRight,
                 child: onSkip == null ? null : TextButton(onPressed: onSkip, child: const Text('Skip')),

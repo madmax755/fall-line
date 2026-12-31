@@ -49,11 +49,13 @@ class LiftAlertWatch {
   static const int halfMinuteMissedMs = 15000;
 
   TrackAnalysis? _seen;
+  LiftLines? _seenLines;
   int _count = -1;
   LiftProgress? _progress;
 
   // The ride the warnings below were given on.
   int _boardTime = -1;
+  int _lastRideEndTime = -1;
   String _course = '';
   double _doneM = 0;
   bool _minute = false, _halfMinute = false;
@@ -79,12 +81,14 @@ class LiftAlertWatch {
     final lift = ridden(a);
     if (lift == null || lines.isEmpty) {
       _seen = a;
+      _seenLines = lines;
       _count = a.points.length;
       _progress = null;
       return null;
     }
-    if (!identical(a, _seen) || a.points.length != _count) {
+    if (!identical(a, _seen) || !identical(lines, _seenLines) || a.points.length != _count) {
       _seen = a;
+      _seenLines = lines;
       _count = a.points.length;
       final was = _progress;
       LiftProgress? now;
@@ -106,9 +110,11 @@ class LiftAlertWatch {
     // up the same line.
     final course = p.course.sections.map((w) => w.id).join('+');
     if (lift.startTime != _boardTime) {
-      if (course != _course || p.doneM < _doneM - 50) _minute = _halfMinute = false;
+      final afterGap = _lastRideEndTime >= 0 && lift.startTime - _lastRideEndTime > 60000;
+      if (course != _course || p.doneM < _doneM - 50 || afterGap) _minute = _halfMinute = false;
       _boardTime = lift.startTime;
     }
+    _lastRideEndTime = lift.endTime;
     _course = course;
     _doneM = p.doneM;
 

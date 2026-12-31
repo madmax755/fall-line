@@ -1,7 +1,8 @@
 # Google Play Console forms
 
-Lines marked `OWNER:` are facts or decisions only the account holder has; settle each one before
-submitting. The answers below describe the app with the optional account and backup in it.
+Android is in closed testing on Google Play (production release expected early January 2027); iOS is
+live on the App Store. Lines marked `OWNER:` are facts or decisions only the account holder can
+confirm before submitting. The answers below describe the app with the optional account and backup in it.
 
 OWNER: accounts only appear in the app once the server has them switched on. If the default server
 still has them off when you submit, the cautious course is to give these answers anyway: the
@@ -52,17 +53,14 @@ user can ask for the account and its data to be deleted without opening the app.
 policy requires that link of any app that lets users create an account; check the wording in the
 current form.
 
-OWNER: give the account deletion URL. Nothing in the repository is published for this yet. The
-privacy page now says how to delete an account, in the app or by writing to the contact address
-(section "Deleting your data", anchor `#deleting-your-data`), so
-`https://falllineapp.co.uk/privacy/#deleting-your-data` would do once the page is
-republished, if you are willing to delete accounts on request by email as it says. A page of its own
-is the alternative. Google wants the page to name the app, give the steps, and say what is deleted
-and what is kept.
+Account deletion URL: `https://falllineapp.co.uk/privacy/#deleting-your-data` (the anchor
+`#deleting-your-data` is defined in `docs/privacy/index.html` and describes deleting an account in
+the app or by emailing the contact address). Confirm this page is published and up to date with
+`tool/publish-privacy.sh` before submitting with accounts enabled, or point to a dedicated page if
+preferred.
 
-OWNER: the form also asks, optionally, for a link where a user can ask for some data to be deleted
-without deleting the account. In the app that is deleting a day. Leave it blank or give the same
-page.
+Optionally, Google also asks for a link where a user can ask for some data to be deleted without
+deleting the account. In the app that is deleting a day; leave it blank or use the same URL.
 
 | Data type | Collected (leaves the device) | Shared with third parties | Optional | Purpose |
 |---|---|---|---|---|
@@ -71,19 +69,32 @@ page.
 | Email address | Yes, only with an account | No | Yes | Account management |
 | Name | Yes (the display name chosen for a group) | No | Yes | App functionality |
 | Other user-generated content | Yes (status messages, meet-up points) | No | Yes | App functionality |
-| Health info | Yes, only with an account and with Health Connect switched on: the heart rate recorded during a ski day is part of that day's backup. Workouts written to Health Connect stay on the device | No | Yes | App functionality |
+| Health info | No (heart rate is not part of account backups; it leaves the phone only inside a day the user chooses to upload to Strava. Workouts written to Health Connect stay on the device) | No | – | – |
 | Fitness info | OWNER: decide, see below | No | – | – |
 | App activity, device IDs, diagnostics | No (but see the device label below) | No | – | – |
 
-Notes: data processed only on the device does not count as "collected". Location sent to the friend
-server is processed ephemerally in part but stored for up to 2 hours, so declare it as collected.
+Notes: data processed only on the device does not count as "collected". On the friend server, data is
+stored for limited windows before expiring automatically: trails for 15 minutes (up to 60 points),
+positions for 2 hours, day totals for 36 hours, meet-up points for 3 hours (or 1 hour past the
+meet-up time), status messages for 30 minutes to 4 hours, members for 3 days without activity, and
+groups for 14 days without activity. Lift speeds (map id and speed only, no time or position) are
+kept per lift in a rolling window of 30 samples with no time-based expiry. Because positions and
+other group data are stored beyond ephemeral processing, declare precise location as collected.
 Other group members seeing your position is a user-initiated transfer, not "sharing" in Google's
 sense.
 
-With an account, none of it is processed ephemerally: the email address and the backed-up days are
-stored on the server until the user deletes them or the account. The email address is passed to the
-email provider that sends the sign-in codes. A provider that only handles data on the developer's
-behalf is a service provider, which Google does not count as "sharing", so "Shared" stays No.
+On Android, Auto Backup is enabled (`android:allowBackup="true"` in `AndroidManifest.xml`), with
+shared preferences (tokens/settings), health files (`files/heart`, `files/health_workouts.json`),
+pending friend positions, offline map and piste tiles (`files/tiles`, `files/piste_tiles`), and
+temporary caches excluded from cloud backup. The recordings database and other eligible app files
+count toward the backup limit. Direct device transfer can include offline map and piste tiles.
+
+With an account, none of it is processed ephemerally: sign-in codes stay in server memory for
+10 minutes (never written to disk), Strava OAuth hand-over state stays in memory for 15 minutes,
+unused sign-in sessions expire after 400 days, and the email address and backed-up days are stored
+on the server until the user deletes them or the account. The email address is passed to the email
+provider that sends the sign-in codes. A provider that only handles data on the developer's behalf
+is a service provider, which Google does not count as "sharing", so "Shared" stays No.
 
 OWNER: Fitness info. The answer so far was No. A backed-up ski day is a record of exercise held on
 the server, so "Yes, only with an account, optional, App functionality" is the cautious answer; "No"
@@ -100,16 +111,13 @@ not an identifier of the device, so the last row stands.
 - Permissions: `READ_HEART_RATE`, `WRITE_EXERCISE`, `WRITE_DISTANCE`.
 - Category: Fitness and wellness → activity tracking.
 - Read heart rate: "Shows the user's heart rate along their ski runs and time in heart-rate zones.
-  It leaves the device in two cases only, both chosen by the user: with the optional backup account
-  signed in, the heart rate recorded during a ski day is stored with that day's backup on the app's
-  server; and a day the user uploads to Strava takes its heart rate with it. It is never used for
-  advertising."
+  Heart rate is not included in account backups; it leaves the device only inside a day the user
+  chooses to upload to Strava. It is never used for advertising."
 
-  OWNER: this replaces "Displayed in the app only; never transmitted", which stops being true once
-  heart rate is part of the backup (and was already not true of a Strava upload). Health Connect
-  data sent to a server falls under Google's Health Connect policy; read its limited-use terms
-  before declaring. If you would rather keep the old declaration, heart rate has to be left out of
-  the backup, which is a change to the app, not to this form.
+  Note: this updates the earlier "Displayed in the app only; never transmitted" wording to account
+  for user-initiated Strava uploads while confirming that heart rate is **not** sent to Fall Line's
+  servers in account backups (`lib/core/gpx.dart` and `lib/services/account_service.dart` omit
+  heart rate; only `lib/core/strava_file.dart` includes it).
 - Write exercise and distance: "Saves each recorded ski day to Health Connect as a workout so it
   appears with the user's other activity."
 

@@ -98,7 +98,7 @@ Future<bool> confirm(BuildContext context,
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(
-          style: destructive ? FilledButton.styleFrom(backgroundColor: AppColors.stop, foregroundColor: Colors.white) : null,
+          style: destructive ? FilledButton.styleFrom(backgroundColor: AppColors.stop, foregroundColor: AppColors.onBright) : null,
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(action),
         ),
@@ -116,28 +116,73 @@ Future<String?> promptText(BuildContext context,
     int maxLength = 40,
     bool capitals = false,
     TextInputType? keyboardType}) {
-  final controller = TextEditingController(text: initial ?? '');
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLength: maxLength,
-        keyboardType: keyboardType,
-        textCapitalization: capitals ? TextCapitalization.characters : TextCapitalization.words,
-        autocorrect: false,
-        style: const TextStyle(fontSize: 20),
-        decoration: InputDecoration(hintText: hint),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: Text(action)),
-      ],
+    builder: (_) => _PromptTextDialog(
+      title: title,
+      initial: initial,
+      hint: hint,
+      action: action,
+      maxLength: maxLength,
+      capitals: capitals,
+      keyboardType: keyboardType,
     ),
   );
+}
+
+class _PromptTextDialog extends StatefulWidget {
+  final String title;
+  final String? initial;
+  final String? hint;
+  final String action;
+  final int maxLength;
+  final bool capitals;
+  final TextInputType? keyboardType;
+
+  const _PromptTextDialog({
+    required this.title,
+    this.initial,
+    this.hint,
+    required this.action,
+    required this.maxLength,
+    required this.capitals,
+    this.keyboardType,
+  });
+
+  @override
+  State<_PromptTextDialog> createState() => _PromptTextDialogState();
+}
+
+class _PromptTextDialogState extends State<_PromptTextDialog> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initial ?? '');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: widget.maxLength,
+        keyboardType: widget.keyboardType,
+        textCapitalization: widget.capitals ? TextCapitalization.characters : TextCapitalization.words,
+        autocorrect: false,
+        style: const TextStyle(fontSize: 20),
+        decoration: InputDecoration(hintText: widget.hint),
+        onSubmitted: (v) => Navigator.pop(context, v.trim()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, _controller.text.trim()), child: Text(widget.action)),
+      ],
+    );
+  }
 }
 
 /// Five stars to tap: the skier's own rating of a piste. A tap on the star

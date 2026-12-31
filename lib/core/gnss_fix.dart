@@ -91,7 +91,7 @@ class GnssFix {
   static GnssFix? fromPlatform(Map<Object?, Object?> m, {required int receivedAt}) {
     final t = m['t'], lat = m['lat'], lon = m['lon'];
     if (t is! num || lat is! num || lon is! num) return null;
-    if (!lat.isFinite || !lon.isFinite) return null;
+    if (!t.isFinite || !lat.isFinite || !lon.isFinite) return null;
     final provider = m['provider'];
     return GnssFix(
       source: GnssSource.gps,

@@ -93,15 +93,16 @@ Plain-text reference for ${config.siteUrl}/ . Last updated ${config.updated}.
 - Friends: groups joined with a code, link or QR code; live positions on the map and in words; a shared meet-up point with a time; one-tap statuses; a daily leaderboard. Works between Android and iPhone.
 - History: season totals against last season, personal bests, days by month.
 - Apple Health and Health Connect (optional): reads heart rate, writes each ski day as a workout.
-- Export: GPX for one day or all days, GPX import, and a file for uploading a day to Strava.
+- Export: GPX for one day or all days, GPX import, and Strava upload (one-tap upload once connected where the server supports it, or a ready file to upload at strava.com).
 - Mountain weather and unofficial live lift status for the Three Valleys (France) only.
 
 ## Privacy
 
-- Recorded days are stored on the phone. Optional account backup sends finished days to the Fall Line server. Users can also export days or send them to Strava.
+- Recorded days are stored on the phone. They leave it only if you export them, tap Upload to send a day to Strava, or sign in to an optional backup account (which uploads finished days to the Fall Line server, without heart rate). Uninstalling deletes data on the phone; backed-up days and your account email stay on the server until deleted.
+- Health data (Apple Health and Health Connect, optional): heart rate is read to display on runs and each ski day is written as a workout. Heart rate is not included in account backups and only leaves the phone inside a day you upload to Strava yourself.
 - No advertising and no analytics.
-- Friend groups: position is sent only while recording with "Share my position" on, every 20 seconds (every 60 seconds below 20% battery). The server keeps the latest position and a short trail; it forgets positions after 2 hours, day totals after 36 hours, members after 3 days without activity and groups after 14 days without activity.
-- Services the app contacts: the Fall Line server (map background and relief, drawn from OpenStreetMap and open terrain data; piste and lift lines), an Overpass server (piste and lift lines), Open-Meteo (weather), a lift status service (Three Valleys). The privacy policy says how to avoid each.
+- Friend groups: position is sent only while recording with "Share my position" on, every 20 seconds (every 60 seconds below 20% battery). The server keeps the latest position and a short trail (up to 60 points); it forgets trails after 15 minutes, positions after 2 hours, day totals after 36 hours, meet-up points after 3 hours (or 1 hour past the meet-up time), status messages after 30 minutes to 4 hours, members after 3 days without activity and groups after 14 days without activity. While in a group, the app also sends each lift ride's map id and speed (no time or position), kept per lift in a rolling window of 30 samples.
+- Services the app contacts: the Fall Line server (map background and relief, drawn from OpenStreetMap and open terrain data; piste and lift lines; optional friend groups, account backup and Strava sign-in hand-over), OpenStreetMap Overpass servers (piste and lift lines fallback), Open-Meteo (weather), open-piste and les3vallees.com (Three Valleys lift status), an email delivery provider (optional account sign-in codes), Strava (if connected and you upload a day), and the App Store or Google Play (optional tips). The privacy policy says how to avoid each.
 
 ## How run and lift detection works
 

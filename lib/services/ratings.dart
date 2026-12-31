@@ -44,6 +44,7 @@ class RatingsService extends ChangeNotifier {
 
   final Map<String, List<PisteRating>> _byKey = {};
   Future<void>? _loading;
+  static int _tmpSeq = 0;
 
   /// Changes with every edit: something to key a cache on.
   int revision = 0;
@@ -106,14 +107,17 @@ class RatingsService extends ChangeNotifier {
     if (list.isEmpty) _byKey.remove(key);
     revision++;
     notifyListeners();
+    final tmp = File('${_file.path}.${DateTime.now().microsecondsSinceEpoch}.${++_tmpSeq}.tmp');
     try {
-      final tmp = File('${_file.path}.tmp');
       await tmp.writeAsString(jsonEncode({
         'v': 1,
         'ratings': [for (final l in _byKey.values) for (final r in l) r.toJson()],
       }));
       await tmp.rename(_file.path);
     } catch (_) {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync();
+      } catch (_) {}
       // Kept in memory; written with the next change.
     }
   }

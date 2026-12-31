@@ -40,7 +40,7 @@ ThemeData buildTheme() {
     secondary: AppColors.accent,
     onSecondary: AppColors.onBright,
     error: AppColors.stop,
-    onError: AppColors.text,
+    onError: AppColors.onBright,
     outline: AppColors.hairline,
     outlineVariant: AppColors.hairline,
     surfaceContainerLow: AppColors.surfaceLow,

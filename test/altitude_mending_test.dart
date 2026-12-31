@@ -303,6 +303,23 @@ void main() {
       },
     );
 
+    test('retry after mending still invalidates the uploaded day', () async {
+      final sid = await record(saturday, 60, stuck);
+      final t = saturday.millisecondsSinceEpoch + 50000;
+      expect(await db.setAltitudes(sid, {t: 1900}, markMended: true), 1);
+      await settings.setAccountSync(
+        const AccountSyncState(
+          accountId: 'a1',
+          uploaded: {20261211: 'other-day', 20261212: 'before-mending'},
+        ),
+      );
+
+      expect(await mendStuckAltitudes(db, settings), 0);
+      expect((await altitudes(sid))[50], 1900);
+      expect(settings.accountSync.uploaded, {20261211: 'other-day'});
+      expect(settings.altitudesMended, isTrue);
+    });
+
     test('with nothing kept beside any recording it is simply done', () async {
       final old = await record(friday, 60, stuck, kept: false);
       final before = await altitudes(old);

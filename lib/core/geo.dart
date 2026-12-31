@@ -39,7 +39,7 @@ double bearing(double lat1, double lon1, double lat2, double lon2) {
   final b = bearingDeg * _deg2rad;
   final p1 = lat * _deg2rad;
   final l1 = lon * _deg2rad;
-  final p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b));
+  final p2 = math.asin((math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b)).clamp(-1.0, 1.0));
   final l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1), math.cos(d) - math.sin(p1) * math.sin(p2));
   return (lat: p2 / _deg2rad, lon: l2 / _deg2rad);
 }

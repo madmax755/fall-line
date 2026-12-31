@@ -37,9 +37,15 @@ void expectSameAnalysis(
     expect(a.endIndex, b.endIndex, reason: reason);
     expect(a.name, b.name, reason: reason);
     expect(a.verticalDropM, closeTo(b.verticalDropM, 1e-6), reason: reason);
+    expect(a.verticalGainM, closeTo(b.verticalGainM, 1e-6), reason: reason);
     expect(a.distanceM, closeTo(b.distanceM, 1e-6), reason: reason);
     expect(a.maxSpeed, closeTo(b.maxSpeed, 1e-9), reason: reason);
     expect(a.movingMs, b.movingMs, reason: reason);
+    expect(a.pauseMs, b.pauseMs, reason: reason);
+    expect(a.queueMs, b.queueMs, reason: reason);
+    expect(a.startAlt, closeTo(b.startAlt, 1e-9), reason: reason);
+    expect(a.endAlt, closeTo(b.endAlt, 1e-9), reason: reason);
+    expect(a.difficulty, b.difficulty, reason: reason);
   }
   for (int i = 0; i < full.points.length; i += 97) {
     expect(inc.altitude[i], closeTo(full.altitude[i], 1e-9), reason: reason);

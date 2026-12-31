@@ -7,17 +7,19 @@ with it ("Cloud signing permission error"). So the export is signed manually
 with a certificate and profile this script creates through the App Store
 Connect REST API for one run, and deletes again afterwards.
 
-  setup    delete stale "Created via API" distribution certificates and
-           "Fall Line CI" App Store profiles, create a distribution
-           certificate (new RSA key + CSR) and an App Store profile for the
-           bundle id, install the profile, and import key + certificate into a
-           temporary keychain. Writes profile_name, profile_uuid,
-           certificate_id, profile_id, signing_identity and signing_sha1 to
-           $GITHUB_OUTPUT. Exits 1 on any failure.
+  setup    delete stale "Fall Line CI" App Store profiles (and any "Created
+           via API" distribution certificates linked only to them or tracked in
+           the prior state file), create a distribution certificate (new RSA
+           key + CSR) and an App Store profile for the bundle id, install the
+           profile, and import key + certificate into a temporary keychain.
+           Writes profile_name, profile_uuid, certificate_id, profile_id,
+           signing_identity and signing_sha1 to $GITHUB_OUTPUT. Exits 1 on any
+           failure.
   cleanup  best effort, always exits 0: delete this run's profile and
-           certificate, the temporary keychain, the local secret files, and
-           the "Created via API" development certificates xcodebuild creates on
-           every run.
+           certificate, the temporary keychain, and the local secret files.
+           Team-wide deletion of "Created via API" certificates is off by
+           default so sibling apps on the Apple team are unaffected; pass
+           --prune-api-certs (or ASC_PRUNE_API_CERTS=1) only on a dedicated team.
 
 Standard library only, plus the openssl and security binaries. Settings come
 from options or the environment:
@@ -150,7 +152,7 @@ def make_jwt(key_id, issuer_id, key_path, openssl="openssl", now=None):
     signing_input = (b64url(json.dumps(header, separators=(",", ":")).encode())
                      + "." + b64url(json.dumps(payload, separators=(",", ":")).encode()))
     proc = subprocess.run([openssl, "dgst", "-sha256", "-sign", key_path],
-                          input=signing_input.encode(), capture_output=True)
+                          input=signing_input.encode(), capture_output=True, timeout=60)
     if proc.returncode != 0:
         raise Failure("openssl could not sign the API token with the .p8 key "
                       f"(exit {proc.returncode}). Is it an EC P-256 private key?")
@@ -175,10 +177,15 @@ class Api:
 
     def request(self, method, path, query=None, body=None):
         url = path if path.startswith("http") else API_BASE + path
+        base = urllib.parse.urlsplit(API_BASE)
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != base.scheme or target.netloc != base.netloc:
+            raise Failure(f"{method} refused unexpected URL host: {target.scheme}://{target.netloc}")
         if query:
             url += "?" + urllib.parse.urlencode(query)
         data = json.dumps(body).encode() if body is not None else None
         what = f"{method} {urllib.parse.urlsplit(url).path}"
+        idempotent = method.upper() in ("GET", "HEAD", "OPTIONS")
         for attempt in range(1, RETRIES + 1):
             req = urllib.request.Request(url, data=data, method=method)
             req.add_header("Authorization", self._auth())
@@ -197,13 +204,13 @@ class Api:
                 except (ValueError, OSError):
                     payload = {}
                 errors = describe_errors(payload)
-                if (status >= 500 or status == 429) and attempt < RETRIES:
+                if (status == 429 or (status >= 500 and idempotent)) and attempt < RETRIES:
                     retry_reason = f"HTTP {status}{errors}"
                 else:
                     raise Failure(f"{what} failed: HTTP {status}{errors}")
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
                 reason = getattr(e, "reason", e)
-                if attempt < RETRIES:
+                if idempotent and attempt < RETRIES:
                     retry_reason = f"network error: {reason}"
                 else:
                     raise Failure(f"{what} failed: network error: {reason}")
@@ -237,7 +244,7 @@ def describe_errors(payload):
 
 def run(argv, what, input=None, check=True):
     """Runs a command without echoing its arguments (they may hold passwords)."""
-    proc = subprocess.run(argv, input=input, capture_output=True, text=True)
+    proc = subprocess.run(argv, input=input, capture_output=True, text=True, timeout=120)
     if check and proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip().splitlines()[-5:]
         raise Failure(f"{what} failed (exit {proc.returncode})"
@@ -296,17 +303,29 @@ def user_keychains():
     return [line.strip().strip('"') for line in proc.stdout.splitlines() if line.strip()]
 
 
-def delete_api_certs(api, types, label):
+def delete_api_certs(api, types, label, only_ids=None, exclude_ids=None):
     """Deletes certificates of the given types whose displayName starts with
-    "Created via API". Returns how many were deleted."""
+    "Created via API". When only_ids is provided, restricts deletion to those
+    certificate IDs so sibling apps on the team are never affected.
+    Returns how many were deleted."""
     deleted = 0
+    exclude = set(exclude_ids or ())
+    app_marker = PROFILE_PREFIX.strip()
     for cert in api.get_all("/v1/certificates", {"filter[certificateType]": types}):
+        cert_id = cert["id"]
+        if cert_id in exclude:
+            continue
         attrs = cert.get("attributes") or {}
         display = attrs.get("displayName") or ""
-        if not display.startswith(API_PREFIX):
+        if only_ids is not None:
+            if cert_id not in only_ids:
+                continue
+            if not (display.startswith(API_PREFIX) or app_marker in display):
+                continue
+        elif not display.startswith(API_PREFIX):
             continue
-        api.request("DELETE", f"/v1/certificates/{cert['id']}")
-        log(f"Deleted {label} certificate {cert['id']} ({attrs.get('certificateType')}, "
+        api.request("DELETE", f"/v1/certificates/{cert_id}")
+        log(f"Deleted {label} certificate {cert_id} ({attrs.get('certificateType')}, "
             f"\"{display}\", expires {attrs.get('expirationDate')})")
         deleted += 1
     return deleted
@@ -316,7 +335,10 @@ def delete_api_certs(api, types, label):
 
 
 def setup(args):
+    if not re.fullmatch(r"[A-Za-z0-9]+", args.team_id):
+        raise Failure("APPLE_TEAM_ID must be alphanumeric.")
     state_file = args.state_file
+    previous_state = load_state(state_file)
     state = {}
     save_state(state_file, state)
     work = os.path.join(temp_root(), "asc-dist-signing")
@@ -325,18 +347,57 @@ def setup(args):
     state["work_dir"] = work
     api = Api(args.key_id, args.issuer_id, args.key_path, args.openssl)
 
-    # 1. Stale distribution certificates from earlier runs (only ours: the
-    #    ones made through the API) and stale CI profiles.
-    n = delete_api_certs(api, DIST_TYPES, "stale distribution")
-    log(f"Stale \"{API_PREFIX}\" distribution certificates deleted: {n}")
-    n = 0
-    for prof in api.get_all("/v1/profiles", {"filter[profileType]": "IOS_APP_STORE"}):
+    # 1. Stale CI profiles and only the API certificates associated with them
+    #    (or tracked in the prior state file). Never revoke unrelated team certs
+    #    unless --prune-api-certs is explicitly requested.
+    all_profiles = api.get_all("/v1/profiles", {"filter[profileType]": "IOS_APP_STORE"})
+    stale_profiles = []
+    other_profiles = []
+    for prof in all_profiles:
         name = (prof.get("attributes") or {}).get("name") or ""
         if name.startswith(PROFILE_PREFIX):
-            api.request("DELETE", f"/v1/profiles/{prof['id']}")
-            log(f"Deleted stale profile {prof['id']} (\"{name}\")")
-            n += 1
+            stale_profiles.append(prof)
+        else:
+            other_profiles.append(prof)
+
+    stale_cert_ids = set()
+    if previous_state.get("certificate_id"):
+        stale_cert_ids.add(previous_state["certificate_id"])
+    for prof in stale_profiles:
+        try:
+            for c in api.get_all(f"/v1/profiles/{prof['id']}/certificates", {}):
+                stale_cert_ids.add(c["id"])
+        except Failure as e:
+            warn(f"Could not inspect certificates for stale profile {prof['id']}: {e}")
+
+    n = 0
+    for prof in stale_profiles:
+        name = (prof.get("attributes") or {}).get("name") or ""
+        api.request("DELETE", f"/v1/profiles/{prof['id']}")
+        log(f"Deleted stale profile {prof['id']} (\"{name}\")")
+        n += 1
     log(f"Stale \"{PROFILE_PREFIX.strip()}\" profiles deleted: {n}")
+
+    if args.prune_api_certs:
+        n = delete_api_certs(api, DIST_TYPES, "stale distribution")
+        log(f"Stale \"{API_PREFIX}\" distribution certificates deleted (--prune-api-certs): {n}")
+    elif stale_cert_ids:
+        shared_cert_ids = set()
+        for prof in other_profiles:
+            try:
+                for c in api.get_all(f"/v1/profiles/{prof['id']}/certificates", {}):
+                    shared_cert_ids.add(c["id"])
+            except Failure as e:
+                warn(f"Could not inspect certificates for profile {prof['id']}: {e}; "
+                     "skipping stale certificate deletion to avoid revoking a shared cert")
+                stale_cert_ids.clear()
+                break
+        if stale_cert_ids:
+            n = delete_api_certs(
+                api, DIST_TYPES, "stale distribution",
+                only_ids=stale_cert_ids, exclude_ids=shared_cert_ids,
+            )
+            log(f"Scoped stale \"{API_PREFIX}\" distribution certificates deleted: {n}")
 
     # 2. Key and CSR, then the certificate.
     key_pem = os.path.join(work, "dist.key.pem")
@@ -535,9 +596,10 @@ def cleanup(args):
                 api.request("DELETE", f"/v1/certificates/{cert_id}")
                 log(f"Deleted distribution certificate {cert_id}")
             attempt(f"deleting certificate {cert_id}", del_cert)
-        attempt("deleting development certificates",
-                lambda: log("\"Created via API\" development certificates deleted: "
-                            f"{delete_api_certs(api, DEV_TYPES, 'development')}"))
+        if args.prune_api_certs:
+            attempt("deleting development certificates",
+                    lambda: log("\"Created via API\" development certificates deleted (--prune-api-certs): "
+                                f"{delete_api_certs(api, DEV_TYPES, 'development')}"))
     else:
         warn("Clean up signing: no App Store Connect key available, so no certificate "
              "or profile was deleted in App Store Connect"
@@ -546,7 +608,8 @@ def cleanup(args):
     def del_keychain():
         if shutil.which("security") is None:
             return
-        remaining = [k for k in user_keychains() if os.path.abspath(k) != keychain]
+        kc_real = os.path.realpath(keychain)
+        remaining = [k for k in user_keychains() if os.path.realpath(k) != kc_real]
         run(["security", "list-keychains", "-d", "user", "-s"] + remaining,
             "security list-keychains -s")
         if os.path.exists(keychain):
@@ -613,8 +676,15 @@ def main(argv=None):
     p.add_argument("--openssl", default=env("OPENSSL") or "openssl")
     p.add_argument("--build-number", default=env("BUILD_NUMBER"),
                    help="build-status: CFBundleVersion to look for")
-    p.add_argument("--wait", type=int, default=int(env("WAIT_SECONDS") or 0),
+    raw_wait = (env("WAIT_SECONDS") or "0").strip()
+    if not raw_wait.isdigit():
+        log(f"::error::WAIT_SECONDS must be a non-negative integer (got {raw_wait!r}).")
+        return 1
+    p.add_argument("--wait", type=int, default=int(raw_wait),
                    help="build-status: keep polling this many seconds until processed")
+    p.add_argument("--prune-api-certs", action="store_true",
+                   default=(env("ASC_PRUNE_API_CERTS") or "").strip() in ("1", "true", "yes"),
+                   help="opt-in for dedicated teams: delete all 'Created via API' certs")
     args = p.parse_args(argv)
     for name in ("key_id", "issuer_id", "bundle_id", "team_id", "certificate_id", "profile_id"):
         setattr(args, name, clean(getattr(args, name)))

@@ -93,13 +93,13 @@ class TipJar extends ChangeNotifier {
     _notify();
     try {
       final available = await store.isAvailable().timeout(timeout);
-      if (_disposed) return;
+      if (_disposed || _phase != TipJarPhase.loading) return;
       if (!available) {
         _becomeUnavailable('Tips are not available on this phone right now.');
         return;
       }
       final catalog = await store.queryProducts(tipProductIds).timeout(timeout);
-      if (_disposed) return;
+      if (_disposed || _phase != TipJarPhase.loading) return;
       final byId = {for (final offer in catalog.offers) offer.id: offer};
       final ordered = [
         for (final tier in tipTiers)
@@ -113,10 +113,10 @@ class TipJar extends ChangeNotifier {
       _phase = TipJarPhase.ready;
       _notify();
     } on TimeoutException {
-      if (_disposed) return;
+      if (_disposed || _phase != TipJarPhase.loading) return;
       _becomeUnavailable('The store did not answer.');
     } catch (_) {
-      if (_disposed) return;
+      if (_disposed || _phase != TipJarPhase.loading) return;
       _becomeUnavailable('Tips are not available on this phone right now.');
     }
   }
@@ -125,7 +125,7 @@ class TipJar extends ChangeNotifier {
   /// stream. Does nothing if a purchase is already in flight.
   Future<void> buy(String productId) async {
     if (_disposed) return;
-    if (_phase == TipJarPhase.purchasing) return;
+    if (_phase != TipJarPhase.ready) return;
     if (tipTierOf(productId) == null) return;
     if (priceOf(productId) == null) return;
     _buyingId = productId;
@@ -170,6 +170,7 @@ class TipJar extends ChangeNotifier {
 
   Future<void> _onPurchase(TipPurchaseEvent event) async {
     final ours = tipTierOf(event.productId) != null;
+    if (!ours && _buyingId != event.productId) return;
     switch (event.status) {
       case TipPurchaseStatus.pending:
         if (ours) {
@@ -181,41 +182,47 @@ class TipJar extends ChangeNotifier {
       case TipPurchaseStatus.purchased:
       case TipPurchaseStatus.restored:
         if (ours) {
+          if (event.pendingComplete) {
+            try {
+              await store.completePurchase(event);
+            } catch (_) {
+              if (_disposed) return;
+              _buyingId = null;
+              _error = 'The store could not finish that tip. Please try again.';
+              _phase = _offers.isEmpty ? TipJarPhase.unavailable : TipJarPhase.ready;
+              _notify();
+              return;
+            }
+          }
+          if (_disposed) return;
           _buyingId = null;
           _error = null;
           _phase = TipJarPhase.thankYou;
           _notify();
         }
+        return;
       case TipPurchaseStatus.canceled:
-        if (ours || _buyingId == event.productId) {
-          _buyingId = null;
-          _error = null;
-          if (_phase == TipJarPhase.purchasing) {
-            _phase = _offers.isEmpty
-                ? TipJarPhase.unavailable
-                : TipJarPhase.ready;
-          }
-          _notify();
+        _buyingId = null;
+        _error = null;
+        if (_phase == TipJarPhase.purchasing) {
+          _phase = _offers.isEmpty ? TipJarPhase.unavailable : TipJarPhase.ready;
         }
+        _notify();
       case TipPurchaseStatus.error:
-        if (ours || _buyingId == event.productId) {
-          _buyingId = null;
-          if (event.userCanceled) {
-            _error = null;
-          } else {
-            _error = event.errorMessage?.trim().isNotEmpty == true
-                ? event.errorMessage
-                : 'The store could not complete that tip.';
-          }
-          if (_phase == TipJarPhase.purchasing) {
-            _phase = _offers.isEmpty
-                ? TipJarPhase.unavailable
-                : TipJarPhase.ready;
-          }
-          _notify();
+        _buyingId = null;
+        if (event.userCanceled) {
+          _error = null;
+        } else {
+          _error = event.errorMessage?.trim().isNotEmpty == true
+              ? event.errorMessage
+              : 'The store could not complete that tip.';
         }
+        if (_phase == TipJarPhase.purchasing) {
+          _phase = _offers.isEmpty ? TipJarPhase.unavailable : TipJarPhase.ready;
+        }
+        _notify();
     }
-    if (event.pendingComplete && event.status != TipPurchaseStatus.pending) {
+    if (ours && event.pendingComplete && event.status != TipPurchaseStatus.pending) {
       await store.completePurchase(event);
     }
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/format.dart' as format;
@@ -73,16 +74,37 @@ class RecorderTaskHandler extends TaskHandler {
     final bySystem = starter == TaskStarter.system;
     final active = await db.activeSession();
     if (bySystem) {
-      diagnostics.log(
-          DiagKind.serviceRestart,
-          'Android restarted the recording service by itself'
-          '${active == null ? ', but no recording is open: stopping again' : ' (it had been killed mid-recording)'}');
+      if (active == null) {
+        // Android brought the service back although no recording is open
+        // (it was stopped in the meantime): nothing to do.
+        diagnostics.log(DiagKind.serviceRestart,
+            'Android restarted the recording service by itself, but no recording is open: stopping again');
+        await FlutterForegroundTask.stopService();
+        return;
+      }
+      final last = await db.lastPointTime(active.id) ?? active.startedAt;
+      final age = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(last));
+      String? obstacle;
+      if (age > Recorder.resumeWindow) {
+        obstacle = 'too old to continue';
+      } else if (!await _hasLocationPermission()) {
+        obstacle = 'location not available';
+      }
+      if (obstacle != null) {
+        diagnostics.log(
+            DiagKind.serviceRestart,
+            'Android restarted the recording service by itself, but recording #${active.id} '
+            'was closed instead (last data ${formatSpan(age.inMilliseconds)} ago): $obstacle');
+        await db.endSession(active.id, last);
+        await FlutterForegroundTask.stopService();
+        return;
+      }
+      diagnostics.log(DiagKind.serviceRestart,
+          'Android restarted the recording service by itself (it had been killed mid-recording)');
     } else {
       diagnostics.log(DiagKind.serviceStart, 'Recording service started by the app');
     }
-    if (bySystem && active == null) {
-      // Android brought the service back although no recording is open
-      // (it was stopped in the meantime): nothing to do.
+    if (_stopping) {
       await FlutterForegroundTask.stopService();
       return;
     }
@@ -102,9 +124,27 @@ class RecorderTaskHandler extends TaskHandler {
       // From here, not from the app: it is felt with the app swiped away.
       onLiftAlert: (due) => _liftAlerts.present(due, chime: settings.liftAlertChime),
     );
+    if (_stopping) {
+      await FlutterForegroundTask.stopService();
+      return;
+    }
     _recorder = recorder;
     await recorder.start(by: bySystem ? 'Android (service restart)' : 'the app');
+    if (_stopping) {
+      await recorder.stop(by: 'STOP in the app');
+      return;
+    }
     await _showStats();
+  }
+
+  static Future<bool> _hasLocationPermission() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return false;
+      final perm = await Geolocator.checkPermission();
+      return perm == LocationPermission.always || perm == LocationPermission.whileInUse;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -169,7 +209,12 @@ class RecorderTaskHandler extends TaskHandler {
     _stopping = true;
     final pending = _notices.close();
     try {
-      await _recorder?.stop(by: by);
+      final recorder = _recorder;
+      if (recorder != null && recorder.isRunning) {
+        await recorder.stop(by: by);
+      } else {
+        FlutterForegroundTask.sendDataToMain(const RecordingStopped().toWire());
+      }
     } finally {
       // Never let a stuck notification channel hold the service open.
       await pending.timeout(const Duration(seconds: 1), onTimeout: () {});

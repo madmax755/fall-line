@@ -85,7 +85,7 @@ jobs:
             ~/.pub-cache
             ~/Library/Caches/CocoaPods
             ios/Pods
-          key: ios-deps-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          key: ios-deps-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock', 'ios/Podfile') }}
           restore-keys: |
             ios-deps-${{ runner.os }}-
 
@@ -148,10 +148,22 @@ jobs:
     if: inputs.tag != ''
     runs-on: [self-hosted, server1, ski-tracker]
     timeout-minutes: 10
+    concurrency:
+      group: ski-tracker-ios-source-publish
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag }}
+
+      # Run publishing tooling from the workflow ref (main) so older tags get
+      # current validation, locking, and version sorting.
+      - name: Check out the CI tools
+        uses: actions/checkout@v4
+        with:
+          path: .ci-tools
+          sparse-checkout: tool
+          persist-credentials: false
 
       - name: Download IPA from the GitHub Release
         env:
@@ -175,7 +187,7 @@ jobs:
             ls -la dist || true
             exit 1
           fi
-          python3 tool/publish-ios-source.py \
+          python3 .ci-tools/tool/publish-ios-source.py \
             --ipa "${ipas[0]}" \
             --dir /var/www/ski-tracker-ios \
             --keep 5 \

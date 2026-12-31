@@ -131,8 +131,13 @@ class _RunChartState extends State<RunChart> with AppState<RunChart> {
     final health = app.health;
     return ListenableBuilder(
       listenable: health,
-      builder: (context, _) => _chart(context, p, scaler, plotHeight, axisHeight,
-          p.length == 0 ? HeartSeries.empty : health.dayOf(dayKey(DateTime.fromMillisecondsSinceEpoch(p.segment.startTime)))),
+      builder: (context, _) => _chart(
+          context,
+          p,
+          scaler,
+          plotHeight,
+          axisHeight,
+          p.length == 0 ? HeartSeries.empty : heartSeriesBetween(health, p.segment.startTime, p.segment.endTime)),
     );
   }
 
@@ -181,6 +186,7 @@ class _RunChartState extends State<RunChart> with AppState<RunChart> {
                             heart: _heart,
                             heartScale: _heartScale,
                             heartPending: _heartPending,
+                            miles: useMiles,
                             plotHeight: plotHeight,
                             laneHeight: laneHeight,
                             scaler: scaler,
@@ -338,6 +344,7 @@ class _RunChartPainter extends CustomPainter {
 
   /// The end of the heart rate is still to come from the watch.
   final bool heartPending;
+  final bool miles;
   final double plotHeight;
 
   /// Room for the heart-rate lane under the plot; 0 without one.
@@ -352,6 +359,7 @@ class _RunChartPainter extends CustomPainter {
     required this.heart,
     required this.heartScale,
     this.heartPending = false,
+    required this.miles,
     required this.plotHeight,
     required this.laneHeight,
     required this.scaler,
@@ -427,6 +435,7 @@ class _RunChartPainter extends CustomPainter {
         Paint()..color = AppColors.surface.withValues(alpha: 0.78),
       );
       tp.paint(canvas, Offset(4, gy - tp.height - 2));
+      tp.dispose();
     }
 
     // Where the top speed happened.
@@ -442,6 +451,7 @@ class _RunChartPainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: 0.7),
     );
     flag.paint(canvas, Offset(fx, fy));
+    flag.dispose();
 
     final hs = heartScale;
     if (hs != null) _heartLane(canvas, w, x, hs);
@@ -449,17 +459,21 @@ class _RunChartPainter extends CustomPainter {
     // Distance axis, under the lane.
     final axisTop = plotHeight + laneHeight;
     final probe = layoutText('0.0 $distanceUnit', labelStyle, scaler);
+    final probeWidth = probe.width;
+    probe.dispose();
     // Stepped in thousandths of the unit shown, so miles get round numbers too.
     final per = metresPerDistanceUnit / 1000;
-    final dStep = niceStep(total / per, math.max(2, (w / (probe.width + 26)).floor()));
+    final dStep = niceStep(total / per, math.max(2, (w / (probeWidth + 26)).floor()));
     final decimals = dStep >= 1000 ? 0 : (dStep >= 100 ? 1 : 2);
     for (double d = 0; d * per <= total + 1; d += dStep) {
       final dx = x(d * per);
       canvas.drawLine(Offset(dx, axisTop), Offset(dx, axisTop + 3), grid);
       final tp = layoutText(d == 0 ? '0' : '${(d / 1000).toStringAsFixed(decimals)} $distanceUnit', labelStyle, scaler);
-      if (tp.width > w) continue;
-      final lx = (dx - tp.width / 2).clamp(0.0, w - tp.width);
-      tp.paint(canvas, Offset(lx, axisTop + 5));
+      if (tp.width <= w) {
+        final lx = (dx - tp.width / 2).clamp(0.0, w - tp.width);
+        tp.paint(canvas, Offset(lx, axisTop + 5));
+      }
+      tp.dispose();
     }
   }
 
@@ -532,18 +546,21 @@ class _RunChartPainter extends CustomPainter {
         canvas.drawCircle(Offset(e.dx + dx, e.dy), 1.1, fade);
       }
       if (said) note.paint(canvas, Offset(w - note.width - 6, top + (h - note.height) / 2));
+      note.dispose();
     }
     // The peak: a dot on the line, its figure beside it.
     final px = x(hs.peakDistance), py = hs.y(hs.hi, plotHeight);
     canvas.drawCircle(Offset(px, py), 2.5, Paint()..color = Colors.white);
     final peak = layoutText('${hs.hi}', monoStyle(size: 11, weight: FontWeight.w800, color: AppColors.text), scaler);
-    if (peak.height > h || peak.width + 6 > w) return;
-    final right = px + 7 + peak.width + 3 <= w;
-    final lx = right ? px + 7 : math.max(3.0, px - 7 - peak.width);
-    final ly = (py - peak.height / 2).clamp(top, top + h - peak.height);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(lx - 3, ly, peak.width + 6, peak.height), const Radius.circular(3)),
-        Paint()..color = AppColors.surface.withValues(alpha: 0.85));
-    peak.paint(canvas, Offset(lx, ly));
+    if (peak.height <= h && peak.width + 6 <= w) {
+      final right = px + 7 + peak.width + 3 <= w;
+      final lx = right ? px + 7 : math.max(3.0, px - 7 - peak.width);
+      final ly = (py - peak.height / 2).clamp(top, top + h - peak.height);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(lx - 3, ly, peak.width + 6, peak.height), const Radius.circular(3)),
+          Paint()..color = AppColors.surface.withValues(alpha: 0.85));
+      peak.paint(canvas, Offset(lx, ly));
+    }
+    peak.dispose();
   }
 
   @override
@@ -553,6 +570,7 @@ class _RunChartPainter extends CustomPainter {
       !identical(old.speed, speed) ||
       !identical(old.heart, heart) ||
       old.heartPending != heartPending ||
+      old.miles != miles ||
       old.laneHeight != laneHeight ||
       old.scaler != scaler;
 }

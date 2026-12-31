@@ -289,7 +289,9 @@ class _SignInFormState extends State<_SignInForm> with AppState<_SignInForm> {
         _sentTo = email;
         _code.clear();
       });
-      _codeFocus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _codeFocus.requestFocus();
+      });
     } catch (e) {
       Haptics.reject();
       if (mounted) setState(() => _error = accountProblemText(e));

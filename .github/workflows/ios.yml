@@ -117,6 +117,7 @@ jobs:
       build_name: ${{ steps.plan.outputs.build_name }}
       build_number: ${{ steps.plan.outputs.build_number }}
       release_tag: ${{ steps.plan.outputs.release_tag }}
+      checkout_ref: ${{ steps.checkout.outputs.ref }}
       should_release: ${{ steps.plan.outputs.should_release }}
       build_android: ${{ steps.scope.outputs.build_android }}
       start_ios: ${{ steps.scope.outputs.start_ios }}
@@ -168,6 +169,21 @@ jobs:
           RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
         run: tool/ci_prepare.sh
 
+      - name: Resolve checkout ref
+        id: checkout
+        env:
+          RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RELEASE_TAG" ]] && git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}" >/dev/null 2>&1; then
+            echo "ref=${RELEASE_TAG}" >>"$GITHUB_OUTPUT"
+            echo "Android checkout ref: existing tag ${RELEASE_TAG}"
+          else
+            echo "ref=${SHA}" >>"$GITHUB_OUTPUT"
+            echo "Android checkout ref: ${SHA}"
+          fi
+
   # Tests are not run here: main requires the "Tests" workflow (tests.yml) to
   # pass before anything is merged into it (since 9 Dec 2026).
   android:
@@ -185,6 +201,8 @@ jobs:
       build_name: ${{ steps.version.outputs.build_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
 
       - name: Work out version
         id: version
@@ -327,8 +345,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          name: ski-tracker-android-aab
           path: dist
-          merge-multiple: true
 
       - run: ls -lh dist
 
@@ -350,12 +368,13 @@ jobs:
   # The first AAB for the app has to be uploaded by hand in Play Console.
   play-internal:
     name: Google Play internal track
-    needs: [prepare, android]
+    needs: [prepare, android, release]
     if: >-
       always() &&
       !cancelled() &&
       needs.prepare.result == 'success' &&
       needs.android.result == 'success' &&
+      needs.release.result == 'success' &&
       needs.prepare.outputs.should_release == 'true' &&
       needs.prepare.outputs.publish == 'true' &&
       needs.prepare.outputs.build_android == 'true'

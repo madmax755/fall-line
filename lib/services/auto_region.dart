@@ -155,6 +155,7 @@ class AutoRegion extends ChangeNotifier {
         name = pl.name;
       }
     }
+    if (!regions.store.allowNetwork) return false;
     final region = await regions.download(name, box, RegionDetail.standard);
     if (region == null) {
       await _note(cell, retryFailed);
@@ -167,13 +168,13 @@ class AutoRegion extends ChangeNotifier {
   /// area there, if there is one and nothing says not to. Cheap to call
   /// often. True when an area was saved.
   Future<bool> consider(double lat, double lon) async {
-    if (busy || !regions.settings.autoPisteMaps) return false;
+    if (busy || !regions.settings.autoPisteMaps || !regions.store.allowNetwork) return false;
     busy = true;
     try {
       await regions.load();
       final pistes = regions.pistes;
       if (!pistes.loaded) await pistes.load();
-      if (regions.isDownloading || regions.downloader.isRunning) return false;
+      if (!regions.store.allowNetwork || regions.isDownloading || regions.downloader.isRunning) return false;
       // An area saved here already (by hand, by us, or cut short and theirs
       // to resume) has its base map.
       if (regions.savedRegionAt(lat, lon) != null) return false;
@@ -182,10 +183,12 @@ class AutoRegion extends ChangeNotifier {
         // The server is still fetching the tile; asked again shortly.
         return false;
       }
+      if (!regions.store.allowNetwork) return false;
       if (pistes.covers(lat, lon)) return await _saveAround(lat, lon);
       final cell = _cell(lat, lon);
       final until = (await _load())[cell];
       if (until != null && until > _now().millisecondsSinceEpoch) return false;
+      if (!regions.store.allowNetwork) return false;
       notifyListeners();
       final List<ResortArea> found;
       try {
@@ -199,6 +202,7 @@ class AutoRegion extends ChangeNotifier {
         await _note(cell, retryNothing);
         return false;
       }
+      if (!regions.store.allowNetwork) return false;
       final region = await regions.download(area.name, area.bounds, RegionDetail.standard);
       if (region == null) return false;
       final got = pistes.countsOf(region.id);

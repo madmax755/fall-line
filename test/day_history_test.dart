@@ -831,7 +831,6 @@ void main() {
       expect(find.text('Whole day'), findsOneWidget);
       await tester.scrollUntilVisible(find.textContaining('123456 GPS points'), 200);
       expect(tester.takeException(), isNull);
-      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the first day has a season but no records to beat', (tester) async {

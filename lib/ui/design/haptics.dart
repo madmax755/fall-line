@@ -24,11 +24,17 @@ abstract final class Haptics {
   /// Refused or not enough: a hold released too early, a blocked action.
   static void reject() => _fire(HapticFeedback.selectionClick);
 
+  static Timer? _transitionTimer;
+
   /// The day changed state while you were not looking (boarded a lift, a run
   /// began): two beats, so it reads differently from a button press.
   static void transition() {
+    _transitionTimer?.cancel();
     _fire(HapticFeedback.mediumImpact);
-    Timer(const Duration(milliseconds: 140), () => _fire(HapticFeedback.mediumImpact));
+    _transitionTimer = Timer(const Duration(milliseconds: 140), () {
+      _transitionTimer = null;
+      _fire(HapticFeedback.mediumImpact);
+    });
   }
 
   static void _fire(Future<void> Function() feedback) {

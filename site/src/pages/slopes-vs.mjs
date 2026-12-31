@@ -18,7 +18,7 @@ const ROWS = [
   ['Account', 'Optional', 'Optional'],
   ['Apple Watch app', 'No', 'Yes'],
   ['3D replays', 'No', 'Plus'],
-  ['Strava', 'By file upload', 'Direct connection'],
+  ['Strava', 'File upload, or optional one-tap upload', 'Direct connection'],
   ['iPhone', 'iOS 15 or later', 'iOS 18 or later'],
 ];
 
@@ -50,7 +50,7 @@ ${ctx.cta()}
 <ul class="ticks">
 <li>Recording from an Apple Watch.</li>
 <li>3D replays and live resort status.</li>
-<li>Automatic upload to Strava.</li>
+<li>Automatic upload to Strava (Fall Line offers file upload, or one-tap upload when connected).</li>
 </ul></div>
 </div>
 

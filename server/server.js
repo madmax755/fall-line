@@ -50,10 +50,15 @@ const DEFAULTS = {
   rateGroupName: [20, 10 * MIN],
   rateStatsAlone: [30, 10 * MIN],
   rateLiftSpeeds: [10, 10 * MIN],
+  rateLiftSpeedsSnapshot: [30, MIN],
   // Lift speeds learned from recorded rides: for every lift (OpenStreetMap
   // way id) the newest measurements, whoever sent them.
   maxLifts: 50000,
   maxLiftSamples: 30,
+  maxLiftSamplesPerMember: 3, // cap per member once other members contribute
+  liftTtlMs: 180 * DAY,
+  liftDedupMs: 10 * MIN, // ignore identical repeat submissions from the same member
+  maxLiftDedupEntries: 50000,
   maxLiftRides: 60, // rides per POST
   // Meet-up point: one per group, gone a few hours after it was set.
   maxLabelLen: 40,
@@ -71,7 +76,8 @@ const DEFAULTS = {
   strava: null,
   stravaPendingMs: 15 * MIN,
   stravaMaxPending: 500,
-  rateStrava: [60, 10 * MIN],
+  stravaMaxPendingPerIp: 10,
+  rateStrava: [360, 10 * MIN],
   // Optional accounts: sign-in with a code sent to an email address, and a
   // backup of ski days, one gzip-compressed GPX file per day. accountMail is
   // an async function ({to, subject, text}) that sends the code, set from
@@ -79,6 +85,7 @@ const DEFAULTS = {
   accountMail: null,
   accountCodeTtlMs: 10 * MIN,
   accountCodeTries: 5, // wrong tries before a code is void
+  maxAccountCodes: 10000,
   maxAccounts: 5000,
   maxAccountSessions: 10, // signed-in devices per account
   accountSessionIdleMs: 400 * DAY, // a session not used for this long is gone
@@ -102,10 +109,12 @@ const DEFAULTS = {
   pisteRefreshMs: 30 * DAY, // older tiles are fetched again, after everything else
   pisteRescanMs: 6 * HOUR, // how often old tiles are looked for and seeding resumes
   pisteMaxQueue: 300, // tiles asked for and waiting
+  pisteMaxQueuePerIp: 20, // max queued tiles per client IP
   ratePisteAsk: [120, 10 * MIN], // new tiles queued per IP
   pisteMaxAgeS: 7 * 24 * 3600, // Cache-Control max-age of a tile
   overpassEndpoints: null, // null: OVERPASS_ENDPOINTS
   overpassTimeoutMs: 200 * 1000,
+  overpassMaxBytes: 32 * 1024 * 1024, // hard cap reading an Overpass response body
   pisteUserAgent: 'FallLine-SkiTracker-server/1.0 (piste tiles; one request at a time)',
   pisteFetch: null, // stands in for fetch in tests
   now: () => Date.now(),
@@ -308,8 +317,9 @@ function storedMeetup(m) {
 }
 
 class RateLimiter {
-  constructor(now) {
+  constructor(now, maxBuckets = 50000) {
     this.now = now;
+    this.maxBuckets = maxBuckets;
     this.buckets = new Map(); // key -> {count, resetAt}
   }
 
@@ -319,6 +329,13 @@ class RateLimiter {
     const now = this.now();
     let b = this.buckets.get(key);
     if (!b || b.resetAt <= now) {
+      if (!b && this.buckets.size >= this.maxBuckets) {
+        this.sweep();
+        if (this.buckets.size >= this.maxBuckets) {
+          const oldest = this.buckets.keys().next().value;
+          if (oldest !== undefined) this.buckets.delete(oldest);
+        }
+      }
       b = { count: 0, resetAt: now + windowMs };
       this.buckets.set(key, b);
     }
@@ -338,11 +355,18 @@ class RateLimiter {
   }
 }
 
+function computeLiftMedian(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Math.round(median * 100) / 100;
+}
+
 class Store {
   constructor(cfg) {
     this.cfg = cfg;
     this.groups = new Map(); // code -> group
-    this.lifts = new Map(); // way id -> { at, v: [m/s, newest last] }
+    this.lifts = new Map(); // way id -> { at, v: [m/s, newest last], median, owners }
     this.dirty = false;
   }
 
@@ -358,22 +382,22 @@ class Store {
       if (e.code === 'ENOENT') return 0;
       throw e;
     }
-    let data;
+    let data = null;
     try {
       data = JSON.parse(raw);
-    } catch (e) {
+    } catch (_) { /* handled below */ }
+    if (!data || !Array.isArray(data.groups)) {
       // Keep the corrupt file for inspection and start empty rather than crash-looping.
       const bad = `${this.file}.corrupt-${this.cfg.now()}`;
       try { fs.renameSync(this.file, bad); } catch (_) { /* ignore */ }
       this.cfg.log(`state file was corrupt, moved to ${bad}`);
       return 0;
     }
-    if (!data || !Array.isArray(data.groups)) return 0;
     // Absent in snapshots written before lift speeds were learned.
     for (const l of Array.isArray(data.lifts) ? data.lifts : []) {
       if (!Array.isArray(l) || l.length < 3 || !Number.isSafeInteger(l[0]) || !Number.isFinite(l[1])) continue;
       const v = l.slice(2).filter((x) => typeof x === 'number' && x >= 0.5 && x <= 15).slice(-this.cfg.maxLiftSamples);
-      if (v.length) this.lifts.set(l[0], { at: l[1], v });
+      if (v.length) this.lifts.set(l[0], { at: l[1], v, median: computeLiftMedian(v), owners: v.map(() => null) });
     }
     for (const g of data.groups) {
       if (!g || typeof g.code !== 'string' || typeof g.tokenHash !== 'string') continue;
@@ -433,15 +457,7 @@ class Store {
   /** Atomic snapshot: write temp file, fsync, rename over the old one. */
   saveSync() {
     fs.mkdirSync(this.cfg.dataDir, { recursive: true });
-    const tmp = `${this.file}.tmp-${process.pid}`;
-    const fd = fs.openSync(tmp, 'w', 0o600);
-    try {
-      fs.writeSync(fd, this.serialise());
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(tmp, this.file);
+    writeFileAtomicSync(this.file, this.serialise());
     this.dirty = false;
   }
 
@@ -484,6 +500,12 @@ class Store {
           m.trail = m.trail.filter((p) => now - p.t <= trailMs);
           if (m.trail.length !== before) this.dirty = true;
         }
+      }
+    }
+    for (const [id, l] of this.lifts) {
+      if (now - l.at > this.cfg.liftTtlMs) {
+        this.lifts.delete(id);
+        this.dirty = true;
       }
     }
     if (removed.positions || removed.members || removed.groups) this.dirty = true;
@@ -1054,9 +1076,12 @@ function createStrava(cfg, limiter, pageHeaders) {
     if (what === 'begin') {
       sweep();
       if (pending.size >= cfg.stravaMaxPending) throw new HttpError(503, 'busy', 'try again in a few minutes');
+      let fromIp = 0;
+      for (const v of pending.values()) if (v.ip === ip) fromIp++;
+      if (fromIp >= cfg.stravaMaxPendingPerIp) throw new HttpError(429, 'rate_limited', 'too many pending connections');
       const state = randomToken(18);
       const key = randomToken(24);
-      pending.set(state, { keyHash: sha256(key), expires: cfg.now() + cfg.stravaPendingMs, result: null });
+      pending.set(state, { keyHash: sha256(key), expires: cfg.now() + cfg.stravaPendingMs, result: null, ip });
       return [200, { clientId: String(sc.clientId), state, key }];
     }
     if (what === 'claim') {
@@ -1463,6 +1488,11 @@ function createAccounts(cfg, limiter) {
     const minutes = Math.round(cfg.accountCodeTtlMs / MIN);
     const entry = { hash: codeHash(email, code), expires: cfg.now() + cfg.accountCodeTtlMs, tries: 0 };
     const previous = codes.get(email);
+    if (!previous && codes.size >= cfg.maxAccountCodes) {
+      const now = cfg.now();
+      for (const [k, c] of codes) if (c.expires <= now) codes.delete(k);
+      if (codes.size >= cfg.maxAccountCodes) throw new HttpError(503, 'busy', 'try again in a few minutes');
+    }
     codes.set(email, entry); // a new code replaces the one before
     try {
       await cfg.accountMail({
@@ -1786,14 +1816,62 @@ function pisteQuery([s, w, n, e]) {
 
 /**
  * Overpass's own account of a query it did not finish (it still answers 200,
- * usually with nothing), or null. As PisteService.overpassFailure in the app.
+ * usually with nothing), or null. Accepts a parsed JSON object or raw text.
  */
-function overpassFailure(text) {
-  const tail = text.slice(text.lastIndexOf(']') + 1);
-  const m = /"remark"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(tail);
-  if (!m) return null;
-  const lower = m[1].toLowerCase();
-  return lower.includes('error') || lower.includes('timed out') || lower.includes('out of memory') ? m[1] : null;
+function overpassFailure(input) {
+  let remark = null;
+  if (input && typeof input === 'object') {
+    if (typeof input.remark === 'string') remark = input.remark;
+  } else if (typeof input === 'string') {
+    try {
+      const parsed = JSON.parse(input);
+      if (parsed && typeof parsed.remark === 'string') remark = parsed.remark;
+    } catch (_) {
+      const tail = input.slice(input.lastIndexOf(']') + 1);
+      const m = /"remark"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(tail);
+      if (m) remark = m[1];
+    }
+  }
+  if (!remark) return null;
+  const lower = remark.toLowerCase();
+  return lower.includes('error') || lower.includes('timed out') || lower.includes('out of memory') ? remark : null;
+}
+
+/** Read a fetch Response body as UTF-8, enforcing a strict byte cap. */
+async function readResponseText(res, maxBytes) {
+  const declared = res.headers && typeof res.headers.get === 'function'
+    ? Number(res.headers.get('content-length'))
+    : NaN;
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {});
+    throw new Error(`response exceeded ${maxBytes} bytes`);
+  }
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        total += buf.length;
+        if (total > maxBytes) {
+          reader.cancel().catch(() => {});
+          throw new Error(`response exceeded ${maxBytes} bytes`);
+        }
+        chunks.push(buf);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+  }
+  const text = await res.text();
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+    throw new Error(`response exceeded ${maxBytes} bytes`);
+  }
+  return text;
 }
 
 const LIFT_TYPES = new Set([
@@ -1965,20 +2043,25 @@ function createPistes(cfg, limiter) {
           body: new URLSearchParams({ data: query }).toString(),
           signal: AbortSignal.timeout(cfg.overpassTimeoutMs),
         });
-        const text = await res.text();
+        const text = await readResponseText(res, cfg.overpassMaxBytes);
         if (res.status !== 200) {
           const err = new Error(`${host} answered HTTP ${res.status}`);
           err.status = res.status;
           throw err;
         }
         if (!text.trimStart().startsWith('{')) throw new Error(`${host} did not answer with JSON`);
-        const remark = overpassFailure(text);
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch (_) {
+          throw new Error(`${host} did not answer with valid JSON`);
+        }
+        const remark = overpassFailure(json);
         if (remark) {
           const err = new Error(`${host} gave up: ${remark.slice(0, 120)}`);
           err.status = 504;
           throw err;
         }
-        const json = JSON.parse(text);
         if (!json || !Array.isArray(json.elements)) throw new Error(`${host} sent no elements`);
         return json.elements;
       } catch (e) {
@@ -2065,7 +2148,7 @@ function createPistes(cfg, limiter) {
       stats.failed++;
       const busyServer = !!e && (e.status === 429 || e.status === 504);
       if (busyServer) backoffMs = Math.min(Math.max(backoffMs * 2, cfg.pisteBackoffMs), cfg.pisteMaxBackoffMs);
-      failedUntil.set(k, cfg.now() + cfg.pisteRetryFailedMs);
+      recordFailed(k);
       if (stats.failed <= 5 || stats.failed % 50 === 0) {
         const why = e && e.message ? e.message : String(e);
         cfg.log(`pistes: tile ${k} failed (${why})${busyServer ? `, next request in ${Math.round(backoffMs / 1000)} s` : ''}, ${stats.failed} failures so far`);
@@ -2077,8 +2160,25 @@ function createPistes(cfg, limiter) {
     schedule(0);
   }
 
+  function sweepFailed() {
+    const now = cfg.now();
+    for (const [k, until] of failedUntil) if (until <= now) failedUntil.delete(k);
+  }
+
+  function recordFailed(k) {
+    if (!failedUntil.has(k) && failedUntil.size >= 50000) {
+      sweepFailed();
+      if (failedUntil.size >= 50000) {
+        const oldest = failedUntil.keys().next().value;
+        if (oldest !== undefined) failedUntil.delete(oldest);
+      }
+    }
+    failedUntil.set(k, cfg.now() + cfg.pisteRetryFailedMs);
+  }
+
   /** Restart the seeding pass and queue the tiles held for too long. */
   async function rescan() {
+    sweepFailed();
     seedPos = 0;
     const now = cfg.now();
     let xs = [];
@@ -2121,8 +2221,11 @@ function createPistes(cfg, limiter) {
       ahead = [...requested.keys()].indexOf(k) + 1;
     } else {
       if (requested.size >= cfg.pisteMaxQueue) return [503, 120];
+      let fromIp = 0;
+      for (const v of requested.values()) if (v.ip === ip) fromIp++;
+      if (fromIp >= cfg.pisteMaxQueuePerIp) return [429, 600];
       if (!limiter.hit('pisteask', ip, cfg.ratePisteAsk)) return [429, 600];
-      requested.set(k, { x, y });
+      requested.set(k, { x, y, ip });
       ahead = requested.size;
       pump();
     }
@@ -2219,8 +2322,13 @@ function createPistes(cfg, limiter) {
       if (!current && !hasWork()) return Promise.resolve();
       return new Promise((resolve) => idleWaiters.push(resolve));
     },
+    sweep: sweepFailed,
     rescan,
   };
+}
+
+function isLoopbackIp(addr) {
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
 function createApp(options = {}) {
@@ -2231,15 +2339,21 @@ function createApp(options = {}) {
   const stravaRoutes = createStrava(cfg, limiter, invitePage.headers);
   const accountRoutes = createAccounts(cfg, limiter);
   const pistes = cfg.pistes ? createPistes(cfg, limiter) : null;
+  // In-memory only: dedup identical repeat lift-speed submissions per member.
+  const recentLiftSamples = new Map();
   // A server with piste tiles switched off does not offer them.
   const features = pistes ? FEATURES : FEATURES.filter((f) => f !== 'pistes');
 
   function clientIp(req) {
-    if (cfg.trustProxy) {
+    const remote = req.socket.remoteAddress || 'unknown';
+    if (cfg.trustProxy && isLoopbackIp(remote)) {
       const real = req.headers['x-real-ip'];
-      if (typeof real === 'string' && real.length > 0 && real.length <= 64) return real.trim();
+      if (typeof real === 'string') {
+        const trimmed = real.trim();
+        if (trimmed.length > 0 && trimmed.length <= 64 && net.isIP(trimmed)) return trimmed;
+      }
     }
-    return req.socket.remoteAddress || 'unknown';
+    return remote;
   }
 
   function readBody(req) {
@@ -2649,19 +2763,78 @@ function createApp(options = {}) {
       throw new HttpError(400, 'bad_rides', `rides must be a list of at most ${cfg.maxLiftRides}`);
     }
     const now = cfg.now();
+    const owner = `${group.code}/${member.id}`;
+    const seenInReq = new Set();
     let accepted = 0;
     for (const r of body.rides) {
       if (!r || !Number.isSafeInteger(r.id) || r.id <= 0 || !num(r.v, 0.5, 15)) continue;
+      const v = Math.round(r.v * 100) / 100;
+      const dedupKey = `${owner}|${r.id}|${v}`;
+      const prevExp = recentLiftSamples.get(dedupKey);
+      if (seenInReq.has(dedupKey) || (prevExp && prevExp > now)) continue;
       let lift = store.lifts.get(r.id);
       if (!lift) {
-        if (store.lifts.size >= cfg.maxLifts) continue;
-        lift = { at: now, v: [] };
+        while (store.lifts.size >= cfg.maxLifts) {
+          const oldest = store.lifts.keys().next().value;
+          if (oldest === undefined) break;
+          store.lifts.delete(oldest);
+        }
+        lift = { at: now, v: [], median: 0, owners: [] };
+        store.lifts.set(r.id, lift);
+      } else {
+        // Refresh insertion order so the first key is always the oldest-updated lift.
+        store.lifts.delete(r.id);
         store.lifts.set(r.id, lift);
       }
-      lift.v.push(Math.round(r.v * 100) / 100);
-      if (lift.v.length > cfg.maxLiftSamples) lift.v.splice(0, lift.v.length - cfg.maxLiftSamples);
+      if (!Array.isArray(lift.owners) || lift.owners.length !== lift.v.length) {
+        lift.owners = lift.v.map(() => null);
+      }
+      const hasOtherOwner = lift.owners.some((o) => o !== owner);
+      let ownerCount = 0;
+      let firstOwnerIdx = -1;
+      for (let i = 0; i < lift.owners.length; i++) {
+        if (lift.owners[i] === owner) {
+          if (firstOwnerIdx === -1) firstOwnerIdx = i;
+          ownerCount++;
+        }
+      }
+      // Once other contributors exist on a lift, cap any single member's share
+      // by replacing their own oldest sample instead of evicting others'.
+      if (hasOtherOwner && ownerCount >= cfg.maxLiftSamplesPerMember && firstOwnerIdx !== -1) {
+        lift.v.splice(firstOwnerIdx, 1);
+        lift.owners.splice(firstOwnerIdx, 1);
+      } else if (lift.v.length >= cfg.maxLiftSamples) {
+        const counts = new Map();
+        for (const o of lift.owners) counts.set(o, (counts.get(o) || 0) + 1);
+        let topOwner = lift.owners[0];
+        let topCount = 0;
+        for (const [o, c] of counts) {
+          if (c > topCount) {
+            topOwner = o;
+            topCount = c;
+          }
+        }
+        const evictIdx = topCount > 1 ? lift.owners.indexOf(topOwner) : 0;
+        lift.v.splice(evictIdx, 1);
+        lift.owners.splice(evictIdx, 1);
+      }
+      lift.v.push(v);
+      lift.owners.push(owner);
+      lift.median = computeLiftMedian(lift.v);
       lift.at = now;
+      seenInReq.add(dedupKey);
       accepted++;
+    }
+    if (seenInReq.size) {
+      const exp = now + cfg.liftDedupMs;
+      for (const k of seenInReq) {
+        recentLiftSamples.delete(k);
+        if (recentLiftSamples.size >= cfg.maxLiftDedupEntries) {
+          const oldest = recentLiftSamples.keys().next().value;
+          if (oldest !== undefined) recentLiftSamples.delete(oldest);
+        }
+        recentLiftSamples.set(k, exp);
+      }
     }
     if (accepted) store.dirty = true;
     return [200, { ok: true, accepted }];
@@ -2670,14 +2843,14 @@ function createApp(options = {}) {
   /** Every lift's learned speed (the median of its measurements), or those changed since `since`. */
   function handleLiftSpeeds(req, ip, rawCode, url) {
     requireGroup(req, ip, rawCode);
-    const since = Number(url.searchParams.get('since')) || 0;
+    const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+    if (!since && !limiter.hit('liftspeeds-snapshot', ip, cfg.rateLiftSpeedsSnapshot)) {
+      throw new HttpError(429, 'rate_limited', 'too many lift speed snapshots');
+    }
     const lifts = [];
     for (const [id, l] of store.lifts) {
       if (l.at <= since) continue;
-      const sorted = [...l.v].sort((a, b) => a - b);
-      const mid = sorted.length >> 1;
-      const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-      lifts.push([id, Math.round(median * 100) / 100, sorted.length]);
+      lifts.push([id, l.median, l.v.length]);
     }
     return [200, { serverTime: cfg.now(), lifts }];
   }
@@ -2861,9 +3034,12 @@ function createApp(options = {}) {
 
   function maintenance() {
     const removed = store.purge();
+    const now = cfg.now();
+    for (const [k, exp] of recentLiftSamples) if (exp <= now) recentLiftSamples.delete(k);
     limiter.sweep();
     if (stravaRoutes) stravaRoutes.sweep();
     if (accountRoutes) accountRoutes.sweep();
+    if (pistes) pistes.sweep();
     if (removed.groups || removed.members) {
       cfg.log(`purged ${removed.groups} groups, ${removed.members} members, ${removed.positions} positions`);
     }
@@ -2896,6 +3072,9 @@ function createApp(options = {}) {
     /** Load state, start timers and listen. Resolves with the bound port. */
     start() {
       const n = store.load();
+      if (cfg.trustProxy && !isLoopbackIp(cfg.host) && cfg.host !== 'localhost') {
+        cfg.log(`WARNING: TRUST_PROXY is enabled while HOST=${cfg.host}; only loopback peers can supply X-Real-IP`);
+      }
       // Without a mailer accounts.json is not even read.
       if (accountRoutes) cfg.log(`accounts are on, ${accountRoutes.store.load()} loaded from ${cfg.dataDir}`);
       if (pistes) pistes.start();

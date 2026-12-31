@@ -280,7 +280,9 @@ void main() {
 
     testWidgets('the sheet itself builds from the app scope', (tester) async {
       usePhoneSize(tester);
-      await makeTestApp(tester, tipStore: FakeTipStore());
+      final store = FakeTipStore();
+      addTearDown(store.close);
+      await makeTestApp(tester, tipStore: store);
       await pumpScreen(
         tester,
         Builder(

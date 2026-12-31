@@ -59,11 +59,14 @@ List<TrackPoint> storableRecording(List<TrackPoint> raw) {
 }
 
 /// [points] grouped by the local day they fall on (as the recorder stores
-/// them), days and fixes in time order.
-Map<int, List<TrackPoint>> splitByDay(List<TrackPoint> points) {
+/// them), or in [utcOffset] when provided, days and fixes in time order.
+Map<int, List<TrackPoint>> splitByDay(List<TrackPoint> points, {Duration? utcOffset}) {
   final out = <int, List<TrackPoint>>{};
   for (final p in points) {
-    (out[dayKey(DateTime.fromMillisecondsSinceEpoch(p.t))] ??= []).add(p);
+    final dt = utcOffset == null
+        ? DateTime.fromMillisecondsSinceEpoch(p.t)
+        : DateTime.fromMillisecondsSinceEpoch(p.t, isUtc: true).add(utcOffset);
+    (out[dayKey(dt)] ??= []).add(p);
   }
   return out;
 }
@@ -138,18 +141,23 @@ class ImportFile {
   final List<List<TrackPoint>> recordings;
   final List<ImportDay> days;
 
+  /// UTC offset declared by the GPX timestamps, if any.
+  final Duration? utcOffset;
+
   const ImportFile({
     required this.name,
     this.rejection,
     this.notes = const [],
     this.recordings = const [],
     this.days = const [],
+    this.utcOffset,
   });
 
   const ImportFile.rejected(this.name, String this.rejection)
       : notes = const [],
         recordings = const [],
-        days = const [];
+        days = const [],
+        utcOffset = null;
 
   bool get isRejected => rejection != null;
 
@@ -163,6 +171,70 @@ bool _isZip(List<int> b) => b.length > 3 && b[0] == 0x50 && b[1] == 0x4B && b[2]
 
 String _baseName(String path) => path.split(RegExp(r'[/\\]')).last;
 
+const int _maxZipEntries = 1000;
+const int _maxZipGpxEntries = 500;
+const int _maxZipEntryBytes = 50 * 1024 * 1024;
+const int _maxZipTotalBytes = 200 * 1024 * 1024;
+const int _maxZipCompressionRatio = 100;
+const int _zipRatioCheckFloorBytes = 1024 * 1024;
+
+class _ZipLimitException implements Exception {
+  const _ZipLimitException();
+}
+
+class _BoundedOutputStream extends OutputMemoryStream {
+  final int maxBytes;
+  final int compressedSize;
+
+  _BoundedOutputStream({required this.maxBytes, required this.compressedSize});
+
+  void _checkTotal(int projected) {
+    if (projected > maxBytes) throw const _ZipLimitException();
+    if (compressedSize > 0 &&
+        projected > _zipRatioCheckFloorBytes &&
+        projected > compressedSize * _maxZipCompressionRatio) {
+      throw const _ZipLimitException();
+    }
+  }
+
+  @override
+  void reserve(int total) {
+    _checkTotal(total);
+    super.reserve(total);
+  }
+
+  @override
+  void writeByte(int value) {
+    _checkTotal(length + 1);
+    super.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    final added = length ?? bytes.length;
+    _checkTotal(this.length + added);
+    super.writeBytes(bytes, length: length);
+  }
+
+  @override
+  void writeRange(Uint8List bytes, int start, int end) {
+    _checkTotal(length + (end - start));
+    super.writeRange(bytes, start, end);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    _checkTotal(length + stream.length);
+    super.writeStream(stream);
+  }
+
+  @override
+  void writeBackReference(int distance, int count) {
+    _checkTotal(length + count);
+    super.writeBackReference(distance, count);
+  }
+}
+
 /// Read a picked file: a GPX file, or a zip of them (this app's "Export all
 /// days", where everything that is not a `.gpx` is ignored). Never throws:
 /// what cannot be read comes back rejected, with the reason.
@@ -170,13 +242,32 @@ List<ImportFile> readImport(String name, List<int> bytes, {MotionClassifier clas
   if (!_isZip(bytes)) return [readImportFile(name, bytes, classifier: classifier)];
   try {
     final archive = ZipDecoder().decodeBytes(bytes);
+    if (archive.files.length > _maxZipEntries) {
+      return [ImportFile.rejected(name, 'This zip file has too many entries')];
+    }
     final out = <ImportFile>[];
+    int totalBytes = 0;
     for (final entry in archive.files) {
       if (!entry.isFile || !entry.name.toLowerCase().endsWith('.gpx')) continue;
-      final Uint8List? data = entry.readBytes();
-      out.add(data == null
-          ? ImportFile.rejected(_baseName(entry.name), 'Could not be unpacked')
-          : readImportFile(_baseName(entry.name), data, classifier: classifier));
+      if (out.length >= _maxZipGpxEntries) {
+        return [ImportFile.rejected(name, 'This zip file has too many GPX files')];
+      }
+      final remaining = _maxZipTotalBytes - totalBytes;
+      final limit = remaining < _maxZipEntryBytes ? remaining : _maxZipEntryBytes;
+      final raw = entry.rawContent;
+      final compressedSize = raw is ZipFile ? raw.compressedSize : 0;
+      if (entry.size > limit) {
+        return [ImportFile.rejected(name, 'This zip file is too large when unpacked')];
+      }
+      final output = _BoundedOutputStream(maxBytes: limit, compressedSize: compressedSize);
+      try {
+        entry.writeContent(output);
+      } on _ZipLimitException {
+        return [ImportFile.rejected(name, 'This zip file is too large when unpacked')];
+      }
+      final Uint8List data = output.getBytes();
+      totalBytes += data.length;
+      out.add(readImportFile(_baseName(entry.name), data, classifier: classifier));
     }
     if (out.isEmpty) return [ImportFile.rejected(name, 'No GPX files in this zip')];
     return out..sort((a, b) => a.name.compareTo(b.name));
@@ -223,7 +314,7 @@ ImportFile readImportFile(String name, List<int> bytes, {MotionClassifier classi
   // days are.
   final parts = <int, List<List<TrackPoint>>>{};
   for (final r in recordings) {
-    splitByDay(r).forEach((day, pts) => (parts[day] ??= []).add(pts));
+    splitByDay(r, utcOffset: gpx.utcOffset).forEach((day, pts) => (parts[day] ??= []).add(pts));
   }
   final days = <ImportDay>[];
   for (final day in parts.keys.toList()..sort()) {
@@ -245,7 +336,7 @@ ImportFile readImportFile(String name, List<int> bytes, {MotionClassifier classi
       '${gpx.missingElevation} ${gpx.missingElevation == 1 ? 'point' : 'points'} without elevation left out',
     if (gpx.droppedNoTime > 0) '${gpx.droppedNoTime} ${gpx.droppedNoTime == 1 ? 'point' : 'points'} without a time left out',
   ];
-  return ImportFile(name: name, notes: notes, recordings: recordings, days: days);
+  return ImportFile(name: name, notes: notes, recordings: recordings, days: days, utcOffset: gpx.utcOffset);
 }
 
 /// Decide, for every day of every file, whether it can be stored: against
@@ -264,7 +355,7 @@ Future<void> planImport(
     if (file.isRejected) continue;
     final parts = <int, List<List<TrackPoint>>>{};
     for (final r in file.recordings) {
-      splitByDay(r).forEach((day, pts) => (parts[day] ??= []).add(pts));
+      splitByDay(r, utcOffset: file.utcOffset).forEach((day, pts) => (parts[day] ??= []).add(pts));
     }
     for (final d in file.days) {
       final onDay = stored[d.day] ??= List.of(await storedOn(d.day));
@@ -273,10 +364,16 @@ Future<void> planImport(
           : importDayStatus(day: d.day, parts: parts[d.day] ?? const [], stored: onDay, activeStarts: activeStarts);
       d.clash = null;
       if (d.status == ImportDayStatus.alreadyStored) {
-        for (final s in onDay) {
-          if (d.firstTime <= s.lastTime && s.firstTime <= d.lastTime) {
-            d.clash = s;
-            break;
+        final stretches = parts[d.day] ?? const <List<TrackPoint>>[];
+        outer:
+        for (final pts in stretches) {
+          if (pts.isEmpty) continue;
+          final first = pts.first.t, last = pts.last.t;
+          for (final s in onDay) {
+            if (first <= s.lastTime && s.firstTime <= last) {
+              d.clash = s;
+              break outer;
+            }
           }
         }
       } else if (d.status == ImportDayStatus.ok) {

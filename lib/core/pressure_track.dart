@@ -41,8 +41,7 @@ class PressureTrack {
     if (!hPa.isFinite || hPa < minHpa || hPa > maxHpa) return;
     if (_times.isNotEmpty && arrivalMs < _times.last) {
       // The phone's clock was set back: what is stored no longer lines up.
-      _times.clear();
-      _values.clear();
+      clear();
     }
     _times.add(arrivalMs);
     _values.add(hPa);
@@ -61,7 +60,7 @@ class PressureTrack {
   double pressureFor({required int fixT, required int arrivalMs}) {
     final lag = arrivalMs - fixT;
     if (arrivalMs - _lagWindowStart > _lagWindowMs || arrivalMs < _lagWindowStart) {
-      _lagBefore = _lagSecond ?? _lagLowest;
+      _lagBefore = _windowLag;
       _lagLowest = null;
       _lagSecond = null;
       _lagWindowStart = arrivalMs;
@@ -78,15 +77,24 @@ class PressureTrack {
     } else if (second == null || lag < second) {
       _lagSecond = lag;
     }
-    final now = _lagSecond ?? _lagLowest!;
+    final now = _windowLag!;
     final before = _lagBefore;
-    // Until one window has passed there is nothing to compare with, and the
-    // smallest has to do: a late batch right at the start must not pass for
-    // prompt delivery.
-    final usual = before == null ? _lagLowest! : (before < now ? before : now);
+    final usual = before == null || now < before ? now : before;
     // How much later than usual this fix arrived is how old it really is.
     final late = lag > usual ? lag - usual : 0;
     return _nearest(arrivalMs - late);
+  }
+
+  int? get _windowLag {
+    final lowest = _lagLowest;
+    final second = _lagSecond;
+    if (lowest == null || second == null) return lowest;
+    if (_lagBefore != null) return second;
+    // On startup the second sample may come from a delayed batch. Keep the
+    // best delivery lag unless it is a lone future fix and the next best lag
+    // is substantially closer to the phone's clock.
+    if (lowest < 0 && lowest.abs() - second.abs() > maxAgeMs) return second;
+    return lowest;
   }
 
   double _nearest(int t) {

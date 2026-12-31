@@ -18,6 +18,7 @@ void main() {
     final port = ReceivePort();
     final built = Completer<void>();
     void listener() {
+      // Capture an unsendable ReceivePort so the listener forces isolate-safety checks.
       port.hashCode;
       if (!built.isCompleted) built.complete();
     }
@@ -25,6 +26,7 @@ void main() {
     routes.addListener(listener);
     addTearDown(() {
       routes.removeListener(listener);
+      routes.dispose();
       port.close();
     });
     final sw = Stopwatch()..start();

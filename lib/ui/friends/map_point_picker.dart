@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/friends/models.dart';
 import '../../core/friends/whereabouts.dart';
 import '../../core/motion_classifier.dart';
+import '../../services/app.dart';
 import '../app_scope.dart';
 import '../ski_map.dart';
 import '../theme.dart';
@@ -14,6 +15,17 @@ import '../widgets.dart';
 import 'distance.dart';
 import 'friend_map_layers.dart';
 import 'friend_view.dart';
+
+/// My position when it is recent enough to use as "where I am now":
+/// while recording, or within the last 15 minutes otherwise.
+MyPosition? freshMyPosition(App app) {
+  final fix = app.tracking.lastFix;
+  final at = app.tracking.lastFixAt;
+  if (fix != null && (app.tracking.isRecording || (at != null && DateTime.now().difference(at).inMinutes < 15))) {
+    return MyPosition(fix.lat, fix.lon, fix.alt);
+  }
+  return null;
+}
 
 /// A point chosen on the map, with the lift or piste it is on when the piste
 /// map knows one.
@@ -67,11 +79,11 @@ class MapPointPickerScreen extends StatefulWidget {
 class _MapPointPickerScreenState extends State<MapPointPickerScreen> with AppState<MapPointPickerScreen> {
   final _controller = MapController();
   StreamSubscription<MapEvent>? _events;
-  late LatLng _centre = widget.initial;
+  late final ValueNotifier<LatLng> _centre = ValueNotifier(widget.initial);
 
   /// Where the looked-at place is on screen; null until the map has moved
   /// (it starts in the middle).
-  Offset? _pinAt;
+  final ValueNotifier<Offset?> _pinAt = ValueNotifier(null);
 
   /// The card at the bottom, measured so the map keeps its attribution line
   /// above it instead of under it.
@@ -90,10 +102,8 @@ class _MapPointPickerScreenState extends State<MapPointPickerScreen> with AppSta
     super.initState();
     _events = _controller.mapEventStream.listen((e) {
       if (!mounted) return;
-      setState(() {
-        _centre = e.camera.center;
-        if (!_picking) _pinAt = e.camera.latLngToScreenOffset(widget.initial);
-      });
+      _centre.value = e.camera.center;
+      if (!_picking) _pinAt.value = e.camera.latLngToScreenOffset(widget.initial);
     });
     // The embedded map opens zoomed out for an overview; a meeting place
     // needs a closer look. The controller is usable once the map is laid out.
@@ -105,22 +115,16 @@ class _MapPointPickerScreenState extends State<MapPointPickerScreen> with AppSta
   @override
   void dispose() {
     _events?.cancel();
+    _centre.dispose();
+    _pinAt.dispose();
     _controller.dispose();
     super.dispose();
   }
 
-  MyPosition? get _me {
-    final fix = app.tracking.lastFix;
-    return fix == null ? null : MyPosition(fix.lat, fix.lon, fix.alt);
-  }
+  MyPosition? get _me => freshMyPosition(app);
 
-  @override
-  Widget build(BuildContext context) {
-    final engine = app.friends.engine;
-    final myId = engine.credentials?.memberId;
-    final me = _me;
+  Widget _buildCardContent(LatLng target, MyPosition? me) {
     final index = app.pistes.index;
-    final target = _picking ? _centre : widget.initial;
     final where = index == null
         ? null
         : describeWhereabouts(index, lat: target.latitude, lon: target.longitude, activity: Activity.idle, pisteRangeM: 80);
@@ -131,6 +135,42 @@ class _MapPointPickerScreenState extends State<MapPointPickerScreen> with AppSta
     final headline = _picking
         ? (where == null ? 'Move the map under the pin' : where.kind == WhereKind.piste ? 'On ${where.text}' : 'At ${where.text}')
         : (widget.caption ?? 'Meet-up point');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(headline, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.heading),
+        ),
+        if (rel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xxs),
+            child: Text(
+              rel.distanceM < 15 ? 'Where you are' : '${rel.away} ${rel.compassWord} of you',
+              style: AppType.mono,
+            ),
+          ),
+        if (_picking) ...[
+          const SizedBox(height: Space.md),
+          PrimaryButton(
+            label: widget.confirmLabel!,
+            icon: Icons.flag_rounded,
+            color: meetupColor,
+            size: ButtonSize.glove,
+            onPressed: () =>
+                Navigator.pop(context, PickedPoint(target.latitude, target.longitude, where)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final engine = app.friends.engine;
+    final myId = engine.credentials?.memberId;
+    final me = _me;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _measureCard();
@@ -156,29 +196,32 @@ class _MapPointPickerScreenState extends State<MapPointPickerScreen> with AppSta
           if (_picking)
             const IgnorePointer(child: Center(child: _CentrePin()))
           else
-            LayoutBuilder(builder: (context, box) {
-              final at = _pinAt ?? Offset(box.maxWidth / 2, box.maxHeight / 2);
-              return IgnorePointer(
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: at.dx - MeetupPin.width / 2,
-                      top: at.dy - MeetupPin.height,
-                      width: MeetupPin.width,
-                      height: MeetupPin.height,
-                      child: MeetupPin(
-                        meetup: MeetPoint(
-                          lat: widget.initial.latitude,
-                          lon: widget.initial.longitude,
-                          label: widget.caption,
-                          expiresAt: 0,
+            ValueListenableBuilder<Offset?>(
+              valueListenable: _pinAt,
+              builder: (context, pinAt, _) => LayoutBuilder(builder: (context, box) {
+                final at = pinAt ?? Offset(box.maxWidth / 2, box.maxHeight / 2);
+                return IgnorePointer(
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: at.dx - MeetupPin.width / 2,
+                        top: at.dy - MeetupPin.height,
+                        width: MeetupPin.width,
+                        height: MeetupPin.height,
+                        child: MeetupPin(
+                          meetup: MeetPoint(
+                            lat: widget.initial.latitude,
+                            lon: widget.initial.longitude,
+                            label: widget.caption,
+                            expiresAt: 0,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+                    ],
+                  ),
+                );
+              }),
+            ),
           SafeArea(
             child: Align(
               alignment: Alignment.topLeft,
@@ -220,35 +263,12 @@ class _MapPointPickerScreenState extends State<MapPointPickerScreen> with AppSta
                 child: GlassPanel(
                   tint: meetupColor,
                   padding: const EdgeInsets.fromLTRB(14, Space.md, 14, 14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(headline, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.heading),
-                      ),
-                      if (rel != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: Space.xxs),
-                          child: Text(
-                            rel.distanceM < 15 ? 'Where you are' : '${rel.away} ${rel.compassWord} of you',
-                            style: AppType.mono,
-                          ),
-                        ),
-                      if (_picking) ...[
-                        const SizedBox(height: Space.md),
-                        PrimaryButton(
-                          label: widget.confirmLabel!,
-                          icon: Icons.flag_rounded,
-                          color: meetupColor,
-                          size: ButtonSize.glove,
-                          onPressed: () =>
-                              Navigator.pop(context, PickedPoint(_centre.latitude, _centre.longitude, where)),
-                        ),
-                      ],
-                    ],
-                  ),
+                  child: _picking
+                      ? ValueListenableBuilder<LatLng>(
+                          valueListenable: _centre,
+                          builder: (context, centre, _) => _buildCardContent(centre, me),
+                        )
+                      : _buildCardContent(widget.initial, me),
                 ),
               ),
             ),

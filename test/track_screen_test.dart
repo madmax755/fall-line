@@ -731,6 +731,7 @@ void main() {
       final gondola = gondolaSections();
       app.app.pistes.index = PisteIndex(gondola.ways);
       useMiles = true;
+      addTearDown(() => useMiles = false);
       setRecording(app, gondola.live, activity: Activity.lift, speed: 5);
       await settle(tester);
       useMiles = false;

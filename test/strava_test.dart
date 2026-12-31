@@ -113,12 +113,13 @@ Future<AppSettings> _settings([Map<String, Object> prefs = const {}]) async {
   return s;
 }
 
-String _stored({int expiresAt = 4102444800, String scope = 'activity:write'}) => jsonEncode({
+String _stored({int expiresAt = 4102444800, String scope = 'activity:write', String? serverUrl = _server}) => jsonEncode({
       'access_token': 'acc-1',
       'refresh_token': 'ref-1',
       'expires_at': expiresAt,
       'athlete': {'id': 77, 'firstname': 'Max K'},
       'scope': scope,
+      'serverUrl': ?serverUrl,
     });
 
 void main() {
@@ -214,6 +215,15 @@ void main() {
       expect(settings.stravaAccount, isNull);
       expect(jsonDecode(fake.to('/strava/revoke').single.body), {'token': 'ref-1'});
     });
+
+    test('disconnecting a legacy account sends nothing to the configured server', () async {
+      final fake = FakeStrava();
+      final settings = await _settings({'strava.account': _stored(serverUrl: null)});
+      final s = StravaService(settings, api: StravaApi(client: fake.client), launch: (_) async => true);
+      await s.disconnect();
+      expect(settings.stravaAccount, isNull);
+      expect(fake.requests, isEmpty);
+    });
   });
 
   group('uploading', () {
@@ -275,6 +285,16 @@ void main() {
       expect(s.account!.refreshToken, 'ref-2', reason: 'the old refresh token stops working');
       expect(s.account!.athleteName, 'Max K', reason: 'a refresh does not name the athlete');
       expect(settings.stravaAccount, contains('acc-2'));
+    });
+
+    test('an expired legacy connection must be connected again', () async {
+      final fake = FakeStrava();
+      final settings = await _settings({'strava.account': _stored(expiresAt: 0, serverUrl: null)});
+      final s = StravaService(settings, api: StravaApi(client: fake.client), launch: (_) async => true);
+
+      await expectLater(send(s), throwsA(isA<StravaException>().having((e) => e.reconnect, 'reconnect', isTrue)));
+      expect(settings.stravaAccount, isNull);
+      expect(fake.requests, isEmpty);
     });
 
     test('a token Strava turns down is renewed once and the upload tried again', () async {

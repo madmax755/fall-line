@@ -180,8 +180,8 @@ class OfflineRegions extends ChangeNotifier {
     required this.settings,
     required this.dir,
   }) {
-    downloader.addListener(notifyListeners);
-    pistes.addListener(notifyListeners);
+    downloader.addListener(_notifyIfAlive);
+    pistes.addListener(_notifyIfAlive);
   }
 
   static final Expando<OfflineRegions> _instances = Expando();
@@ -204,6 +204,7 @@ class OfflineRegions extends ChangeNotifier {
   /// (kept for another region, or fetched while browsing) are not it.
   bool _legacyDismissed = false;
   Future<void>? _loading;
+  final Set<String> _deleting = {};
   bool _cancelled = false;
   bool _disposed = false;
 
@@ -398,7 +399,9 @@ class OfflineRegions extends ChangeNotifier {
   /// Fetch whatever [region] still lacks.
   Future<OfflineRegion?> resume(OfflineRegion region) async {
     await load();
-    if (_disposed || isDownloading || downloader.isRunning || region.isLegacy) return null;
+    if (_disposed || isDownloading || downloader.isRunning || region.isLegacy || _deleting.contains(region.id)) {
+      return null;
+    }
     return _run(region);
   }
 
@@ -429,22 +432,32 @@ class OfflineRegions extends ChangeNotifier {
 
     // Done only with at least one way in hand, never on an empty answer.
     bool pistesOk = hasPistes();
+    bool noPistes = false;
     try {
       if (!pistesOk) {
         phase = 'Pistes and lifts';
-        notifyListeners();
+        _notifyIfAlive();
         try {
           await pistes.downloadRegion(region.id, region.bounds);
           pistesOk = hasPistes();
         } on NoPistesFound {
+          noPistes = true;
           lastError = 'No pistes or lifts were found in this area.';
         } catch (e) {
           lastError = 'Piste and lift data could not be fetched (${_plain(e)}).';
         }
       }
+      // Nothing to ski here: skip downloading megabytes of map tiles.
+      if (noPistes) {
+        final done = region.copyWith(complete: false);
+        final i = _saved.indexWhere((r) => r.id == region.id);
+        if (i >= 0 && !_deleting.contains(region.id)) _saved[i] = done;
+        await _save();
+        return done;
+      }
       if (!_cancelled) {
         phase = 'Map tiles';
-        notifyListeners();
+        _notifyIfAlive();
       }
       // A stop while the pistes were still being saved must carry into the tile phase.
       DownloadProgress? pr;
@@ -468,7 +481,7 @@ class OfflineRegions extends ChangeNotifier {
       }
       final done = region.copyWith(complete: pistesOk && tilesOk);
       final i = _saved.indexWhere((r) => r.id == region.id);
-      if (i >= 0) _saved[i] = done;
+      if (i >= 0 && !_deleting.contains(region.id)) _saved[i] = done;
       await _save();
       return done;
     } finally {
@@ -479,34 +492,42 @@ class OfflineRegions extends ChangeNotifier {
   }
 
   Future<void> rename(OfflineRegion region, String name) async {
+    if (_deleting.contains(region.id)) return;
     final i = _saved.indexWhere((r) => r.id == region.id);
     if (i < 0 || name.trim().isEmpty) return;
-    _saved[i] = region.copyWith(name: name.trim());
+    _saved[i] = _saved[i].copyWith(name: name.trim());
     await _save();
     _notifyIfAlive();
   }
 
   /// Remove [region]: its piste data and every tile no other region needs.
   Future<void> delete(OfflineRegion region) async {
-    if (activeId == region.id) return;
-    final others = [
-      for (final r in regions)
-        if (r.id != region.id) r.tiles(),
-    ];
-    for (final e in region.tiles().entries) {
-      final keep = <TileId>{
-        for (final o in others) ...?o[e.key],
-      };
-      await store.deleteTiles(e.key, e.value.where((t) => !keep.contains(t)));
+    if (activeId == region.id || _deleting.contains(region.id)) return;
+    _deleting.add(region.id);
+    try {
+      final others = [
+        for (final r in regions)
+          if (r.id != region.id) r.tiles(),
+      ];
+      // Remove from memory before awaiting tile deletion so concurrent reads
+      // and downloads do not race with this region being deleted.
+      _saved.removeWhere((r) => r.id == region.id);
+      if (region.isLegacy) {
+        _legacyTiles = false;
+        _legacyDismissed = true;
+      }
+      for (final e in region.tiles().entries) {
+        final keep = <TileId>{
+          for (final o in others) ...?o[e.key],
+        };
+        await store.deleteTiles(e.key, e.value.where((t) => !keep.contains(t)));
+      }
+      await pistes.removeRegion(region.id);
+      await _save();
+      _notifyIfAlive();
+    } finally {
+      _deleting.remove(region.id);
     }
-    _saved.removeWhere((r) => r.id == region.id);
-    if (region.isLegacy) {
-      _legacyTiles = false;
-      _legacyDismissed = true;
-    }
-    await pistes.removeRegion(region.id);
-    await _save();
-    _notifyIfAlive();
   }
 
   static String _plain(Object e) {
@@ -523,8 +544,8 @@ class OfflineRegions extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     if (isDownloading) cancel();
-    downloader.removeListener(notifyListeners);
-    pistes.removeListener(notifyListeners);
+    downloader.removeListener(_notifyIfAlive);
+    pistes.removeListener(_notifyIfAlive);
     super.dispose();
   }
 }

@@ -191,8 +191,8 @@ the same key.
    that the saved area lists pistes and lifts.
 6. After an update, run **Settings → Export all days** once and keep the zip somewhere else. Unless
    you are signed in to an account (see [Accounts and backup](#accounts-and-backup)) it is the only
-   copy of your days outside the phone (Android's cloud backup stops working once the app's data
-   passes 25 MB, about a week of skiing).
+   copy of your days outside the phone (offline map tiles are excluded from Android cloud backup,
+   so only recorded days and settings count toward its 25 MB limit).
 
 Do a 20-minute test walk with the screen off before relying on it for a ski day.
 
@@ -290,9 +290,10 @@ so it is checked on every test run.
 - **Signing in:** an email address and a six-digit code sent to it. No password. The address is
   used only to send the codes.
 - **What is sent:** while you are signed in, each finished ski day: the full GPS track of the day
-  (positions, times, altitude, speed, accuracy, and barometer and heart-rate readings where
-  recorded), gzip-compressed, one file per calendar day. Nothing else: no settings, piste ratings,
-  saved places or maps.
+  (positions, times, altitude, speed, accuracy, and barometer readings where recorded),
+  gzip-compressed, one file per calendar day. Heart rate is not included in the backup; it leaves
+  the phone only inside a day you upload to Strava yourself. Nothing else: no settings, piste
+  ratings, saved places or maps.
 - **What the server keeps:** the email address, when the account was made and last seen, a hashed
   session token per signed-in phone with an optional device label, and the day files. A sign-in
   code lives in memory for 10 minutes and is never written to disk. Sessions unused for 400 days
@@ -311,7 +312,7 @@ lib/core/        pure Dart, unit tested: classifier, lift lines, stats, season, 
                  piste data and matching, tile maths, geoid, weather, friends (API client,
                  persistent queue, sync engine, whereabouts, leaderboard, invites), account
                  (account/: sign-in and the backup of recorded days)
-lib/data/        SQLite (sqflite, schema v5) and settings (shared_preferences)
+lib/data/        SQLite (sqflite, schema v6) and settings (shared_preferences)
 lib/services/    recorder (GPS → SQLite → sharing), its Android service and the UI's link to it,
                  barometer, diagnostics log, export, friends, tile cache, offline regions,
                  piste data, weather, the lift warnings' notifications, the account and its

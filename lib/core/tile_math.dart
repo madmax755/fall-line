@@ -78,9 +78,9 @@ int lonToTileX(double lon, int z) {
 }
 
 int latToTileY(double lat, int z) {
+  if (!lat.isFinite) return 0;
   final n = 1 << z;
-  final r = lat * math.pi / 180.0;
-  final y = (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n;
+  final y = mercatorY(lat) * n;
   return y.floor().clamp(0, n - 1);
 }
 

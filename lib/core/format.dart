@@ -56,6 +56,7 @@ String formatRunTimeSpoken(int ms) {
 /// [format] is given the size of the difference.
 String formatSigned(num v, String Function(double) format) {
   final text = format(v.abs().toDouble());
+  if (!v.isFinite || text == '0' || double.tryParse(text.replaceAll(',', '')) == 0) return text;
   return v > 0 ? '+$text' : v < 0 ? '−$text' : text;
 }
 

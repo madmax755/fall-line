@@ -69,6 +69,7 @@ class PluginHealthBackend implements HealthBackend {
   Future<bool> available() async {
     if (!Platform.isAndroid && !Platform.isIOS) return false;
     await _ready();
+    if (!Platform.isAndroid) return true;
     return _health.isHealthConnectAvailable();
   }
 
@@ -142,8 +143,10 @@ class HealthService extends ChangeNotifier {
 
   final Map<int, HeartSeries> _days = {};
   final Map<int, DateTime> _fetchedAt = {};
-  final Set<int> _loading = {};
+  final Map<int, Future<void>> _loading = {};
   Map<String, int>? _written;
+  Future<void> _workoutLock = Future.value();
+  static int _tmpSeq = 0;
 
   /// Why the last attempt did not work, in words for the settings screen.
   String? problem;
@@ -164,11 +167,12 @@ class HealthService extends ChangeNotifier {
       }
       final ok = await backend.requestAccess();
       // iOS never says no here when the user declines; a refusal means this
-      // copy of the app was signed without Health access (a sideloaded build).
+      // device does not support HealthKit or this build was signed without
+      // Health access (a sideloaded build).
       problem = ok
           ? null
           : Platform.isIOS
-              ? 'Apple Health is not available in this copy of the app. A sideloaded build is signed without Health access; a TestFlight or App Store build has it.'
+              ? 'Apple Health is not available on this device or in this copy of the app. Sideloaded builds are signed without Health access; a TestFlight or App Store build has it.'
               : 'Access was not given. You can allow it in the health app\'s settings.';
       notifyListeners();
       return ok;
@@ -184,8 +188,23 @@ class HealthService extends ChangeNotifier {
   HeartSeries dayOf(int day) {
     if (!_enabled) return HeartSeries.empty;
     final have = _days[day];
-    if (_due(day)) unawaited(_load(day));
+    if (_due(day)) unawaited(loadDay(day));
     return have ?? HeartSeries.empty;
+  }
+
+  /// Loads cached samples and refreshes them when due, completing after the
+  /// in-flight read or cache write. Concurrent callers share the same load.
+  Future<void> loadDay(int day) async {
+    if (!_enabled) return;
+    final pending = _loading[day];
+    if (pending != null) return pending;
+    if (!_due(day)) return;
+    final load = _loading[day] = _load(day);
+    try {
+      await load;
+    } finally {
+      _loading.remove(day);
+    }
   }
 
   /// The heart rate at [timeMs], if that day is loaded.
@@ -197,61 +216,55 @@ class HealthService extends ChangeNotifier {
   static int _dayOf(int ms) => dayKey(DateTime.fromMillisecondsSinceEpoch(ms));
 
   bool _due(int day) {
-    if (_loading.contains(day)) return false;
-    final last = _fetchedAt[day];
-    if (last == null) return true;
-    final end = dayFromKey(day).add(const Duration(days: 1));
-    if (last.isAfter(end.add(settledAfter))) return false;
-    return _now().difference(last) >= minRefetch;
+    if (_loading.containsKey(day)) return false;
+    return _dueAfterCache(day, dayFromKey(day).add(const Duration(days: 1)));
   }
 
   Future<void> _load(int day) async {
-    _loading.add(day);
-    try {
-      final start = dayFromKey(day), end = start.add(const Duration(days: 1));
-      if (!_days.containsKey(day)) {
-        // What we kept from last time shows first.
-        try {
-          final f = _dayFile(day);
-          if (f.existsSync()) {
-            final j = jsonDecode(await f.readAsString());
-            if (j is Map) {
-              _days[day] = HeartSeries.fromJson(j['series']);
-              final at = j['fetchedAt'];
-              if (at is num) _fetchedAt[day] = DateTime.fromMillisecondsSinceEpoch(at.toInt());
-              notifyListeners();
-              if (!_dueAfterCache(day, end)) return;
-            }
-          }
-        } catch (_) {
-          // A damaged file: ask again.
-        }
-      }
-      final now = _now();
-      final List<(int, num)> samples;
+    final start = dayFromKey(day), end = start.add(const Duration(days: 1));
+    if (!_days.containsKey(day)) {
+      // What we kept from last time shows first.
       try {
-        samples = await backend.heartRate(start, end.isAfter(now) ? now : end);
-      } catch (_) {
-        // No access (or none yet): keep what we have, try again later.
-        _fetchedAt[day] = now;
-        return;
-      }
-      final series = HeartSeries.of(samples);
-      _fetchedAt[day] = now;
-      // A later answer with less in it (access taken away) does not wipe a day.
-      if (series.length >= (_days[day]?.length ?? 0)) {
-        _days[day] = series;
-        notifyListeners();
-        try {
-          _heartDir.createSync(recursive: true);
-          await _dayFile(day)
-              .writeAsString(jsonEncode({'fetchedAt': now.millisecondsSinceEpoch, 'series': series.toJson()}));
-        } catch (_) {
-          // In memory for now.
+        final f = _dayFile(day);
+        if (f.existsSync()) {
+          final j = jsonDecode(await f.readAsString());
+          if (j is Map) {
+            _days[day] = HeartSeries.fromJson(j['series']);
+            final at = j['fetchedAt'];
+            if (at is num) _fetchedAt[day] = DateTime.fromMillisecondsSinceEpoch(at.toInt());
+            notifyListeners();
+            if (!_dueAfterCache(day, end)) return;
+          }
         }
+      } catch (_) {
+        // A damaged file: ask again.
       }
-    } finally {
-      _loading.remove(day);
+    }
+    final now = _now();
+    final List<(int, num)> samples;
+    try {
+      samples = await backend.heartRate(start, end.isAfter(now) ? now : end);
+    } catch (_) {
+      // No access (or none yet): keep what we have, try again later.
+      _fetchedAt[day] = now;
+      return;
+    }
+    final series = HeartSeries.of(samples);
+    _fetchedAt[day] = now;
+    // A later answer with less in it (access taken away) does not wipe a day.
+    if (series.length >= (_days[day]?.length ?? 0)) {
+      _days[day] = series;
+      notifyListeners();
+    }
+    // Persist the refresh time with the retained samples, including when a
+    // settled day returned fewer samples than its cached answer.
+    try {
+      await _writeAtomic(
+        _dayFile(day),
+        jsonEncode({'fetchedAt': now.millisecondsSinceEpoch, 'series': _days[day]!.toJson()}),
+      );
+    } catch (_) {
+      // In memory for now.
     }
   }
 
@@ -263,12 +276,22 @@ class HealthService extends ChangeNotifier {
   }
 
   /// Hand finished recordings to the health store, each once (again only if
-  /// it has grown since). Returns how many were written.
-  Future<int> writeWorkouts(Iterable<SkiWorkout> workouts) async {
+  /// it has grown since). Serialized so concurrent calls cannot duplicate
+  /// workouts. Returns how many were written.
+  Future<int> writeWorkouts(Iterable<SkiWorkout> workouts) {
+    final list = workouts.toList();
+    final prev = _workoutLock;
+    final done = Completer<void>();
+    _workoutLock = done.future;
+    return prev.then((_) => _writeWorkoutsLocked(list)).whenComplete(done.complete);
+  }
+
+  Future<int> _writeWorkoutsLocked(List<SkiWorkout> workouts) async {
     if (!_enabled) return 0;
     final written = _written ??= await _readWritten();
     int count = 0;
     for (final w in workouts) {
+      if (!_enabled) break;
       if (w.endMs - w.startMs < 5 * 60 * 1000) continue; // a test start, not a ski day
       if ((written[w.id] ?? 0) >= w.endMs) continue;
       // Apple Health cannot replace a workout: there, only ever once.
@@ -280,15 +303,27 @@ class HealthService extends ChangeNotifier {
       }
       written[w.id] = w.endMs;
       count++;
-    }
-    if (count > 0) {
       try {
-        await _writtenFile.writeAsString(jsonEncode(written));
+        await _writeAtomic(_writtenFile, jsonEncode(written));
       } catch (_) {
         // Written again next time; Health Connect replaces by id.
       }
     }
     return count;
+  }
+
+  static Future<void> _writeAtomic(File file, String contents) async {
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.${++_tmpSeq}.tmp');
+    try {
+      await tmp.writeAsString(contents, flush: true);
+      await tmp.rename(file.path);
+    } catch (_) {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   Future<Map<String, int>> _readWritten() async {

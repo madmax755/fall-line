@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:skitracker/core/account/api.dart';
+import 'package:skitracker/core/account/day_file.dart';
 
 class FakeAnswer {
   final int status;
@@ -69,13 +70,7 @@ class FakeAccountServer {
   /// The days of the only account there is.
   Map<int, Uint8List> get onlyDays => days.values.single;
 
-  static String _sum(List<int> bytes) {
-    int h = 0x811c9dc5;
-    for (final b in bytes) {
-      h = ((h ^ b) * 0x01000193) & 0xffffffff;
-    }
-    return h.toRadixString(16).padLeft(8, '0') * 8;
-  }
+  static String _sum(List<int> bytes) => sha256Hex(bytes);
 
   FakeAnswer _json(int status, Object body) =>
       FakeAnswer(status, utf8.encode(jsonEncode(body)), const {'content-type': 'application/json; charset=utf-8'});
@@ -180,6 +175,7 @@ class FakeAccountServer {
           return FakeAnswer(200, file, {'content-type': 'application/gzip', 'x-content-sha256': _sum(file)});
         case 'DELETE':
           mine.remove(day);
+          stamps[id]?.remove(day);
           return _json(200, {'ok': true});
       }
     }

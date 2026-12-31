@@ -32,8 +32,12 @@ gives the same result as the full pass, with and without lift lines.
    (summed with a 3 m dead band so noise doesn't add up) over ≥ 100 m. So a run is "top of one
    lift to the bottom of the next", including cat tracks and short uphill bits.
 6. **Idle.** Inside a run, intervals where you were not moving (net displacement under 1 m/s over
-   a 30 s window: lunch, waiting, lift queue) count as idle rather than skiing, and altitude drift
-   during a stop is not counted as descent.
+   a 30 s window: lunch, waiting, short pauses) count as idle rather than skiing, and altitude
+   drift during a stop is not counted as descent. Stops short enough to be pauses on a run are
+   recorded as `pauseMs` on the run segment; time spent shuffling forward near the bottom of a
+   lift before boarding is emitted as `idle` and recorded as `queueMs` on the lift segment
+   (`analysisVersion` 7), with the remainder counted as breaks. Both `pauseMs` and `queueMs`
+   sit inside `DayStats.idleMs`.
 7. **Speed.** The receiver's Doppler speed (or, in an imported GPX, the speed the positions
    imply), each reading held between the two beside it and capped by what the positions around
    it say. The fastest second of a run stands if it is within 1.5 m/s of both its neighbours:
@@ -130,7 +134,9 @@ data is loaded, downloaded or removed, what is on screen is classified again. Th
 Android the foreground service, which writes the notification) reads the same files by itself
 when a recording starts or is continued. If there is nothing to read, or reading fails, it
 classifies without lines. `analysisVersion` went to 3 with this, so every stored day is
-recomputed once.
+recomputed once. For later rule changes (up to the current `analysisVersion = 9`: barometer
+fusion, stuck speeds, 3-fix speed smoothing, `pauseMs`/`queueMs`, slope speed, and downhill
+aerialway rides), see `lib/core/analysis_version.dart`.
 
 ## Checking a recording
 
@@ -220,10 +226,11 @@ on the second day) is gondola descent that used to be counted as skiing.
 - **Mapped lifts under 150 m** (most magic carpets) are not found by their line.
 - **An unmapped lift that leads straight onto a mapped one** on the same line can be merged with
   it and take its name.
-- **Queues.** Shuffling forward in a queue is neither lift nor idle; with lines a lift starts
-  where the rider starts moving along the line, so a few lifts start one to four minutes later
-  than before and the run before them ends that much later (its moving time and vertical are
-  unchanged).
+- **Queues.** Shuffling forward near the bottom of a lift (`_queueStart` / `_addQueue`) is
+  counted as `idle` time and recorded as `queueMs` on the lift segment (`analysisVersion` 7),
+  not as lift riding or skiing. With lines a lift starts where the rider starts moving along the
+  line, so a few lifts start one to four minutes later than before and the run before them ends
+  that much later (its moving time and vertical are unchanged).
 - **Garbage positions** are only bounded, not removed: a burst of jumping positions longer than
   a minute, or one where the altitude jumps along with the position, still produces a high speed
   (one test day reads 151 km/h instead of 252), and its bogus vertical stays in the totals.

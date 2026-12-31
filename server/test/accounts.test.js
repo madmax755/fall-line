@@ -983,7 +983,7 @@ test('smtp: STARTTLS on a submission port, with AUTH PLAIN', async (t) => {
   const smtp = await fakeSmtp({ mode: 'starttls', ...CERT, auth: { user: 'mailer', pass: 'p4ss word' } });
   t.after(() => smtp.close());
   await current.smtpSend({
-    ...MAIL, host: 'localhost', port: smtp.port, user: 'mailer', pass: 'p4ss word', tls: { ca: CERT.cert },
+    ...MAIL, host: '127.0.0.1', port: smtp.port, user: 'mailer', pass: 'p4ss word', tls: { ca: CERT.cert },
     text: 'Your code is\n\n    123456\n.\n..two dots\nlast line',
   });
   assert.equal(smtp.mails.length, 1);
@@ -1013,7 +1013,7 @@ test('smtp: TLS from the first byte, AUTH LOGIN where that is all there is, and 
   const smtp = await fakeSmtp({ mode: 'tls', ...CERT, auth: { user: 'mailer', pass: 'secret' }, loginOnly: true });
   t.after(() => smtp.close());
   await current.smtpSend({
-    ...MAIL, host: 'localhost', port: smtp.port, secure: 'tls', user: 'mailer', pass: 'secret', tls: { ca: CERT.cert },
+    ...MAIL, host: '127.0.0.1', port: smtp.port, secure: 'tls', user: 'mailer', pass: 'secret', tls: { ca: CERT.cert },
     from: 'codes@fallline.example', subject: 'Ton code : 123456 – à bientôt sur les pistes enneigées de la vallée', text: 'Voilà : 123456\n',
   });
   const mail = smtp.mails[0];
@@ -1058,7 +1058,7 @@ test('smtp: failures are errors that name the step and never the password', asyn
   const untrusted = await fakeSmtp({ mode: 'starttls', ...CERT, auth: { user: 'mailer', pass: 'hunter2' } });
   t.after(() => untrusted.close());
   await assert.rejects(
-    current.smtpSend({ ...MAIL, host: 'localhost', port: untrusted.port, user: 'mailer', pass: 'hunter2' }),
+    current.smtpSend({ ...MAIL, host: '127.0.0.1', port: untrusted.port, user: 'mailer', pass: 'hunter2' }),
     (e) => /^smtp: /.test(e.message) && /self.signed/i.test(e.message) && !e.message.includes('hunter2'),
   );
   assert.equal(untrusted.mails.length, 0);
@@ -1066,7 +1066,7 @@ test('smtp: failures are errors that name the step and never the password', asyn
 
   // The wrong password.
   await assert.rejects(
-    current.smtpSend({ ...MAIL, host: 'localhost', port: untrusted.port, user: 'mailer', pass: 'hunter3', tls: { ca: CERT.cert } }),
+    current.smtpSend({ ...MAIL, host: '127.0.0.1', port: untrusted.port, user: 'mailer', pass: 'hunter3', tls: { ca: CERT.cert } }),
     (e) => /^smtp: AUTH answered 535/.test(e.message) && !e.message.includes('hunter3')
       && !e.message.includes(Buffer.from('\u0000mailer\u0000hunter3').toString('base64')),
   );
@@ -1106,7 +1106,7 @@ test('smtp: the server mails its sign-in codes through it', async (t) => {
   t.after(() => smtp.close());
   const logs = [];
   const accountMail = current.smtpMailer({
-    host: 'localhost', port: smtp.port, user: 'mailer', pass: 'secret', from: 'Fall Line <codes@fallline.example>', tls: { ca: CERT.cert },
+    host: '127.0.0.1', port: smtp.port, user: 'mailer', pass: 'secret', from: 'Fall Line <codes@fallline.example>', tls: { ca: CERT.cert },
   });
   const ctx = await startApp({ accountMail, log: (m) => logs.push(m) });
   t.after(() => ctx.app.stop());

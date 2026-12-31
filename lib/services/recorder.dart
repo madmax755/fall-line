@@ -63,11 +63,16 @@ class RawFix {
 
 /// [fixes] without those closer than [metres] to the one passed on before
 /// them: a receiver reports every second, standing or not, and a recording
-/// is made of the fixes that got somewhere.
+/// is made of the fixes that got somewhere. Invalid, non-finite, inaccurate,
+/// or out-of-order fixes are passed through (never stored as `last`) so the
+/// recorder still sees and counts them.
 Stream<RawFix> afterMoving(Stream<RawFix> fixes, double metres) {
   RawFix? last;
   return fixes.where((f) {
+    if (!f.lat.isFinite || !f.lon.isFinite || !f.alt.isFinite) return true;
+    if (!f.accuracy.isFinite || f.accuracy < 0 || f.accuracy > Recorder.maxAccuracyM) return true;
     final from = last;
+    if (from != null && f.t < from.t) return true;
     if (from != null && haversine(from.lat, from.lon, f.lat, f.lon) < metres) return false;
     last = f;
     return true;
@@ -143,6 +148,9 @@ class Recorder {
   /// Fixes with a worse reported accuracy are not stored.
   static const double maxAccuracyM = 40;
 
+  /// A recording older than this is not resumed automatically after a restart.
+  static const Duration resumeWindow = Duration(hours: 6);
+
   /// A pause between two stored fixes longer than this goes into the
   /// diagnostics log.
   static const int gapLogMs = 60000;
@@ -167,6 +175,7 @@ class Recorder {
   /// recording (a step in altitude would look like a climb or a drop), chosen
   /// at its first fix.
   double? _altOffset;
+  double _lastAcceptedPressure = -1;
 
   // For the diagnostics log: totals of this recorder, and what happened since
   // the last stored fix (to explain a gap when the next one is stored).
@@ -257,6 +266,7 @@ class Recorder {
     final sid = active?.id ?? await db.createSession(DateTime.now().millisecondsSinceEpoch);
     _sessionId = sid;
     _altOffset = null;
+    _lastAcceptedPressure = -1;
     if (active != null) {
       // Resuming: what was already recorded stays part of this recording.
       final existing = await db.pointsForSession(sid);
@@ -322,11 +332,12 @@ class Recorder {
     try {
       // Skips what it cannot read, and decodes off this isolate.
       await pistes.load();
+      final index = pistes.index;
+      return index == null ? null : LiftLines(index.ways);
     } finally {
       pistes.client.close();
+      pistes.dispose();
     }
-    final index = pistes.index;
-    return index == null ? null : LiftLines(index.ways);
   }
 
   Future<void> _setUpSharing({required bool fresh}) async {
@@ -422,31 +433,38 @@ class Recorder {
     _lastFixAccuracy = f.accuracy;
     final speed = (f.speed.isFinite && f.speed >= 0) ? f.speed : -1.0;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final accurate = f.accuracy <= maxAccuracyM;
+    final accurate = f.accuracy.isFinite && f.accuracy >= 0 && f.accuracy <= maxAccuracyM;
     final inOrder = f.t > _lastStoredT;
-    // A fix replayed from long ago (cached by the OS) must not enter the track.
+    // A fix replayed from long ago (cached by the OS) or stamped far in the
+    // future (clock skew / step-back) must not enter the track or poison
+    // _lastStoredT.
     final recent = now - f.t <= 120000;
-    final accepted = accurate && inOrder && recent;
-    // The correction is fixed for the whole recording, so it is only taken
-    // from a position we trust: never from a stale or wild first fix.
-    final altOffset = accepted ? (_altOffset ??= _chooseAltOffset(f.lat, f.lon)) : (_altOffset ?? settings.geoidOffsetM);
-    final pt = TrackPoint(
-      t: f.t,
-      lat: f.lat,
-      lon: f.lon,
-      alt: f.alt - altOffset,
-      speed: speed,
-      accuracy: f.accuracy,
-      heading: (f.heading.isFinite && f.heading >= 0 && speed > 0.5) ? f.heading : -1,
-      pressure: _pressureFor(f.t),
-    );
+    final notFuture = f.t - now <= 120000;
+    final accepted = accurate && inOrder && recent && notFuture;
+    final heading = (f.heading.isFinite && f.heading >= 0 && speed > 0.5) ? f.heading : -1.0;
     if (!accepted) {
+      // Do not call _pressureFor on rejected fixes: stale or future fixes
+      // would corrupt PressureTrack's lag estimate.
+      final pt = TrackPoint(
+        t: f.t,
+        lat: f.lat,
+        lon: f.lon,
+        alt: f.alt - (_altOffset ?? settings.geoidOffsetM),
+        speed: speed,
+        accuracy: f.accuracy,
+        heading: heading,
+        pressure: _lastAcceptedPressure,
+      );
       _reject((r) {
         if (!accurate) {
           r.inaccurate++;
-          if (f.accuracy.isFinite && (r.bestAccuracy < 0 || f.accuracy < r.bestAccuracy)) r.bestAccuracy = f.accuracy;
+          if (f.accuracy.isFinite && f.accuracy >= 0 && (r.bestAccuracy < 0 || f.accuracy < r.bestAccuracy)) {
+            r.bestAccuracy = f.accuracy;
+          }
         } else if (!recent) {
           r.stale++;
+        } else if (!notFuture) {
+          r.future++;
         } else {
           r.outOfOrder++;
         }
@@ -454,26 +472,48 @@ class Recorder {
       emit(FixReceived(pt, stored: false, count: _stored));
       return;
     }
+    // The correction is fixed for the whole recording, so it is only taken
+    // from a position we trust: never from a stale, future, or wild first fix.
+    final altOffset = _altOffset ??= _chooseAltOffset(f.lat, f.lon);
+    final pressure = _pressureFor(f.t);
+    _lastAcceptedPressure = pressure;
+    final pt = TrackPoint(
+      t: f.t,
+      lat: f.lat,
+      lon: f.lon,
+      alt: f.alt - altOffset,
+      speed: speed,
+      accuracy: f.accuracy,
+      heading: heading,
+      pressure: pressure,
+    );
     _lastStoredT = pt.t;
     final sid = _sessionId;
+    void onStored() {
+      if (_sessionId != sid) return;
+      _stored++;
+      _lastStoredAt = DateTime.now();
+      try {
+        _noteStored(pt);
+      } catch (_) {
+        // Bookkeeping for the diagnostics log only: never worth a fix.
+      }
+      analyzer.add(pt);
+      if (_running) emit(FixReceived(pt, stored: true, count: _stored));
+    }
     if (sid != null) {
-      // Persist first, without waiting: sqflite queues the write natively.
-      db.insertPoint(sid, pt).catchError((Object e) {
+      // Persist first: sqflite queues the write natively. Advance _stored and
+      // emit stored:true only after the row is actually in SQLite so a failed
+      // write never desyncs the UI count into a permanent catch-up loop.
+      unawaited(db.insertPoint(sid, pt).then((_) => onStored(), onError: (Object e) {
         dbErrors++;
-        emit(RecorderProblem('Storage problem: $dbErrors points could not be saved'));
+        if (_running) emit(RecorderProblem('Storage problem: $dbErrors points could not be saved'));
         _log(DiagKind.dbError, 'A point could not be saved ($dbErrors so far): $e',
             atMostEvery: const Duration(minutes: 2));
-      });
+      }));
+    } else {
+      onStored();
     }
-    _stored++;
-    _lastStoredAt = DateTime.now();
-    try {
-      _noteStored(pt);
-    } catch (_) {
-      // Bookkeeping for the diagnostics log only: never worth a fix.
-    }
-    analyzer.add(pt);
-    emit(FixReceived(pt, stored: true, count: _stored));
 
     final engine = _sharer;
     if (engine != null && engine.shareDue) {
@@ -713,17 +753,19 @@ class Recorder {
 class _Rejects {
   int inaccurate = 0;
   int stale = 0;
+  int future = 0;
   int outOfOrder = 0;
   int invalid = 0;
 
   /// Best accuracy among the fixes rejected as too inaccurate (m), or -1.
   double bestAccuracy = -1;
 
-  int get total => inaccurate + stale + outOfOrder + invalid;
+  int get total => inaccurate + stale + future + outOfOrder + invalid;
 
   String describe() => [
         if (inaccurate > 0) '$inaccurate too inaccurate${bestAccuracy >= 0 ? ', best ${bestAccuracy.round()} m' : ''}',
         if (stale > 0) '$stale too old',
+        if (future > 0) '$future in the future',
         if (outOfOrder > 0) '$outOfOrder out of order',
         if (invalid > 0) '$invalid without a position',
       ].join('; ');

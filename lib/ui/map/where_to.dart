@@ -69,13 +69,17 @@ List<WhereToPlace> whereToPlaces(
 }) {
   final out = <WhereToPlace>[];
   double? from(Destination d) => me == null ? null : groundDistanceM(me.lat, me.lon, d.lat, d.lon);
+  final byName = <(MapWayKind, String), List<MapWay>>{};
+  for (final w in index.ways) {
+    if (w.pointCount < 2 || w.isArea) continue;
+    (byName[(w.kind, w.name.trim())] ??= []).add(w);
+  }
   for (final p in namedPlaces(index, me: me)) {
     // A lift is gone to at its bottom, a piste at its top: the same as from
     // its card. The way of that name nearest the place found stands for it.
     MapWay? nearest;
     var best = double.infinity;
-    for (final w in index.ways) {
-      if (w.kind != p.kind || w.name.trim() != p.name || w.pointCount < 2 || w.isArea) continue;
+    for (final w in byName[(p.kind, p.name)] ?? const <MapWay>[]) {
       final d = _near(w, p.lat, p.lon);
       if (d < best) {
         best = d;

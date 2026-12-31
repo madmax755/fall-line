@@ -73,15 +73,12 @@ class LiftSpeedLearner {
     if (book.pending.isEmpty && !due) return;
     _busy = true;
     try {
-      if (book.pending.isNotEmpty) {
-        final sent = book.pending;
-        for (int i = 0; i < sent.length; i += 50) {
-          await lifts.postLiftSpeeds(c, sent.sublist(i, i + 50 > sent.length ? sent.length : i + 50));
-        }
-        await _set(book.copy(pending: [
-          for (final r in book.pending)
-            if (!sent.contains(r)) r,
-        ]));
+      while (book.pending.isNotEmpty) {
+        final end = book.pending.length > 50 ? 50 : book.pending.length;
+        final chunk = book.pending.sublist(0, end);
+        await lifts.postLiftSpeeds(c, chunk);
+        final drop = chunk.length <= book.pending.length ? chunk.length : book.pending.length;
+        await _set(book.copy(pending: book.pending.sublist(drop)));
       }
       final got = await lifts.getLiftSpeeds(c, since: book.since);
       await _set(book.copy(shared: {...book.shared, ...got.lifts}, since: got.serverTime, fetchedAt: now));

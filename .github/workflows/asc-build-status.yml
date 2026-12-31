@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tool
+          persist-credentials: false
 
       - name: Query App Store Connect
         env:
@@ -40,9 +41,26 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          if [[ ! "$WAIT_MINUTES" =~ ^[0-9]+$ ]] || (( 10#$WAIT_MINUTES > 45 )); then
+            echo "::error::wait_minutes must be an integer between 0 and 45."
+            exit 1
+          fi
           key_id="$(printf '%s' "$APP_STORE_CONNECT_KEY_ID" | tr -d '[:space:]')"
+          if [[ ! "$key_id" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::APP_STORE_CONNECT_KEY_ID must be alphanumeric."
+            exit 1
+          fi
           export KEY_PATH="$RUNNER_TEMP/AuthKey_${key_id}.p8"
-          trap 'rm -f "$KEY_PATH"' EXIT
+          trap 'rm -f "$KEY_PATH"' EXIT TERM INT
           printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEY_PATH"
-          export WAIT_SECONDS="$((WAIT_MINUTES * 60))"
+          chmod 600 "$KEY_PATH"
+          if ! grep -q -- '-----BEGIN PRIVATE KEY-----' "$KEY_PATH"; then
+            echo "::error::APP_STORE_CONNECT_API_KEY_BASE64 does not decode to a .p8 private key."
+            exit 1
+          fi
+          export WAIT_SECONDS="$((10#$WAIT_MINUTES * 60))"
           python3 tool/asc_dist_signing.py build-status
+
+      - name: Remove App Store Connect API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

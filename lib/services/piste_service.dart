@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -80,6 +81,13 @@ class PisteService extends ChangeNotifier {
 
   /// Replaceable in tests.
   http.Client client;
+  final bool _ownsClient;
+
+  /// Hard caps on streamed HTTP response bodies to prevent memory exhaustion.
+  static const int maxTileResponseBytes = 32 * 1024 * 1024;
+  static const int maxOverpassResponseBytes = 64 * 1024 * 1024;
+
+  static int _tmpSeq = 0;
 
   /// The friend server's address (as `AppSettings.serverUrl`), read each
   /// time; null or empty: no piste tiles, the app keeps to Overpass.
@@ -89,6 +97,7 @@ class PisteService extends ChangeNotifier {
 
   PisteService(this.dir, {http.Client? client, this.serverUrl, DateTime Function()? now})
       : client = client ?? http.Client(),
+        _ownsClient = client == null,
         _now = now ?? DateTime.now;
 
   PisteIndex? index;
@@ -125,8 +134,15 @@ class PisteService extends ChangeNotifier {
   String? _lackingServer;
   DateTime? _lackingUntil;
 
+  /// Regions currently being downloaded or removed (skipped by [fetchMissingPlaces]).
+  final Set<String> _activeRegions = {};
+
   bool _disposed = false;
   List<MapPlace>? _placesCache;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
 
   /// Every place of every region and tile (one per name and kind within 150 m).
   List<MapPlace> get places {
@@ -300,6 +316,16 @@ class PisteService extends ChangeNotifier {
 
   // ---- Server tiles --------------------------------------------------------
 
+  static bool _isAllowedHttpUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https') return uri.host.isNotEmpty;
+    if (scheme == 'http') {
+      final h = uri.host.toLowerCase();
+      return h == '127.0.0.1' || h == 'localhost' || h == '::1';
+    }
+    return false;
+  }
+
   /// The friend server's address without a trailing slash, or null when
   /// there is none to ask (none set, or it said it has no piste tiles).
   String? _serverBase() {
@@ -307,7 +333,7 @@ class PisteService extends ChangeNotifier {
     if (raw == null || raw.isEmpty) return null;
     final base = raw.replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.tryParse(base);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return null;
+    if (uri == null || !_isAllowedHttpUri(uri)) return null;
     if (_lackingServer == base && _lackingUntil != null && _now().isBefore(_lackingUntil!)) return null;
     return base;
   }
@@ -389,29 +415,75 @@ class PisteService extends ChangeNotifier {
       await Future.wait(waiting);
       return;
     }
-    notifyListeners(); // pending
+    _notify(); // pending
     await Future.wait(waiting);
     for (final t in mine) {
       _inFlight.remove(t);
     }
     if (_disposed) return;
     if (got.isEmpty) {
-      notifyListeners();
+      _notify();
       return;
     }
     _tiles.addAll(got);
     _rebuild();
   }
 
+  Future<({int statusCode, Map<String, String> headers, Uint8List bodyBytes})> _sendBounded(
+    http.BaseRequest req, {
+    required Duration timeout,
+    required int maxBytes,
+  }) async {
+    final streamed = await client.send(req).timeout(timeout);
+    if (streamed.contentLength != null && streamed.contentLength! > maxBytes) {
+      final sub = streamed.stream.listen((_) {});
+      await sub.cancel();
+      throw HttpException('Response too large (${streamed.contentLength} bytes)', uri: req.url);
+    }
+    final builder = BytesBuilder(copy: false);
+    int total = 0;
+    final completer = Completer<void>();
+    late final StreamSubscription<List<int>> sub;
+    sub = streamed.stream.listen(
+      (chunk) {
+        total += chunk.length;
+        if (total > maxBytes) {
+          unawaited(sub.cancel());
+          if (!completer.isCompleted) {
+            completer.completeError(HttpException('Response exceeded $maxBytes bytes', uri: req.url));
+          }
+          return;
+        }
+        builder.add(chunk);
+      },
+      onError: (Object e, StackTrace st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      },
+      onDone: () {
+        if (!completer.isCompleted) completer.complete();
+      },
+      cancelOnError: true,
+    );
+    try {
+      await completer.future.timeout(timeout);
+    } catch (_) {
+      await sub.cancel();
+      rethrow;
+    }
+    return (statusCode: streamed.statusCode, headers: streamed.headers, bodyBytes: builder.takeBytes());
+  }
+
   /// One tile: the tile to hold now, or null (nothing new, or not now).
   Future<_Tile?> _fetchTile(TileId t, String base) async {
     final held = _tiles[t];
     try {
-      final res = await client.get(Uri.parse('$base/api/pistes/${t.z}/${t.x}/${t.y}'), headers: {
-        'User-Agent': tileUserAgent,
-        'Accept': 'application/json',
-        if (held?.etag != null) 'If-None-Match': held!.etag!,
-      }).timeout(const Duration(seconds: 30));
+      final req = http.Request('GET', Uri.parse('$base/api/pistes/${t.z}/${t.x}/${t.y}'))
+        ..headers.addAll({
+          'User-Agent': tileUserAgent,
+          'Accept': 'application/json',
+          if (held?.etag != null) 'If-None-Match': held!.etag!,
+        });
+      final res = await _sendBounded(req, timeout: const Duration(seconds: 30), maxBytes: maxTileResponseBytes);
       switch (res.statusCode) {
         case 200:
           final body = utf8.decode(res.bodyBytes, allowMalformed: true);
@@ -462,7 +534,7 @@ class PisteService extends ChangeNotifier {
       if (_disposed) return;
       final base = _serverBase();
       if (base == null || !_wanted.contains(t)) {
-        notifyListeners(); // no longer pending
+        _notify(); // no longer pending
         return;
       }
       unawaited(_fetchTiles([t], base));
@@ -522,6 +594,7 @@ class PisteService extends ChangeNotifier {
       t.cancel();
     }
     _retryTimers.clear();
+    if (_ownsClient) client.close();
     super.dispose();
   }
 
@@ -531,7 +604,8 @@ class PisteService extends ChangeNotifier {
   Future<void> download([GeoBounds bounds = threeValleysBounds]) async {
     if (busy) return;
     busy = true;
-    notifyListeners();
+    _activeRegions.add(legacyRegionId);
+    _notify();
     try {
       final encoded = await _fetch(bounds);
       final ways = decodeWays(encoded);
@@ -543,8 +617,9 @@ class PisteService extends ChangeNotifier {
       downloadedAt = DateTime.now();
       _rebuild(notify: false);
     } finally {
+      _activeRegions.remove(legacyRegionId);
       busy = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -554,8 +629,10 @@ class PisteService extends ChangeNotifier {
   /// nothing: recording "covered, and empty" would switch off both the offer
   /// to fetch the piste map and the raster overlay for that area.
   Future<({int pistes, int lifts, int bytes})> downloadRegion(String id, GeoBounds bounds) async {
+    if (busy) throw StateError('A piste download is already in progress');
     busy = true;
-    notifyListeners();
+    _activeRegions.add(id);
+    _notify();
     try {
       final encoded = await _fromServerTiles(bounds) ?? await _fetch(bounds);
       final ways = decodeWays(encoded);
@@ -570,23 +647,29 @@ class PisteService extends ChangeNotifier {
       final c = countsOf(id);
       return (pistes: c.pistes, lifts: c.lifts, bytes: body.length);
     } finally {
+      _activeRegions.remove(id);
       busy = false;
-      notifyListeners();
+      _notify();
     }
   }
 
   /// Forget a region's piste data ([legacyRegionId]: the old file).
   Future<void> removeRegion(String id) async {
+    _activeRegions.add(id);
     try {
-      await (id == legacyRegionId ? _file : _regionFile(id)).delete();
-    } on FileSystemException {
-      // Already gone.
+      try {
+        await (id == legacyRegionId ? _file : _regionFile(id)).delete();
+      } on FileSystemException {
+        // Already gone.
+      }
+      if (id == legacyRegionId) downloadedAt = null;
+      _regions.remove(id);
+      _coverage.remove(id);
+      _places.remove(id);
+      _rebuild();
+    } finally {
+      _activeRegions.remove(id);
     }
-    if (id == legacyRegionId) downloadedAt = null;
-    _regions.remove(id);
-    _coverage.remove(id);
-    _places.remove(id);
-    _rebuild();
   }
 
   /// Fetch the places of regions saved before places came with the pistes,
@@ -597,17 +680,21 @@ class PisteService extends ChangeNotifier {
     final ids = regionsWithoutPlaces.toList();
     if (ids.isEmpty) return true;
     placesBusy = true;
-    notifyListeners();
+    _notify();
     var ok = true;
     try {
       for (final id in ids) {
+        if (_disposed) break;
+        if (_activeRegions.contains(id)) continue;
         final b = _coverage[id];
         if (b == null) continue;
         try {
           final body = await _overpass(
               placesQuery(south: b.south, west: b.west, north: b.north, east: b.east), const Duration(seconds: 60));
           final found = await _placesOffThread(body);
+          if (_disposed || _activeRegions.contains(id) || !_regions.containsKey(id)) continue;
           final file = id == legacyRegionId ? _file : _regionFile(id);
+          if (!await file.exists()) continue;
           final stored = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
           stored['places'] = [for (final p in found) p.toJson()];
           await _write(file, jsonEncode(stored));
@@ -619,7 +706,7 @@ class PisteService extends ChangeNotifier {
       }
     } finally {
       placesBusy = false;
-      notifyListeners();
+      _notify();
     }
     return ok;
   }
@@ -652,8 +739,10 @@ class PisteService extends ChangeNotifier {
     Object? lastError;
     for (final url in overpassEndpoints) {
       try {
-        final res = await client
-            .post(Uri.parse(url), headers: {'User-Agent': tileUserAgent}, body: {'data': query}).timeout(timeout);
+        final req = http.Request('POST', Uri.parse(url))
+          ..headers['User-Agent'] = tileUserAgent
+          ..bodyFields = {'data': query};
+        final res = await _sendBounded(req, timeout: timeout, maxBytes: maxOverpassResponseBytes);
         if (res.statusCode != 200) throw HttpException('Overpass answered HTTP ${res.statusCode}');
         // Bodies are UTF-8 whatever the header says (piste names have accents).
         final body = utf8.decode(res.bodyBytes, allowMalformed: true);
@@ -669,24 +758,70 @@ class PisteService extends ChangeNotifier {
     throw lastError ?? const HttpException('No Overpass server answered');
   }
 
+  /// True when the text after a JSON string value sits at the root object
+  /// level (not inside an array like `"elements"` or a nested tag object).
+  static bool _isTopLevelTail(String body, int start) {
+    bool inString = false;
+    bool escaped = false;
+    int bracketDepth = 0;
+    int braceDepth = 0;
+    for (int i = start; i < body.length; i++) {
+      final c = body.codeUnitAt(i);
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c == 0x5C) {
+          escaped = true;
+        } else if (c == 0x22) {
+          inString = false;
+        }
+        continue;
+      }
+      if (c == 0x22) {
+        inString = true;
+      } else if (c == 0x5B) {
+        bracketDepth++;
+      } else if (c == 0x5D) {
+        if (--bracketDepth < 0) return false;
+      } else if (c == 0x7B) {
+        braceDepth++;
+      } else if (c == 0x7D) {
+        if (--braceDepth < -1) return false;
+      }
+    }
+    return bracketDepth == 0 && braceDepth == -1;
+  }
+
   /// The server's own account of a query it did not finish (it still answers
   /// 200, with whatever it had, usually nothing), or null for a clean answer.
   @visibleForTesting
   static String? overpassFailure(String body) {
-    // "remark" follows the elements; a tag of that name inside them is not it.
-    final tail = body.substring(body.lastIndexOf(']') + 1);
-    final m = RegExp(r'"remark"\s*:\s*"((?:[^"\\]|\\.)*)"').firstMatch(tail);
-    if (m == null) return null;
-    final remark = m.group(1)!;
-    final lower = remark.toLowerCase();
-    return lower.contains('error') || lower.contains('timed out') || lower.contains('out of memory') ? remark : null;
+    // Scan remark candidates from the end so a ']' inside the remark value
+    // does not hide it, while still ignoring "remark" tags inside elements.
+    final re = RegExp(r'"remark"\s*:\s*"((?:[^"\\]|\\.)*)"');
+    final matches = re.allMatches(body).toList();
+    for (int i = matches.length - 1; i >= 0; i--) {
+      final m = matches[i];
+      if (!_isTopLevelTail(body, m.end)) continue;
+      final remark = m.group(1)!;
+      final lower = remark.toLowerCase();
+      return lower.contains('error') || lower.contains('timed out') || lower.contains('out of memory') ? remark : null;
+    }
+    return null;
   }
 
   static Future<void> _write(File file, String body) async {
     await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.part');
-    await tmp.writeAsString(body, flush: true);
-    await tmp.rename(file.path);
+    final tmp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.${++_tmpSeq}.part');
+    try {
+      await tmp.writeAsString(body, flush: true);
+      await tmp.rename(file.path);
+    } catch (_) {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   /// One index over every region and server tile; a way two of them share

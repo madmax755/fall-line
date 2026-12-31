@@ -155,8 +155,8 @@ class _HistoryScreenState extends State<HistoryScreen> with AppState<HistoryScre
         // Asked for the list again meanwhile: read it, then carry on.
         if (_loadAgain) return;
       }
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Please close and reopen the app, or try again.');
     }
   }
 

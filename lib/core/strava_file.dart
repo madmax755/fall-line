@@ -136,6 +136,7 @@ const int stravaHeartReachMs = 2 * 60 * 1000;
     b.writeln('    <trkseg>');
     for (int i = 0; i < t.points.length; i++) {
       final p = t.points[i];
+      if (!p.lat.isFinite || !p.lon.isFinite) continue;
       final alt = t.altitude[i];
       b.write('      <trkpt lat="${p.lat.toStringAsFixed(7)}" lon="${p.lon.toStringAsFixed(7)}">');
       if (alt.isFinite) b.write('<ele>${alt.toStringAsFixed(1)}</ele>');

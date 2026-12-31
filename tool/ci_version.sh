@@ -19,7 +19,7 @@ if [[ -n "$tag" ]]; then
   fi
   version="${version#v}"
 else
-  version="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' pubspec.yaml)"
+  version="$(sed -n 's/^version:[[:space:]]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' pubspec.yaml | head -1)"
   if [[ -z "$version" ]]; then
     echo "::error::Could not read X.Y.Z from the version: line in pubspec.yaml." >&2
     exit 1

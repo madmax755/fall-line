@@ -7,11 +7,27 @@
 # (192.168.0.151). The build runs on CT 110.
 
 # Machine-local settings (e.g. SKI_TILES_PURGE_SSH on CT 110), kept out of the
-# repo: plain VAR=value lines. Optional.
+# repo: plain VAR=value lines, mode 0600 root:root. Optional.
 SKI_TILES_ENV="${SKI_TILES_ENV:-/etc/ski-tiles.env}"
-if [[ -r "$SKI_TILES_ENV" ]]; then
-  # shellcheck source=/dev/null
-  source "$SKI_TILES_ENV"
+if [[ -e "$SKI_TILES_ENV" ]]; then
+  if [[ -L "$SKI_TILES_ENV" || ! -f "$SKI_TILES_ENV" ]]; then
+    echo "ERROR: $SKI_TILES_ENV must be a regular file (not a symlink)" >&2
+    exit 1
+  fi
+  env_owner="$(stat -c '%u' "$SKI_TILES_ENV")"
+  env_mode="$(stat -c '%a' "$SKI_TILES_ENV")"
+  if [[ $EUID -eq 0 && "$env_owner" != "0" ]]; then
+    echo "ERROR: $SKI_TILES_ENV must be owned by root (found uid $env_owner)" >&2
+    exit 1
+  fi
+  if (( (8#$env_mode & 022) != 0 )); then
+    echo "ERROR: $SKI_TILES_ENV must not be group/world-writable (mode $env_mode)" >&2
+    exit 1
+  fi
+  if [[ -r "$SKI_TILES_ENV" ]]; then
+    # shellcheck source=/dev/null
+    source "$SKI_TILES_ENV"
+  fi
 fi
 
 # Everything the tile service owns on the renderer's machine. On CT 110 this

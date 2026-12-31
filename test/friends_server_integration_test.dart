@@ -65,7 +65,9 @@ class Server {
     });
     try {
       dataDir.deleteSync(recursive: true);
-    } catch (_) {}
+    } on FileSystemException catch (e) {
+      stderr.writeln('Could not remove temp server dir ${dataDir.path}: $e');
+    }
   }
 }
 
@@ -89,14 +91,17 @@ void main() {
   late Directory dir;
   late RecordingClient wire;
   late HttpFriendsApi api;
+  late DateTime baseTime;
   late DateTime clock; // the phones' clock, moved by hand so nothing has to wait
+  late int today;
   Server? server;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('ski-integration-queue-');
     wire = RecordingClient();
     api = HttpFriendsApi(client: wire);
-    clock = DateTime.now();
+    baseTime = clock = DateTime.now();
+    today = dayKey(baseTime);
   });
 
   tearDown(() async {
@@ -109,6 +114,7 @@ void main() {
   int n = 0;
   Future<FriendSyncEngine> engineFor(GroupCredentials c, {bool recorder = false}) async {
     final e = FriendSyncEngine(api: api, queue: PositionQueue(File('${dir.path}/q${n++}.json')), now: () => clock);
+    addTearDown(e.dispose);
     await e.init(c);
     if (recorder) {
       // As the Recorder sets its engine up.
@@ -120,11 +126,9 @@ void main() {
     return e;
   }
 
-  final today = dayKey(DateTime.now());
-
   /// Three fixes down a piste, 20 s apart on the phone's clock.
   Future<void> skiABit(FriendSyncEngine recorder, {int from = 0}) async {
-    final t0 = DateTime.now().millisecondsSinceEpoch - 10000;
+    final t0 = baseTime.millisecondsSinceEpoch - 10000;
     for (int i = from; i < from + 3; i++) {
       clock = clock.add(const Duration(seconds: 20));
       await recorder.onPosition(SharedPosition(
@@ -174,7 +178,7 @@ void main() {
     expect(friend.stats!.runs, 4);
 
     // Max sets a meet-up point; it is on his screen at once and on Sam's at his next poll.
-    final when = DateTime.now().add(const Duration(minutes: 45));
+    final when = baseTime.add(const Duration(minutes: 45));
     await maxView.setMeetup(lat: 45.2936, lon: 6.5106, label: 'Masse 1 top', time: when);
     expect(maxView.meetup!.label, 'Masse 1 top');
     expect(maxView.meetup!.setByName, 'Max');

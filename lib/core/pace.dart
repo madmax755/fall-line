@@ -38,7 +38,9 @@ class PaceTally {
 
   List<num> toJson() => [metres.round(), ms, runs];
   static PaceTally? fromJson(Object? j) =>
-      j is List && j.length == 3 && j.every((v) => v is num) ? PaceTally((j[0] as num).toDouble(), (j[1] as num).toInt(), (j[2] as num).toInt()) : null;
+      j is List && j.length == 3 && j.every((v) => v is num && v.isFinite && v >= 0)
+          ? PaceTally((j[0] as num).toDouble(), (j[1] as num).toInt(), (j[2] as num).toInt())
+          : null;
 }
 
 /// [runs] added up by colour ([difficultyRank]; 0 for not known). Runs

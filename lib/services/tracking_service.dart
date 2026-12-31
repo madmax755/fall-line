@@ -70,7 +70,7 @@ class TrackingService extends ChangeNotifier {
   void _log(String kind, String message) => diagnostics?.log(kind, message);
 
   /// A recording older than this is not resumed after a restart.
-  static const Duration resumeWindow = Duration(hours: 6);
+  static const Duration resumeWindow = Recorder.resumeWindow;
 
   /// Live classification is refreshed at most this often.
   static const Duration analysisInterval = Duration(seconds: 3);
@@ -283,46 +283,51 @@ class TrackingService extends ChangeNotifier {
   /// Start a new recording. Returns null on success.
   Future<StartFailure?> start() async {
     final link = this.link;
-    if (_recording || link == null) return null;
-    final problem = await _permissionProblem(request: true);
-    if (problem != null) {
-      _log(DiagKind.request, 'START pressed, but recording cannot start: ${problem.name}');
-      return problem;
-    }
-    _log(DiagKind.request, 'START pressed');
-    resumedAfterRestart = false;
-    _serviceStartError = null;
-    for (final f in beforeStart) {
-      try {
-        await f();
-      } catch (e) {
-        // Never in the way of starting, but not lost either.
-        _log(DiagKind.error, 'Something to do before recording failed: $e');
+    if (_recording || _starting || link == null) return null;
+    _starting = true;
+    try {
+      final problem = await _permissionProblem(request: true);
+      if (problem != null) {
+        _log(DiagKind.request, 'START pressed, but recording cannot start: ${problem.name}');
+        return problem;
       }
-    }
-    final waiter = _startWaiter = Completer<int>();
-    final error = await link.start();
-    int? sid;
-    if (error == null) {
-      try {
-        sid = await waiter.future.timeout(const Duration(seconds: 15));
-      } on TimeoutException {
-        // The "started" message got lost; the database knows.
-        sid = (await db.activeSession())?.id;
+      _log(DiagKind.request, 'START pressed');
+      resumedAfterRestart = false;
+      _serviceStartError = null;
+      for (final f in beforeStart) {
+        try {
+          await f();
+        } catch (e) {
+          // Never in the way of starting, but not lost either.
+          _log(DiagKind.error, 'Something to do before recording failed: $e');
+        }
       }
+      final waiter = _startWaiter = Completer<int>();
+      final error = await link.start();
+      int? sid;
+      if (error == null) {
+        try {
+          sid = await waiter.future.timeout(const Duration(seconds: 15));
+        } on TimeoutException {
+          // The "started" message got lost; the database knows.
+          sid = (await db.activeSession())?.id;
+        }
+      }
+      _startWaiter = null;
+      if (sid == null) {
+        gpsProblem = error != null
+            ? 'Could not start recording: $error'
+            : _serviceStartError ?? 'The recording service did not start';
+        _log(DiagKind.error, 'Recording did not start: $gpsProblem');
+        await link.stop();
+        notifyListeners();
+        return StartFailure.serviceFailed;
+      }
+      if (!_recording || _sessionId != sid) await _attach(sid);
+      return null;
+    } finally {
+      _starting = false;
     }
-    _startWaiter = null;
-    if (sid == null) {
-      gpsProblem = error != null
-          ? 'Could not start recording: $error'
-          : _serviceStartError ?? 'The recording service did not start';
-      _log(DiagKind.error, 'Recording did not start: $gpsProblem');
-      await link.stop();
-      notifyListeners();
-      return StartFailure.serviceFailed;
-    }
-    if (!_recording || _sessionId != sid) await _attach(sid);
-    return null;
   }
 
   void _onEvent(RecorderEvent e) {
@@ -331,7 +336,8 @@ class TrackingService extends ChangeNotifier {
         lastFix = pt;
         lastFixAccuracy = pt.accuracy;
         lastFixAt = DateTime.now();
-        gpsProblem = null;
+        // A fix clears GPS errors, but never hides a storage failure.
+        if (gpsProblem != null && !gpsProblem!.startsWith('Storage problem:')) gpsProblem = null;
         if (_recording && stored) _onStored(pt, count);
         if (_uiVisible) notifyListeners();
       case RecordingStarted(sessionId: final sid):
@@ -409,8 +415,10 @@ class TrackingService extends ChangeNotifier {
     } finally {
       _catchingUp = false;
     }
-    _refreshLive();
-    notifyListeners();
+    if (_uiVisible) {
+      _refreshLive();
+      notifyListeners();
+    }
   }
 
   void _refreshLive() {
@@ -434,8 +442,29 @@ class TrackingService extends ChangeNotifier {
     final link = this.link;
     if (link != null && !_stopping && !await link.isRunning()) {
       // The recorder is gone although the recording was never stopped
-      // (the system killed the service): bring it back.
-      if ((await db.activeSession())?.id == _sessionId && _sessionId != null) {
+      // (the system killed the service): bring it back only if still fresh
+      // and permitted.
+      final active = await db.activeSession();
+      if (_stopping || !_recording) return;
+      if (active != null && active.id == _sessionId && _sessionId != null) {
+        final last = await db.lastPointTime(active.id) ?? active.startedAt;
+        final age = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(last));
+        String? obstacle;
+        if (age > resumeWindow) {
+          obstacle = 'too old to continue';
+        } else {
+          final problem = await _permissionProblem(request: false);
+          if (problem != null) obstacle = 'location not available (${problem.name})';
+        }
+        if (_stopping || !_recording) return;
+        if (obstacle != null) {
+          _log(DiagKind.request,
+              'App came to the front and found the recorder gone while recording #${active.id} is open; '
+              'closing it instead (last data ${formatSpan(age.inMilliseconds)} ago): $obstacle');
+          await db.endSession(active.id, last);
+          await _finishStopped();
+          return;
+        }
         final error = await link.start();
         _log(DiagKind.request,
             'App came to the front and found the recorder gone while recording #$_sessionId is open: '
@@ -562,5 +591,12 @@ class TrackingService extends ChangeNotifier {
     if (_recording) return;
     await _loadToday(excludeSession: null);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _uiTimer?.cancel();
+    _uiTimer = null;
+    super.dispose();
   }
 }

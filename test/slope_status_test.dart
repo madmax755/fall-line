@@ -176,7 +176,7 @@ void main() {
     test('status is keyed by name: Croisette is open, with its hours', () {
       final names = ways.whereType<Lift>().map((w) => w.name).toSet();
       final croisette = names.firstWhere((n) => slopeNameKey(n) == 'croisette', orElse: () => '');
-      if (croisette.isEmpty) return; // not in this extract
+      expect(croisette, isNotEmpty);
       final s = board.forWay(way(croisette, MapWayKind.lift))!;
       expect(s.state, SlopeState.open);
       expect(s.closes, '16:45');

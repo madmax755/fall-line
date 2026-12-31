@@ -669,8 +669,13 @@ test('lift speeds: rides are added per lift and read back as the median, by any 
 
   // No more than the newest 30 are kept for a lift.
   ctx.clock.now += 11 * MIN;
-  await add(a, Array.from({ length: 40 }, () => ({ id: 303, v: 6 })));
+  await add(a, Array.from({ length: 40 }, (_, i) => ({ id: 303, v: 6 + i / 100 })));
   assert.equal((await read(a)).json.lifts.find((l) => l[0] === 303)[2], 30);
+
+  const repeats = Array.from({ length: 40 }, () => ({ id: 404, v: 6 }));
+  assert.equal((await add(a, repeats)).json.accepted, 1);
+  assert.equal((await add(a, repeats)).json.accepted, 0);
+  assert.deepEqual((await read(a)).json.lifts.find((l) => l[0] === 404), [404, 6, 1]);
 
   assert.equal((await add(a, { id: 1, v: 3 })).status, 400);
   assert.equal((await ctx.call('GET', `/api/groups/${a.code}/liftspeeds`, { token: 'wrong' })).status, 403);

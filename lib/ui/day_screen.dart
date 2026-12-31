@@ -228,8 +228,8 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
         // iPad needs an anchor for the share popover.
         sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
       ));
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not share: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not share this day. Please try again.');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -247,8 +247,8 @@ class _DayScreenState extends State<DayScreen> with AppState<DayScreen> {
         bytes: utf8.encode(gpx),
       );
       if (mounted && uri != null) showSnack(context, 'Saved $_fileName');
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not save: $e');
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not save this day. Please try again.');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

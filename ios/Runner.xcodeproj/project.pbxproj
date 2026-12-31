@@ -19,6 +19,7 @@
 		5C1F7A022F0A000100A1B2C3 /* lift_minute.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5C1F7A012F0A000100A1B2C3 /* lift_minute.wav */; };
 		5C1F7A042F0A000100A1B2C3 /* lift_half_minute.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5C1F7A032F0A000100A1B2C3 /* lift_half_minute.wav */; };
 		5C1F7A062F0A000100A1B2C3 /* lift_silent.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5C1F7A052F0A000100A1B2C3 /* lift_silent.wav */; };
+		5C1F7A082F0A000100A1B2C3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5C1F7A072F0A000100A1B2C3 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,6 +66,7 @@
 		5C1F7A012F0A000100A1B2C3 /* lift_minute.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = lift_minute.wav; sourceTree = "<group>"; };
 		5C1F7A032F0A000100A1B2C3 /* lift_half_minute.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = lift_half_minute.wav; sourceTree = "<group>"; };
 		5C1F7A052F0A000100A1B2C3 /* lift_silent.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = lift_silent.wav; sourceTree = "<group>"; };
+		5C1F7A072F0A000100A1B2C3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -133,6 +135,7 @@
 				5C1F7A012F0A000100A1B2C3 /* lift_minute.wav */,
 				5C1F7A032F0A000100A1B2C3 /* lift_half_minute.wav */,
 				5C1F7A052F0A000100A1B2C3 /* lift_silent.wav */,
+				5C1F7A072F0A000100A1B2C3 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -241,6 +244,7 @@
 				5C1F7A022F0A000100A1B2C3 /* lift_minute.wav in Resources */,
 				5C1F7A042F0A000100A1B2C3 /* lift_half_minute.wav in Resources */,
 				5C1F7A062F0A000100A1B2C3 /* lift_silent.wav in Resources */,
+				5C1F7A082F0A000100A1B2C3 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

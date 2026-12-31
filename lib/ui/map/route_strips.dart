@@ -29,7 +29,8 @@ class GuidanceStrip extends StatelessWidget {
     final r = c.route, p = c.progress;
     if (!shows(c) || r == null || p == null) return const SizedBox.shrink();
     final words = guidanceWords(r, p, c.destination?.name ?? 'the end');
-    final color = stepColor(words.step);
+    final warning = c.closureWarning;
+    final color = warning == null ? stepColor(words.step) : AppColors.warning;
     final arrive = c.arriveAt;
     // On dark glass whatever the map style: the light violet.
     const route = AppColors.route;
@@ -43,9 +44,10 @@ class GuidanceStrip extends StatelessWidget {
       if (arrive != null) keepTogether('arrive ${DateFormat('HH:mm').format(arrive)}'),
       ?status,
     ].join(' · ');
+    final title = warning ?? words.now;
     return Semantics(
       button: true,
-      label: 'Directions to ${c.destination?.name}: ${words.now}. $line. Opens the map.',
+      label: warning == null ? 'Directions to ${c.destination?.name}: $title. $line. Opens the map.' : '$warning Opens the map.',
       excludeSemantics: true,
       child: GlassPanel(
         tint: route,
@@ -59,7 +61,7 @@ class GuidanceStrip extends StatelessWidget {
               height: 40,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               child: Icon(
-                stepIcon(words.step),
+                warning == null ? stepIcon(words.step) : Icons.warning_amber_rounded,
                 size: 23,
                 color: color.computeLuminance() > 0.45 ? AppColors.onBright : AppColors.text,
               ),
@@ -70,14 +72,16 @@ class GuidanceStrip extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    words.now,
+                    title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.body.copyWith(fontSize: 17, fontWeight: FontWeight.w800, height: 1.2),
                   ),
-                  const SizedBox(height: 2),
-                  Text(line, style: AppType.mono.copyWith(fontSize: 13, color: AppColors.textDim)),
-                  if (spare != null) ...[
+                  if (warning == null) ...[
+                    const SizedBox(height: 2),
+                    Text(line, style: AppType.mono.copyWith(fontSize: 13, color: AppColors.textDim)),
+                  ],
+                  if (warning == null && spare != null) ...[
                     const SizedBox(height: 2),
                     Text(spare.$2, style: AppType.body.copyWith(fontSize: 14, fontWeight: FontWeight.w700, color: spare.$3)),
                   ],

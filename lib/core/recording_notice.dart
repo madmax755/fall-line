@@ -95,18 +95,19 @@ RecordingNotice recordingNotice({
         title = 'On a lift';
       } else {
         final name = lift.name ?? 'Lift';
+        final end = lift.descends ? 'bottom' : 'top';
+        final way = lift.descends ? 'on the way down' : 'on the way up';
         final top = lift.arriveAt, mid = lift.midStationAt;
         if (lift.paused || top == null) {
-          title = '$name · ${lift.paused ? 'stopped' : 'on the way up'}';
+          title = '$name · ${lift.paused ? 'stopped' : way}';
         } else if (top <= nowMs + 15000) {
           atStation = true;
-          title = '$name · at the top';
+          title = '$name · at the $end';
         } else if (mid != null && mid > nowMs + 15000) {
-          title = '$name · mid ${_in(mid, nowMs)} · top ${_in(top, nowMs)}';
+          title = '$name · mid ${_in(mid, nowMs)} · $end ${_in(top, nowMs)}';
         } else {
-          title = '$name · top in ${_in(top, nowMs)}';
+          title = '$name · $end in ${_in(top, nowMs)}';
         }
-        if (lift.descends) title = title.replaceAll('top', 'bottom').replaceAll('on the way up', 'on the way down');
       }
     case Activity.skiing:
       title = runNumber == null ? 'Skiing' : 'Skiing · run $runNumber';

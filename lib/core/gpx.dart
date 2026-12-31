@@ -9,8 +9,11 @@ const String gpxCreator = 'Fall Line: Ski Tracker';
 /// hPa). Other tools ignore elements they do not know inside `<extensions>`.
 const String gpxExtensionNamespace = 'urn:skitracker:gpx:1';
 
-/// [s] as XML text or attribute value.
+final _illegalXmlChars = RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]');
+
+/// [s] as XML text or attribute value, stripping illegal XML 1.0 control chars.
 String xmlEscape(String s) => s
+    .replaceAll(_illegalXmlChars, '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
@@ -66,6 +69,7 @@ String buildGpx(List<GpxTrack> tracks, {String creator = gpxCreator, String? nam
           ..writeln('    </trkseg>')
           ..writeln('    <trkseg>');
       }
+      if (!p.lat.isFinite || !p.lon.isFinite) continue;
       b.write('      <trkpt lat="${p.lat.toStringAsFixed(7)}" lon="${p.lon.toStringAsFixed(7)}">');
       if (p.alt.isFinite) b.write('<ele>${p.alt.toStringAsFixed(1)}</ele>');
       b.write('<time>${p.time.toIso8601String()}</time>');

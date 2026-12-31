@@ -61,7 +61,6 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onColor = color == AppColors.stop ? AppColors.text : AppColors.onBright;
     return _ButtonBase(
       label: label,
       icon: icon,
@@ -71,7 +70,7 @@ class PrimaryButton extends StatelessWidget {
       busy: busy,
       semanticLabel: semanticLabel,
       fill: color,
-      foreground: onColor,
+      foreground: AppColors.onBright,
       border: null,
     );
   }
@@ -359,10 +358,43 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
     (widget.onAccessibleActivate ?? widget.onConfirmed)?.call();
   }
 
+  Widget _buildContent(BuildContext context, Color fg, {required bool filled}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 36, color: fg),
+                const SizedBox(width: 10),
+              ],
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.label, style: AppType.buttonGlove.copyWith(fontSize: 26, height: 1.05, letterSpacing: 3, color: fg)),
+                  const SizedBox(height: 2),
+                  AnimatedDefaultTextStyle(
+                    duration: Motion.of(context, Motion.fast),
+                    style: DefaultTextStyle.of(context).style.merge(AppType.monoLabel).copyWith(
+                          letterSpacing: 1.5,
+                          color: filled || _nudge ? fg : fg.withValues(alpha: 0.72),
+                        ),
+                    child: Text(widget.hint),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final color = widget.color;
     final radius = BorderRadius.circular(22);
+    final baseContent = _buildContent(context, AppColors.text, filled: false);
     return Semantics(
       container: true,
       button: true,
@@ -403,47 +435,20 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(widthFactor: v, heightFactor: 1, child: ColoredBox(color: color)),
-                        ),
                         child!,
+                        if (v > 0)
+                          ClipRect(
+                            clipper: _WidthFractionClipper(v),
+                            child: ColoredBox(
+                              color: color,
+                              child: _buildContent(context, AppColors.onBright, filled: true),
+                            ),
+                          ),
                       ],
                     ),
                   );
                 },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (widget.icon != null) ...[
-                          Icon(widget.icon, size: 36, color: AppColors.text),
-                          const SizedBox(width: 10),
-                        ],
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.label,
-                                style: AppType.buttonGlove.copyWith(fontSize: 26, height: 1.05, letterSpacing: 3, color: AppColors.text)),
-                            const SizedBox(height: 2),
-                            AnimatedDefaultTextStyle(
-                              duration: Motion.of(context, Motion.fast),
-                              style: DefaultTextStyle.of(context).style.merge(AppType.monoLabel).copyWith(
-                                    letterSpacing: 1.5,
-                                    color: _nudge ? AppColors.text : AppColors.text.withValues(alpha: 0.72),
-                                  ),
-                              child: Text(widget.hint),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                child: baseContent,
               ),
             ),
           ),
@@ -451,4 +456,15 @@ class _HoldButtonState extends State<HoldButton> with SingleTickerProviderStateM
       ),
     );
   }
+}
+
+class _WidthFractionClipper extends CustomClipper<Rect> {
+  final double fraction;
+  const _WidthFractionClipper(this.fraction);
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+
+  @override
+  bool shouldReclip(_WidthFractionClipper oldClipper) => oldClipper.fraction != fraction;
 }

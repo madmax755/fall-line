@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'day_file.dart' show sha256Hex;
 import 'models.dart';
 
 /// What the phone has stored, as far as the backup needs to know.
@@ -76,7 +77,11 @@ AccountSyncState settleLocal(AccountSyncState state, LocalDays local) {
     for (final e in state.tooLarge.entries)
       if (local.days[e.key] == e.value) e.key: e.value,
   };
-  return state.copyWith(uploaded: uploaded, deletes: deletes, tooLarge: tooLarge);
+  final unreadable = {
+    for (final e in state.unreadable.entries)
+      if (!local.days.containsKey(e.key) && e.value.isNotEmpty) e.key: e.value,
+  };
+  return state.copyWith(uploaded: uploaded, deletes: deletes, tooLarge: tooLarge, unreadable: unreadable);
 }
 
 /// Decide what to send, fetch and delete. [state] has been through
@@ -414,6 +419,7 @@ class AccountSyncEngine {
         await change((s) => s.copyWith(uploaded: {...s.uploaded, day: file.fingerprint}));
       }
 
+      var anyDeferred = false;
       for (int i = 0; i < plan.download.length; i++) {
         if (pause()) return result(SyncEnd.paused);
         final day = plan.download[i];
@@ -434,20 +440,34 @@ class AccountSyncEngine {
           continue;
         }
         if (pause()) return result(SyncEnd.paused);
+        final expectedHash = remote.days[day]!.sha256.trim().toLowerCase();
+        if (expectedHash.isNotEmpty && sha256Hex(bytes) != expectedHash) {
+          // Transient corrupt download or captive portal: retry later, never
+          // blacklist the server copy as unreadable.
+          const e = ApiException(502, 'checksum_mismatch', 'Downloaded day file failed verification');
+          _failed();
+          return result(SyncEnd.failed, e);
+        }
         final outcome = await phone.restoreDay(day, bytes);
         final print = outcome.fingerprint;
         if (print != null) {
           restored++;
           // As good as uploaded from here: it is what the server has.
           await change((s) => s.copyWith(uploaded: {...s.uploaded, day: print}));
-        } else if (!outcome.later) {
+        } else if (outcome.later) {
+          anyDeferred = true;
+        } else {
           refused.add(day);
-          await change((s) => s.copyWith(unreadable: {...s.unreadable, day: remote.days[day]!.sha256}));
+          if (expectedHash.isNotEmpty) {
+            await change((s) => s.copyWith(unreadable: {...s.unreadable, day: remote.days[day]!.sha256}));
+          }
         }
       }
       consecutiveFailures = 0;
       nextAttemptAt = null;
-      await change((s) => s.copyWith(lastBackupAt: _now().millisecondsSinceEpoch));
+      if (tooLarge.isEmpty && noRoom.isEmpty && refused.isEmpty && !anyDeferred) {
+        await change((s) => s.copyWith(lastBackupAt: _now().millisecondsSinceEpoch));
+      }
       return result(SyncEnd.done);
     } on ApiException catch (e) {
       _failed();

@@ -12,7 +12,7 @@ Overpass itself (see [Piste tiles](#piste-tiles-feature-pistes)).
 - State lives in memory with an atomic JSON snapshot (`DATA_DIR/state.json`, written every 30 s when
   something changed and on SIGTERM/SIGINT), so a restart does not drop groups.
 - Data is short-lived: latest position + a 15 min trail per member; positions older than 2 h are
-  dropped (and the member's day summary with them), a meet-up point goes after about 3 h, a quick
+  dropped (day summaries stay for 36 h), a meet-up point goes after about 3 h, a quick
   status after 30 min, members idle for 3 days are removed, groups with no writes for 14 days are
   removed.
 - Plain HTTPS JSON polling (no WebSockets) so it behaves on patchy mobile data.
@@ -43,8 +43,10 @@ Overpass itself (see [Piste tiles](#piste-tiles-feature-pistes)).
 
 Rate limits per client IP: 10 group creations / hour, 30 joins / 10 min, 60 invite page views /
 10 min, 60 failed auth attempts / 10 min (then all group requests from that IP get 429 until the
-window ends), 600 requests / min overall. Per member (so phones behind one chalet Wi-Fi do not share
-them): 20 meet-up changes / 10 min, 30 status changes / 10 min, 20 group renames / 10 min.
+window ends), 120 new piste tile requests / 10 min (max 20 queued per IP), 360 Strava POSTs /
+10 min (max 10 pending per IP), 600 requests / min overall. Per member (so phones behind one chalet
+Wi-Fi do not share them): 20 meet-up changes / 10 min, 30 status changes / 10 min, 20 group renames
+/ 10 min, 30 standalone stats updates / 10 min, 10 lift-speed posts / 10 min.
 For accounts: 10 sign-in codes / hour per client IP and 5 / hour per email address, 600 day uploads /
 10 min per account; wrong codes and unknown session tokens count as failed auth attempts.
 
@@ -83,7 +85,7 @@ Needs the group token.
 ```json
 {
   "serverTime": 1796470000000,
-  "features": ["trail", "stats", "meetup", "status", "invite", "groupname"],
+  "features": ["trail", "stats", "meetup", "status", "invite", "groupname", "statsalone", "liftspeeds", "pistes"],
   "group": {"code": "7KQ2-M4XD", "name": "Menuires crew"},
   "meetup": {"lat": 45.2936, "lon": 6.5106, "label": "Masse 1 top", "time": 1796472000000,
              "by": "0f9e8d7c6b5a", "byName": "Sam", "at": 1796469000000, "expiresAt": 1796479800000},
@@ -279,7 +281,7 @@ logged. Uploads go from the phone straight to Strava, not through here.
   no longer accepts it.
 - `POST /strava/revoke {"token"}` → `200 {"ok":true}` (Strava's `/oauth/revoke`, with the secret).
 
-60 of these POSTs per IP per 10 minutes.
+360 of these POSTs per IP per 10 minutes (max 10 pending connections per IP, 500 overall).
 
 To switch it on:
 
@@ -602,14 +604,19 @@ WantedBy=multi-user.target
 ```
 
 nginx for `falllineapp.co.uk` and `ski-tracker.maxkendall.com` (the same block in each vhost): requests are limited to 10 per second per client IP with a
-burst of 20, and bodies to 1 MB.
+burst of 20, and bodies to 1 MB. When proxied through Cloudflare, restore the visitor IP first
+(`set_real_ip_from <Cloudflare CIDR>` entries + `real_ip_header CF-Connecting-IP;`), otherwise all
+visitors behind a Cloudflare PoP share the per-IP rate-limit buckets.
 ```nginx
 # http block
-limit_req_zone $binary_remote_addr zone=skitracker:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=ski_tracker:10m rate=10r/s;
+# Cloudflare real-IP restoration (when proxied through Cloudflare):
+# real_ip_header CF-Connecting-IP;
+# set_real_ip_from <Cloudflare IPv4/IPv6 ranges>;
 
 # server block for falllineapp.co.uk, and the same in ski-tracker.maxkendall.com
 location / {
-    limit_req zone=skitracker burst=20 nodelay;
+    limit_req zone=ski_tracker burst=20 nodelay;
     limit_req_status 429;
     client_max_body_size 1m;
     proxy_pass http://127.0.0.1:3077;
@@ -728,7 +735,11 @@ How the service is hosted on server1, how to deploy it, and how GitHub Actions d
 ### Lift speeds (feature `liftspeeds`)
 
 How fast each lift runs, learned from recorded rides. Kept per lift (the OpenStreetMap way id of its
-line), not per member or group: the newest 30 measurements of every lift, in `state.json` under `lifts`.
+line), not per member or group: the newest 30 measurements of every lift (up to 50 000 lifts,
+180-day TTL and oldest-updated eviction when full), in `state.json` under `lifts`. Repeated
+identical `(lift, speed)` posts from the same member are deduplicated for 10 min, and once other
+members contribute to a lift a single member's share is capped so one caller cannot displace
+everyone else's samples. Medians are cached on write.
 
 `POST /api/groups/{code}/members/{id}/liftspeeds` (group token and member secret) with
 `{"rides":[{"id":123456,"v":4.85}]}`: up to 60 rides, `v` in m/s along the line while the lift ran
@@ -736,4 +747,4 @@ line), not per member or group: the newest 30 measurements of every lift, in `st
 
 `GET /api/groups/{code}/liftspeeds?since={serverTime}` (group token) answers
 `{"serverTime":...,"lifts":[[id, median m/s, measurements], ...]}`: every lift, or with `since` only
-those that got a measurement after that server time.
+those that got a measurement after that server time. Full snapshots are limited to 30 per minute per IP.

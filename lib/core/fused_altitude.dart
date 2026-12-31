@@ -72,13 +72,22 @@ class AltitudeFusion {
   /// The altitude of [p], which follows the fixes added before.
   double add(TrackPoint p) {
     final y = p.alt;
+    if (!y.isFinite) {
+      values.add(y);
+      return y;
+    }
     double out;
     if (!usable(p.pressure)) {
       out = _started ? y + _gap * math.exp(-math.max(0, p.t - _lastT - gapHoldMs) / gapFadeMs) : y;
-    } else if (!_started) {
+    } else if (!_started || _w <= 0) {
       _started = true;
       _x0 = standardHeight(p.pressure);
       _y0 = y;
+      _w = 0;
+      _sx = 0;
+      _sy = 0;
+      _sxx = 0;
+      _sxy = 0;
       _learn(0, 0, 1, _weight(p, 0));
       out = y;
     } else {
@@ -87,19 +96,32 @@ class AltitudeFusion {
       // Never to nothing: after a very long pause the old fit still stands
       // until the new fixes outweigh it.
       final fade = math.max(1e-9, math.exp(-math.max(0, dt) / timeConstantS));
-      _w *= fade;
-      _sx *= fade;
-      _sy *= fade;
-      _sxx *= fade;
-      _sxy *= fade;
-      final mx = _sx / _w, my = _sy / _w;
-      final cxx = math.max(0.0, _sxx / _w - mx * mx), cxy = _sxy / _w - mx * my;
-      const prior = priorSpreadM * priorSpreadM;
-      final k = ((cxy + prior) / (cxx + prior)).clamp(minScale, maxScale);
-      final fit = my + k * (x - mx);
-      final r = y - _y0 - fit;
-      _learn(x, y - _y0, math.min(dt, maxFixWeightS), _weight(p, r));
-      out = _y0 + fit;
+      final w = _w * fade;
+      if (w <= 0 || !w.isFinite) {
+        _x0 = standardHeight(p.pressure);
+        _y0 = y;
+        _w = 0;
+        _sx = 0;
+        _sy = 0;
+        _sxx = 0;
+        _sxy = 0;
+        _learn(0, 0, 1, _weight(p, 0));
+        out = y;
+      } else {
+        _w = w;
+        _sx *= fade;
+        _sy *= fade;
+        _sxx *= fade;
+        _sxy *= fade;
+        final mx = _sx / _w, my = _sy / _w;
+        final cxx = math.max(0.0, _sxx / _w - mx * mx), cxy = _sxy / _w - mx * my;
+        const prior = priorSpreadM * priorSpreadM;
+        final k = ((cxy + prior) / (cxx + prior)).clamp(minScale, maxScale);
+        final fit = my + k * (x - mx);
+        final r = y - _y0 - fit;
+        _learn(x, y - _y0, math.min(dt, maxFixWeightS), _weight(p, r));
+        out = _y0 + fit;
+      }
     }
     if (usable(p.pressure)) {
       _gap = out - y;
@@ -110,7 +132,9 @@ class AltitudeFusion {
   }
 
   void _learn(double x, double y, double seconds, double w) {
+    if (!w.isFinite || w <= 0) return;
     final ww = math.max(0.0, seconds) * w;
+    if (!ww.isFinite || ww <= 0) return;
     _w += ww;
     _sx += ww * x;
     _sy += ww * y;
@@ -121,6 +145,7 @@ class AltitudeFusion {
   /// Weight of a fix [r] metres off the fit: by its accuracy, then Huber.
   static double _weight(TrackPoint p, double r) {
     final acc = p.accuracy;
+    if (!acc.isFinite || !r.isFinite) return 0;
     final a = acc <= 10 ? 1.0 : 100 / (acc * acc);
     return r.abs() <= huberM ? a : a * huberM / r.abs();
   }

@@ -57,6 +57,7 @@ class ReviewPrompter {
   final AppSettings settings;
   final StoreReview store;
   final DateTime Function() _now;
+  bool _asking = false;
 
   ReviewPrompter(this.settings, {this.store = const InAppStoreReview(), DateTime Function()? now})
       : _now = now ?? DateTime.now;
@@ -65,6 +66,8 @@ class ReviewPrompter {
   /// Asks the store's prompt to show itself when the policy allows. Never
   /// throws; true when the store was asked.
   Future<bool> recordingFinished({required int runs}) async {
+    if (_asking) return false;
+    _asking = true;
     try {
       final now = _now();
       if (!ReviewPromptPolicy.shouldAsk(settings.review, runs: runs, now: now)) return false;
@@ -77,6 +80,8 @@ class ReviewPrompter {
     } catch (_) {
       // A review prompt is never worth an error.
       return false;
+    } finally {
+      _asking = false;
     }
   }
 

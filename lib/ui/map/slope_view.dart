@@ -27,7 +27,16 @@ class SlopeClock {
   static int minutes(SlopeStatusService status) => resortMinutesNow(now(status));
 }
 
-int? clockMinutes(String? t) => t == null || t.length < 5 ? null : int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+final RegExp _hhmm = RegExp(r'^(\d{2}):(\d{2})');
+
+int? clockMinutes(String? t) {
+  if (t == null) return null;
+  final m = _hhmm.firstMatch(t);
+  if (m == null) return null;
+  final h = int.tryParse(m.group(1)!), min = int.tryParse(m.group(2)!);
+  if (h == null || min == null || h >= 24 || min >= 60) return null;
+  return h * 60 + min;
+}
 
 /// Open and not shut for the day yet. Before its opening time it counts: the
 /// day is still ahead of it.
@@ -86,7 +95,7 @@ SlopeWording slopeWording(SlopeStatus s, int now) {
       return SlopeWording('OPEN', AppColors.start, s.closes == null ? 'now$groomed' : 'until ${s.closes}$groomed',
           closingIn: left != null && left <= closingSoonMinutes ? left : null);
     case SlopeState.scheduled:
-      if (s.opens != null && (opens! > now)) return SlopeWording('OPENS ${s.opens}', AppColors.warning, 'expected today');
+      if (opens != null && opens > now) return SlopeWording('OPENS ${s.opens}', AppColors.warning, 'expected today');
       return SlopeWording('NOT YET', AppColors.warning, hours == null ? 'expected today' : 'expected today · $hours');
     case SlopeState.closed:
       return SlopeWording('CLOSED', AppColors.stop, hours == null ? 'today' : 'today · usually $hours');

@@ -32,10 +32,20 @@ class TerrainHeights {
     if (_grids.containsKey(t)) return _grids[t] = _grids.remove(t);
     final loading = _loading[t] ??= () async {
       final bytes = await store.read(terrainLayerName, t.z, t.x, t.y);
-      return bytes == null ? null : decodeTerrarium(bytes);
+      if (bytes == null) return null;
+      try {
+        return decodeTerrarium(bytes);
+      } catch (_) {
+        // A corrupt elevation tile must not poison the cache forever.
+        return null;
+      }
     }();
-    final g = await loading;
-    _loading.remove(t);
+    final TerrainGrid? g;
+    try {
+      g = await loading;
+    } finally {
+      _loading.remove(t);
+    }
     // A missing tile is not remembered: the map may store it any moment.
     if (g != null) {
       _grids[t] = g;

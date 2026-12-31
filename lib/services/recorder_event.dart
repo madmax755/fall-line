@@ -17,9 +17,15 @@ sealed class RecorderEvent {
     if (data is! Map) return null;
     return switch (data[_type]) {
       FixReceived._tag => FixReceived._fromWire(data),
-      RecordingStarted._tag => RecordingStarted((data['session'] as num).toInt()),
+      RecordingStarted._tag => switch (data['session']) {
+          final num session => RecordingStarted(session.toInt()),
+          _ => null,
+        },
       RecordingStopped._tag => const RecordingStopped(),
-      RecorderProblem._tag => RecorderProblem(data['msg'] as String),
+      RecorderProblem._tag => switch (data['msg']) {
+          final String msg => RecorderProblem(msg),
+          _ => null,
+        },
       ShareStatus._tag => ShareStatus._fromWire(data),
       _ => null,
     };
@@ -41,20 +47,41 @@ final class FixReceived extends RecorderEvent {
 
   const FixReceived(this.point, {required this.stored, required this.count});
 
-  factory FixReceived._fromWire(Map<Object?, Object?> e) => FixReceived(
-        TrackPoint(
-          t: (e['t'] as num).toInt(),
-          lat: (e['lat'] as num).toDouble(),
-          lon: (e['lon'] as num).toDouble(),
-          alt: (e['alt'] as num).toDouble(),
-          speed: (e['spd'] as num).toDouble(),
-          accuracy: (e['acc'] as num).toDouble(),
-          heading: (e['hdg'] as num).toDouble(),
-          pressure: (e['prs'] as num?)?.toDouble() ?? -1,
-        ),
-        stored: e['stored'] == true,
-        count: (e['n'] as num).toInt(),
-      );
+  static FixReceived? _fromWire(Map<Object?, Object?> e) {
+    final t = e['t'];
+    final lat = e['lat'];
+    final lon = e['lon'];
+    final alt = e['alt'];
+    final spd = e['spd'];
+    final acc = e['acc'];
+    final hdg = e['hdg'];
+    final n = e['n'];
+    final prs = e['prs'];
+    if (t is! num ||
+        lat is! num ||
+        lon is! num ||
+        alt is! num ||
+        spd is! num ||
+        acc is! num ||
+        hdg is! num ||
+        n is! num) {
+      return null;
+    }
+    return FixReceived(
+      TrackPoint(
+        t: t.toInt(),
+        lat: lat.toDouble(),
+        lon: lon.toDouble(),
+        alt: alt.toDouble(),
+        speed: spd.toDouble(),
+        accuracy: acc.toDouble(),
+        heading: hdg.toDouble(),
+        pressure: prs is num ? prs.toDouble() : -1,
+      ),
+      stored: e['stored'] == true,
+      count: n.toInt(),
+    );
+  }
 
   @override
   Map<String, Object?> toWire() => {
@@ -120,12 +147,13 @@ final class ShareStatus extends RecorderEvent {
 
   const ShareStatus({required this.pending, required this.memberGone, required this.sharedAt});
 
-  factory ShareStatus._fromWire(Map<Object?, Object?> e) {
-    final at = (e['sharedAt'] as num?)?.toInt();
+  static ShareStatus _fromWire(Map<Object?, Object?> e) {
+    final at = e['sharedAt'];
+    final pending = e['pending'];
     return ShareStatus(
-      pending: (e['pending'] as num?)?.toInt() ?? 0,
+      pending: pending is num ? pending.toInt() : 0,
       memberGone: e['memberGone'] == true,
-      sharedAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+      sharedAt: at is num ? DateTime.fromMillisecondsSinceEpoch(at.toInt()) : null,
     );
   }
 

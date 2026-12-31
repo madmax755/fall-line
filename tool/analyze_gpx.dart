@@ -5,6 +5,7 @@
 // See `--help`. Pure Dart: runs without a device or the Flutter engine.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:skitracker/core/gpx_import.dart';
 import 'package:skitracker/core/lift_oracle.dart';
@@ -58,8 +59,19 @@ Future<String> _fetchMap(GpxImport gpx) async {
     req.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
     req.write('data=${Uri.encodeQueryComponent(query)}');
     final res = await req.close().timeout(const Duration(seconds: 120));
-    final body = await utf8.decodeStream(res);
-    if (res.statusCode != 200) throw HttpException('Overpass answered ${res.statusCode}');
+    if (res.statusCode != 200) {
+      await res.drain<void>().timeout(const Duration(seconds: 15), onTimeout: () {});
+      throw HttpException('Overpass answered ${res.statusCode}');
+    }
+    const maxBytes = 50 * 1024 * 1024;
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in res.timeout(const Duration(seconds: 120))) {
+      builder.add(chunk);
+      if (builder.length > maxBytes) {
+        throw const FormatException('Overpass response exceeded 50 MiB limit');
+      }
+    }
+    final body = utf8.decode(builder.takeBytes());
     readMapWays(body); // make sure it is usable before saving it
     return body;
   } finally {

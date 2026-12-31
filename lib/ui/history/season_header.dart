@@ -163,7 +163,9 @@ class _SeasonChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (current.isEmpty) return;
     final labelStyle = monoStyle(size: 12);
-    final axis = layoutText('M', labelStyle, scaler).height + 4;
+    final mPainter = layoutText('M', labelStyle, scaler);
+    final axis = mPainter.height + 4;
+    mPainter.dispose();
     final h = size.height - axis;
     // A week of air either side, at least six weeks wide.
     int first = current.first.dayOfSeason, last = current.last.dayOfSeason;
@@ -206,9 +208,11 @@ class _SeasonChartPainter extends CustomPainter {
       final tx = x(d);
       canvas.drawLine(Offset(tx, h), Offset(tx, h + 3), grid);
       final tp = layoutText(DateFormat('MMM').format(month), labelStyle, scaler);
-      if (tx + 3 < lastRight + 6 || tx + 3 + tp.width > size.width) continue;
-      tp.paint(canvas, Offset(tx + 3, h + 4));
-      lastRight = tx + 3 + tp.width;
+      if (tx + 3 >= lastRight + 6 && tx + 3 + tp.width <= size.width) {
+        tp.paint(canvas, Offset(tx + 3, h + 4));
+        lastRight = tx + 3 + tp.width;
+      }
+      tp.dispose();
     }
 
     if (previous.isNotEmpty) {
@@ -230,6 +234,7 @@ class _SeasonChartPainter extends CustomPainter {
         final lx = (end.dx - tp.width - 6).clamp(0.0, math.max(0.0, size.width - tp.width)).toDouble();
         final ly = math.max(0.0, end.dy - tp.height - 3);
         tp.paint(canvas, Offset(lx, ly));
+        tp.dispose();
       }
     }
 

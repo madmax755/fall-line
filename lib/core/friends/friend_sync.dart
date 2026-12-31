@@ -225,7 +225,8 @@ class FriendSyncEngine {
 
   /// Switch group (or leave with null). Clears anything queued for the old group.
   Future<void> setCredentials(GroupCredentials? c) async {
-    final changed = c?.memberId != _credentials?.memberId || c?.code != _credentials?.code;
+    final changed =
+        c?.memberId != _credentials?.memberId || c?.code != _credentials?.code || c?.serverUrl != _credentials?.serverUrl;
     _credentials = c;
     if (changed) {
       await queue.clear();
@@ -400,7 +401,9 @@ class FriendSyncEngine {
     _busy = true;
     try {
       await queue.dropOlderThan(_now().subtract(config.maxQueuedAge).millisecondsSinceEpoch);
+      if (!_stillIn(c) || !sharingEnabled) return;
       final batch = queue.latest(config.maxSendBatch);
+      if (batch.isEmpty) return;
       final a = api;
       final epoch = _actionEpoch;
       try {

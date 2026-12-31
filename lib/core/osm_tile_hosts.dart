@@ -8,7 +8,10 @@ const legacyOsmBaseTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 /// the advanced settings can: their usage policy rules out saving areas, and
 /// sets a pace.
 bool isOsmTileHost(String urlTemplate) {
-  final host = Uri.tryParse(urlTemplate.trim().replaceAll(RegExp(r'[{}]'), ''))?.host.toLowerCase() ?? '';
+  var host = Uri.tryParse(urlTemplate.trim().replaceAll(RegExp(r'[{}]'), ''))?.host.toLowerCase() ?? '';
+  while (host.endsWith('.')) {
+    host = host.substring(0, host.length - 1);
+  }
   return host == 'tile.openstreetmap.org' ||
       host.endsWith('.tile.openstreetmap.org') ||
       host == 'tile.osm.org' ||
