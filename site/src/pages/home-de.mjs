@@ -17,7 +17,8 @@ export default makeHomePage({
     privacy: 'Datenschutz (Englisch)',
     support: 'Fall Line unterstützen',
     contact: 'Kontakt',
-    legal: (author, map) => `Erstellt von ${author} in Großbritannien. Kartendaten © ${map}-Mitwirkende.`,
+    moreApps: "Weitere kostenlose Apps von Max",
+    legal: (author, map) => `© 2026 ${author}. Erstellt in Großbritannien. Kartendaten © ${map}-Mitwirkende.`,
     cta: {
       heading: 'Hol dir Fall Line',
       text: 'Aufzeichnung, Offline-Pistenkarten, Navigation und Freunde auf der Karte. Gratis, ohne Werbung und ohne Konto.',

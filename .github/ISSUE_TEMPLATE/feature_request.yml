@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to Fall Line.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like Fall Line to do?
+      description: Describe the problem or idea.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How do you imagine it working?
+    validations:
+      required: false
