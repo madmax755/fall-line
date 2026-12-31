@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in Fall Line does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Fall Line. Please do not include personal information such as email addresses or account details.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in the app's settings or about screen, or on the store listing.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and OS version
+      placeholder: e.g. Pixel 8, Android 16 / iPhone 15, iOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: false

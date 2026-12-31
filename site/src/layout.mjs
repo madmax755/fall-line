@@ -297,7 +297,7 @@ export function renderPage(page, ctx, cssHref) {
     : (page.otherApps ? ' App names are trademarks of their owners; Fall Line is not affiliated.' : '');
   const mapLink = '<a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>';
   const author = esc(config.author);
-  const legal = locale ? locale.legal(author, mapLink) : `Made by ${author} in the UK. Map data © ${mapLink} contributors.`;
+  const legal = locale ? locale.legal(author, mapLink) : `© 2026 ${author}. Made in the UK. Map data © ${mapLink} contributors.`;
   const menu = locale?.menu || 'Menu';
   const footerLinks = locale ? '' : ENGLISH_FOOTER_LINKS.map(([href, label]) =>
     `<li><a href="${href}">${label}</a></li>\n`).join('');
@@ -357,6 +357,7 @@ ${footerLinks}<li><a href="/privacy/">${esc(locale?.privacy || 'Privacy')}</a></
 <li><!--email_off--><a href="mailto:${config.email}">${esc(locale?.contact || 'Contact')}</a><!--/email_off--></li>
 </ul>
 <p class="legal">${legal}${trademark}</p>
+<p class="legal more-apps">${esc(locale?.moreApps || 'More free apps by Max')}: <a href="https://simmer.maxkendall.com/">Simmer</a> · <a href="https://speakercast.maxkendall.com/">Speakercast</a> · <a href="https://daybreak.maxkendall.com/">Daybreak</a> · <a href="https://cadence.maxkendall.com/">Cadence</a> · <a href="https://taskbounty.maxkendall.com/">TaskBounty</a> · <a href="https://github.com/madmax755/openring">OpenRing</a></p>
 </div>
 </footer>
 </body>

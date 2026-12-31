@@ -17,7 +17,8 @@ export default makeHomePage({
     privacy: 'Confidentialité (en anglais)',
     support: 'Soutenir Fall Line',
     contact: 'Contact',
-    legal: (author, map) => `Créé par ${author} au Royaume-Uni. Données cartographiques © les contributeurs d’${map}.`,
+    moreApps: "Autres apps gratuites de Max",
+    legal: (author, map) => `© 2026 ${author}. Créé au Royaume-Uni. Données cartographiques © les contributeurs d’${map}.`,
     cta: {
       heading: 'Télécharge Fall Line',
       text: 'Suivi, cartes hors ligne, itinéraires et amis sur la carte. Gratuit, sans pub ni compte obligatoire.',
