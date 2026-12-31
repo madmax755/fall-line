@@ -23,14 +23,13 @@ const NOTES = {
 
 const own = (pages) => pages.filter((p) => !p.slopesIntent);
 
-function availability({ stores: { ios, android }, email }) {
+function availability({ stores: { ios, android } }) {
   const iphone = ios.state === 'live'
     ? `Download on the [App Store](${ios.url}) for iPhone.`
     : 'The iPhone app is in App Store review.';
-  const androidAccess = android.state === 'live'
-    ? `Download on [Google Play](${android.url}) for Android.`
-    : `For Android, email ${email} to request access (${android.note}).`;
-  return `${iphone} ${androidAccess}`;
+  return android.state === 'live'
+    ? `${iphone} Download on [Google Play](${android.url}) for Android.`
+    : iphone;
 }
 
 export function llmsTxt(ctx, allPages) {

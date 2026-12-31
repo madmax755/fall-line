@@ -1,7 +1,7 @@
 # Google Play Console forms
 
-Android is in closed testing on Google Play (production release expected early January 2027); iOS is
-live on the App Store. Lines marked `OWNER:` are facts or decisions only the account holder can
+Android is available from [Google Play](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker).
+iOS is live on the App Store. Lines marked `OWNER:` are facts or decisions only the account holder can
 confirm before submitting. The answers below describe the app with the optional account and backup in it.
 
 OWNER: accounts only appear in the app once the server has them switched on. If the default server

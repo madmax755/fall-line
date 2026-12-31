@@ -242,14 +242,15 @@ for (const f of htmlFiles) {
     if (!app) bad(f, 'no MobileApplication JSON-LD');
     else {
       if (app.inLanguage !== lang) bad(f, 'MobileApplication JSON-LD language does not match the page');
-      if (app.offers?.price !== '0' || app.offers?.priceCurrency !== 'GBP') bad(f, 'app offer must be price 0 GBP');
+      const offers = [].concat(app.offers || []);
+      if (!offers.length || offers.some((offer) => offer?.price !== '0' || offer.priceCurrency !== 'GBP')) bad(f, 'app offers must be price 0 GBP');
       const live = [];
       if (config.stores.android.state === 'live') live.push(config.stores.android.url);
       if (config.stores.ios.state === 'live') live.push(config.stores.ios.url);
       const claimed = [].concat(app.downloadUrl || [], app.installUrl || []);
       for (const u of claimed) if (!live.includes(u)) bad(f, `JSON-LD claims a download at ${u} but that store is not live in config.json`);
-      for (const u of live) if (!claimed.includes(u)) bad(f, `store ${u} is live in config.json but missing from JSON-LD downloadUrl`);
-      if (!live.length && app.offers?.availability === 'https://schema.org/InStock') bad(f, 'JSON-LD says InStock but no store is live');
+      for (const u of live) if (!claimed.includes(u)) bad(f, `store ${u} is live in config.json but missing from JSON-LD downloadUrl or installUrl`);
+      if (!live.length && offers.some((offer) => offer?.availability === 'https://schema.org/InStock')) bad(f, 'JSON-LD says InStock but no store is live');
       for (const s of app.screenshot || []) {
         if (!s.url.startsWith(SITE) || !resolves(s.url.slice(SITE.length))) bad(f, `JSON-LD screenshot ${s.url} is not in dist`);
       }
@@ -259,10 +260,9 @@ for (const f of htmlFiles) {
     const { ios, android } = config.stores;
     if (android.state !== 'live' && html.includes(`href="${esc(android.url)}"`)) bad(f, 'links to the Play listing although Android is not live');
     const storeGroups = [...html.matchAll(/<ul class="stores"[^>]*>([\s\S]*?)<\/ul>/g)].map((m) => m[1]);
-    const expectedLinks = [android.state === 'live' ? android.url : android.betaRequestUrl];
-    if (ios.state === 'live') expectedLinks.push(ios.url);
+    const expectedLinks = [ios, android].filter((store) => store.state === 'live').map((store) => store.url);
     if (storeGroups.length !== 2 || storeGroups.some((group) => expectedLinks.some((url) => !group.includes(`href="${esc(url)}"`)))) {
-      bad(f, 'the hero and closing CTA must both link to the stores or Android beta in config.json');
+      bad(f, 'the hero and closing CTA must both link to the live stores in config.json');
     }
   }
 

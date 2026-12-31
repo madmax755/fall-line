@@ -2,7 +2,7 @@
   "siteUrl": "https://falllineapp.co.uk",
   "name": "Fall Line: Ski Tracker",
   "shortName": "Fall Line",
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "published": "2026-12-15",
   "comparisonChecked": "December 2026",
   "stores": {
@@ -16,14 +16,8 @@
       }
     },
     "android": {
-      "state": "testing",
-      "url": "https://play.google.com/store/apps/details?id=com.maxkendall.skitracker",
-      "betaRequestUrl": "mailto:support@falllineapp.co.uk?subject=Fall%20Line%20Android%20beta&body=Hi%20Max%2C%20please%20add%20my%20Google%20Play%20email%20to%20the%20Fall%20Line%20Android%20beta%3A%20",
-      "note": "closed beta, public release early January 2027",
-      "notes": {
-        "de-DE": "geschlossene Beta, öffentliche Version ab Anfang Januar 2027",
-        "fr-FR": "bêta fermée, sortie publique début janvier 2027"
-      }
+      "state": "live",
+      "url": "https://play.google.com/store/apps/details?id=com.maxkendall.skitracker"
     }
   },
   "github": "https://github.com/madmax755/fall-line",
