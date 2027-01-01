@@ -46,14 +46,13 @@ sources as small footnote links:
 
 | Page | For someone asking |
 |---|---|
-| `/free-slopes-alternative/` | whether there is a better, free alternative |
 | `/slopes-vs-fall-line/` | how the two differ, feature by feature |
 | `/slopes-free-version-and-prices/` | what Slopes' free version includes and what its tiers and day passes cost |
 | `/slopes-for-android/` | whether Slopes is on Android, what is iPhone only, Wear OS |
 | `/slopes-friends-location-free/` | whether Slopes' friend location is free and how it works |
 | `/apps-like-slopes/` | which other ski trackers exist (five of them) |
 
-Those six (`slopesIntent: true` in the page module), the comparison table `/compare/` and the index
+Those five (`slopesIntent: true` in the page module), the comparison table `/compare/` and the index
 `/guides/` (`otherApps: true`) are the only pages where the word "Slopes" may appear, in any sense
 and including link addresses. `check.mjs` fails otherwise, so the shared header and footer link only
 to `/guides/` and `/compare/`, and pages that are not Slopes guides must not link to one. The one
@@ -158,6 +157,13 @@ location @node {
 
 `/api/`, `/health`, `/j/<code>` and `/strava/` are not in the site directory, so they fall through
 to Node unchanged.
+
+The retired guide redirects through `site/nginx/retired-guides.conf`. Install the file on server1
+as `/etc/nginx/snippets/fall-line-retired-guides.conf`, then add
+`include /etc/nginx/snippets/fall-line-retired-guides.conf;` inside the canonical HTTPS server block
+and the HTTPS server block for `ski-tracker.maxkendall.com`. Run `sudo nginx -t` before reloading
+nginx. The redirect takes effect when the replacement HTML is deployed. The Deploy site workflow
+checks the replacement and its redirect after publishing.
 
 ## IndexNow
 

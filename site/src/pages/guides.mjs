@@ -10,9 +10,9 @@ const GROUPS = [
     ['/faq/', 'Fall Line FAQ', 'Offline maps, resort coverage, privacy and downloads.'],
   ]],
   ['Choosing a ski tracker', [
+    ['/best-free-ski-tracker-app/', 'Best free ski tracker app', 'What to look for in tracking, offline maps, friend sharing and privacy.'],
     ['/compare/', 'Ski tracking apps compared', 'Six apps, one table.'],
     ['/apps-like-slopes/', 'Five ski trackers to compare with Slopes', 'Features, prices and accounts.'],
-    ['/free-slopes-alternative/', 'Free features in Fall Line and Slopes', 'Tracking, maps, run stats and friend location.'],
     ['/slopes-vs-fall-line/', 'Slopes vs Fall Line', 'Side-by-side features, watch support and export.'],
   ]],
   ['About Slopes', [
