@@ -276,10 +276,10 @@ export function renderPage(page, ctx, cssHref) {
   const brandIcon = asset('img/icon-96.png');
   const current = (href) => (href === page.path || (href === '/guides/' && page.guide)) ? ' aria-current="page"' : '';
   const links = (locale?.nav || NAV).map(([href, label]) => `<li><a href="${href}"${current(href)}>${esc(label)}</a></li>`).join('');
-  const alternateLinks = isHome
-    ? [...HOME_LANGUAGES, ['/', 'x-default']].map(([path, language]) =>
-      `<link rel="alternate" hreflang="${language}" href="${abs(path)}">\n`).join('')
-    : '';
+  const alternates = isHome ? [...HOME_LANGUAGES, ['/', 'x-default']]
+    : page.selfHreflang ? [[page.path, lang]] : [];
+  const alternateLinks = alternates.map(([path, language]) =>
+    `<link rel="alternate" hreflang="${language}" href="${abs(path)}">\n`).join('');
   const languageSwitcher = isHome
     ? `<nav class="language-switcher" aria-label="${esc(locale?.languageNav || 'Language')}">${HOME_LANGUAGES.map(([path, language, label]) =>
       `<a href="${path}" lang="${language}" hreflang="${language}"${current(path)}>${label}</a>`).join(' <span aria-hidden="true">·</span> ')}</nav>\n`

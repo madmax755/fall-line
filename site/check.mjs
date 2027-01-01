@@ -25,7 +25,7 @@ const EXTERNAL_PATHS = ['/privacy/'];
 // table and on the guides index. Not in the home page, the other guides, the
 // FAQ, the 404, the shared header and footer (so not in links from them
 // either), the llms files, robots.txt, the manifest or the stylesheet.
-const SLOPES_PAGES = ['/free-slopes-alternative/', '/slopes-free-version-and-prices/', '/slopes-vs-fall-line/',
+const SLOPES_PAGES = ['/slopes-free-version-and-prices/', '/slopes-vs-fall-line/',
   '/slopes-for-android/', '/apps-like-slopes/', '/slopes-friends-location-free/'];
 const SLOPES_ALLOWED = [...SLOPES_PAGES, '/compare/', '/guides/'];
 const HOME_PAGES = new Map([
@@ -35,7 +35,8 @@ const HOME_PAGES = new Map([
 ]);
 const HOME_ALTERNATES = [...HOME_PAGES].map(([path, { lang }]) => [lang, SITE + path]);
 HOME_ALTERNATES.push(['x-default', SITE + '/']);
-const OWN_PAGES = [...HOME_PAGES.keys(), '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/'];
+const FREE_TRACKER_PAGE = '/best-free-ski-tracker-app/';
+const OWN_PAGES = [...HOME_PAGES.keys(), '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/', FREE_TRACKER_PAGE];
 const OTHER_APP_NAMES = new RegExp(`\\b(?:${APPS.slice(2).map((name) => name.replaceAll(' ', '[\\s-]*')).join('|')})\\b`, 'i');
 const ALTERNATIVE_CLAIM = /\b(?:slopes\s+alternatives?|alternatives?\s+to\s+slopes)\b/i;
 
@@ -174,7 +175,13 @@ for (const f of htmlFiles) {
     if (home && nodes.find((n) => n['@type'] === 'WebSite')?.inLanguage !== lang) bad(f, 'WebSite JSON-LD language does not match the page');
   }
   const faq = nodes.find((n) => n['@type'] === 'FAQPage');
-  if ((home || path === '/faq/') && !faq) bad(f, 'no FAQPage with questions');
+  if ((home || path === '/faq/' || path === FREE_TRACKER_PAGE) && !faq) bad(f, 'no FAQPage with questions');
+  if (path === FREE_TRACKER_PAGE) {
+    if (!types.includes('Article')) bad(f, 'no Article JSON-LD');
+    if (!html.includes(`<link rel="alternate" hreflang="en-GB" href="${SITE + path}">`)) {
+      bad(f, 'no en-GB hreflang for the guide');
+    }
+  }
   if (faq) {
     if (home && faq.inLanguage !== lang) bad(f, 'FAQPage JSON-LD language does not match the page');
     const markup = home
@@ -200,6 +207,7 @@ for (const f of htmlFiles) {
   if (ALTERNATIVE_CLAIM.test(html) || ALTERNATIVE_CLAIM.test(plain(mainText))) {
     bad(f, 'describes Fall Line as an alternative to Slopes');
   }
+  if (html.includes('/free-slopes-alternative')) bad(f, 'references the retired guide');
   // Short pages: the site sells an app, it does not lecture. /compare/ is the
   // one page allowed to be longer, because it is a table of six apps.
   const words = mainText.split(/\s+/).filter(Boolean).length;
