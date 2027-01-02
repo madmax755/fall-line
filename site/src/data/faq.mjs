@@ -9,10 +9,8 @@ export function faq(ctx) {
     ios.state === 'live'
       ? `On iPhone, <a href="${esc(ios.url)}" rel="noopener">from the App Store</a>.`
       : `On iPhone it is in App Store review and coming soon.`,
-    android.state === 'live'
-      ? `On Android, <a href="${esc(android.url)}" rel="noopener">from Google Play</a>.`
-      : `On Android, <!--email_off--><a href="${esc(android.betaRequestUrl)}">email ${esc(config.email)}</a><!--/email_off--> to request access (${esc(android.note)}).`,
-  ].join(' ');
+    android.state === 'live' && `On Android, <a href="${esc(android.url)}" rel="noopener">from Google Play</a>.`,
+  ].filter(Boolean).join(' ');
 
   return [
     { q: 'What should the best ski tracker app include?',

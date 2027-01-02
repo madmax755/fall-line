@@ -45,7 +45,6 @@ export const SHOTS = {
 
 // Small line icons, drawn on a 24 px grid with the current text colour.
 const ICONS = {
-  play: '<path d="M6 3.5v17l14-8.5z" fill="currentColor" stroke="none"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -64,8 +63,7 @@ export const icon = (name, size = 24) =>
 const STORE_LABELS = {
   iosLive: ['Download on the', 'App Store'],
   iosSoon: ['Coming soon on the', 'App Store'],
-  androidLive: ['Get it on', 'Google Play'],
-  androidBeta: ['Android closed beta', 'Request Android beta'],
+  androidBadge: ['en', 'Get it on Google Play'],
   note: (platform, status) => `${platform}: ${status}.`,
 };
 
@@ -86,26 +84,24 @@ export function makeCtx(config, asset, locale) {
   /** A screenshot on its gradient stage, for guides. */
   const figure = (name) => `<figure class="stage">${shot(name)}</figure>`;
 
-  const btn = (cls, href, glyph, small, big) => href
-    ? `<a class="btn ${cls}" href="${esc(href)}" rel="noopener">${icon(glyph, 22)}<span><small>${esc(small)}</small>${esc(big)}</span></a>`
-    : `<span class="btn ${cls}">${icon(glyph, 22)}<span><small>${esc(small)}</small>${esc(big)}</span></span>`;
-  const androidButton = () => android.state === 'live'
-    ? btn('btn-store', android.url, 'play', ...stores.androidLive)
-    : `<!--email_off-->${btn('btn-secondary', android.betaRequestUrl, 'play', ...stores.androidBeta)}<!--/email_off-->`;
-  const iosButton = () => ios.state === 'live'
-    ? btn('btn-store', ios.url, 'phone', ...stores.iosLive)
-    : btn('btn-soon', null, 'phone', ...stores.iosSoon);
-
-  const storeNotes = () => {
-    const notes = [];
-    if (android.state !== 'live') notes.push(stores.note('Android', android.notes?.[locale?.lang] || android.note));
-    if (ios.state !== 'live') notes.push(stores.note('iPhone', ios.notes?.[locale?.lang] || ios.note));
-    return notes.join(' ');
+  const iosButton = () => {
+    const live = ios.state === 'live';
+    const [small, big] = live ? stores.iosLive : stores.iosSoon;
+    const label = `${icon('phone', 22)}<span><small>${esc(small)}</small>${esc(big)}</span>`;
+    return live
+      ? `<a class="btn btn-store" href="${esc(ios.url)}" rel="noopener">${label}</a>`
+      : `<span class="btn btn-soon">${label}</span>`;
   };
+  const androidButton = () => {
+    const [language, alt] = stores.androidBadge;
+    return `<a href="${esc(android.url)}" rel="noopener"><img src="${asset(`badges/google-play-${language}.svg`)}" width="189" height="56" alt="${esc(alt)}"></a>`;
+  };
+  const storeNotes = () => ios.state === 'live' ? '' : stores.note('iPhone', ios.notes?.[locale?.lang] || ios.note);
 
   const storeButtons = () => {
     const status = storeNotes();
-    return `<ul class="stores" aria-label="${esc(getApp)}"><li>${iosButton()}</li><li>${androidButton()}</li></ul>${status ? `<p class="status">${esc(status)}</p>` : ''}`;
+    const play = android.state === 'live' ? `<li>${androidButton()}</li>` : '';
+    return `<ul class="stores" aria-label="${esc(getApp)}"><li>${iosButton()}</li>${play}</ul>${status ? `<p class="status">${esc(status)}</p>` : ''}`;
   };
 
   /** The call to action: one per page, the target of every "Get the app" link. */
@@ -155,15 +151,12 @@ export function personNode(config) {
 export function appNode(config, ctx, page) {
   const { locale } = page;
   const { ios, android } = config.stores;
-  const live = [];
-  if (ios.state === 'live') live.push(ios.url);
-  if (android.state === 'live') live.push(android.url);
-  const availability = live.length
+  const iosLive = ios.state === 'live';
+  const androidLive = android.state === 'live';
+  const availability = iosLive || androidLive
     ? 'https://schema.org/InStock'
     : (android.state === 'testing' ? 'https://schema.org/LimitedAvailability' : 'https://schema.org/PreOrder');
-  const status = [];
-  if (android.state !== 'live') status.push('Android: closed beta, request access by email');
-  if (ios.state !== 'live') status.push('iOS: in App Store review');
+  const offer = { '@type': 'Offer', price: '0', priceCurrency: 'GBP', availability };
   const node = {
     '@type': 'MobileApplication',
     '@id': `${config.siteUrl}/#app`,
@@ -176,7 +169,7 @@ export function appNode(config, ctx, page) {
     operatingSystem: 'Android, iOS',
     inLanguage: locale?.lang || 'en-GB',
     isAccessibleForFree: true,
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP', availability },
+    offers: androidLive ? [offer, { ...offer, url: android.url }] : offer,
     author: { '@id': `${config.siteUrl}/#max-kendall` },
     publisher: { '@id': `${config.siteUrl}/#max-kendall` },
     license: 'https://www.gnu.org/licenses/gpl-3.0.html',
@@ -198,8 +191,9 @@ export function appNode(config, ctx, page) {
       'Open source (GPL-3.0)',
     ],
   };
-  if (live.length) node.downloadUrl = live.length === 1 ? live[0] : live;
-  if (status.length) node.releaseNotes = locale ? ctx.storeNotes() : `Availability in ${config.comparisonChecked}: ${status.join('; ')}.`;
+  if (iosLive) node.downloadUrl = ios.url;
+  if (androidLive) node.installUrl = android.url;
+  if (!iosLive) node.releaseNotes = locale ? ctx.storeNotes() : `Availability in ${config.comparisonChecked}: iOS: in App Store review.`;
   return node;
 }
 

@@ -22,14 +22,13 @@ repository under the GPL-3.0 licence.
 
 ## Get the app
 
-| Platform | Status (29 December 2026) | Link |
+| Platform | Status (31 December 2026) | Link |
 | --- | --- | --- |
-| Android (8.0 or later) | **Closed testing on Google Play.** Production release expected around early January 2027 | [Google Play listing](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker) · [beta opt-in](https://play.google.com/apps/testing/com.maxkendall.skitracker) (testers on the closed-test list) |
+| Android (8.0 or later) | **Live on Google Play** | <a href="https://play.google.com/store/apps/details?id=com.maxkendall.skitracker"><img src="site/assets/badges/google-play-en.svg" width="150" alt="Get it on Google Play"></a> |
 | iPhone (iOS 15 or later) | **Live on the App Store** | [App Store](https://apps.apple.com/app/id6847429282) |
 
-The app is free on both. Package and bundle id: `com.maxkendall.skitracker`. The current status is
-always on [the website](https://falllineapp.co.uk/). If the Play beta says it is not
-available for your account, email support@falllineapp.co.uk to be added to the closed test.
+The app is free on both and uses `com.maxkendall.skitracker` as its app ID. See
+[the website](https://falllineapp.co.uk/) for the latest download links.
 
 ## What it does
 
@@ -145,9 +144,8 @@ rest of this page is for developers and testers.
 
 ## Install (testers and developers)
 
-For most people: the App Store on iPhone, or Google Play on Android (closed testing until the
-production release, expected around early January 2027). See [Get the app](#get-the-app) at the
-top. This section is for testers and developers.
+See [Get the app](#get-the-app) to install from the App Store on iPhone or Google Play on Android.
+This section covers build artifacts and setup for testers and developers.
 
 Builds are also published as **GitHub Releases** of this public repo (also reachable from the GitHub
 mobile app: repo → *Releases*). Since v1.2.3 (9 Dec 2026) a release has these files:
@@ -158,20 +156,17 @@ mobile app: repo → *Releases*). Since v1.2.3 (9 Dec 2026) a release has these 
 | `ski-tracker-X.Y.Z-ios-unsigned.ipa` | iPhone, after re-signing (below). Added by the iOS release workflow when it runs for the release. |
 
 No APKs are built any more: on Android the app is installed from Google Play. CI uploads each
-release to the internal testing track; from there the owner promotes it to the closed test (and,
-later, to production) in Play Console. The AAB is signed with the release key. A Build run also
-leaves the signed AAB as a workflow artifact (*Actions* → the run → *Artifacts*). Releases up to
-v1.2.2 also carry `ski-tracker-X.Y.Z-arm64.apk` and `ski-tracker-X.Y.Z-universal.apk`, signed with
-the same key.
+release to the internal testing track. Production rollouts are managed in Play Console.
+The AAB is signed with the release key. A Build run also leaves it as a workflow artifact
+(*Actions* → the run → *Artifacts*). Releases up to v1.2.2 also carry `ski-tracker-X.Y.Z-arm64.apk`
+and `ski-tracker-X.Y.Z-universal.apk`, signed with the same key.
 
 ### Android (OnePlus and others)
 
-1. Install Fall Line from [Google Play](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker)
-   (while the app is in closed testing, your Google account must be on the testers list; opt in at
-   https://play.google.com/apps/testing/com.maxkendall.skitracker). Updates come from there. A phone that still has an APK from
-   a Release up to v1.2.2 cannot be updated from Play: Google signs what Play delivers with its own
-   key (see [Google Play internal testing](#google-play-internal-testing)), so the APK has to be
-   uninstalled first, and **uninstalling deletes the recorded days**. Run **Settings → Export all
+1. Install and update Fall Line from [Google Play](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker).
+   Google Play signs the app with its own key (see [Google Play internal testing](#google-play-internal-testing)).
+   If you installed an APK from a Release up to v1.2.2, uninstall it first. **Uninstalling deletes
+   the recorded days**. Run **Settings → Export all
    days** before that and bring the days back afterwards with **Import GPX**. An APK you build
    yourself (see [Build and test](#build-and-test)) installs over an existing one only if it is
    signed with the same key, and an arm64 APK must be updated with an arm64 one, not the universal

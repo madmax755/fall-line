@@ -5,7 +5,7 @@ export default makeHomePage({
   title: 'Fall Line | Der beste Ski-Tracker, gratis',
   ogTitle: 'Fall Line: Der beste Ski-Tracker. Und er ist gratis.',
   description: 'Abfahrten und Lifte automatisch erfassen. Offline-Pistenkarten, Navigation und Freunde auf der Karte. Fall Line ist gratis, werbefrei und ohne Konto nutzbar.',
-  updated: '2026-12-30',
+  updated: '2026-12-31',
   locale: {
     lang: 'de-DE',
     languageNav: 'Sprache',
@@ -26,8 +26,7 @@ export default makeHomePage({
     stores: {
       iosLive: ['Laden im', 'App Store'],
       iosSoon: ['Bald im', 'App Store'],
-      androidLive: ['Jetzt bei', 'Google Play'],
-      androidBeta: ['Geschlossene Android-Beta', 'Android-Beta anfragen'],
+      androidBadge: ['de', 'Jetzt bei Google Play'],
       note: (platform, status) => `${platform}: ${status}.`,
     },
     ogImageAlt: 'Fall Line, der kostenlose Ski-Tracker für Android und iPhone, auf zwei Smartphone-Displays.',

@@ -83,21 +83,19 @@ code { font: 600 .92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* Store buttons (always on the dark gradient) */
-.stores { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; grid-template-columns: 1fr; gap: .6rem; max-width: 22rem; }
-@media (min-width: 28rem) {
-  .stores { grid-template-columns: 1fr 1fr; max-width: 25rem; }
-}
+/* The 56px Play badge needs at least 14px of clear space on each side. */
+.stores { list-style: none; padding: 0; margin: 14px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.stores li { width: min(100%, 189px); }
+.stores a { display: block; }
 .btn { display: flex; align-items: center; gap: .55rem; min-height: 56px; padding: .45rem .8rem; border-radius: 16px; text-decoration: none; font-weight: 700; font-size: 1.05rem; line-height: 1.15; letter-spacing: -.01em; }
+.stores .btn { display: flex; justify-content: center; border-radius: 8px; }
 .btn .ic { flex: none; }
 .btn span { white-space: nowrap; }
 .btn small { display: block; font-size: .7rem; font-weight: 500; letter-spacing: 0; opacity: .8; white-space: nowrap; }
 html:is(:lang(de), :lang(fr)) .stores .btn :is(span, small) { white-space: normal; }
 .btn-store { background: #fff; color: #062543; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .45); }
 .btn-store:hover { background: #dff1f9; }
-.btn-soon, .btn-secondary { color: #fff; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
-.btn-soon { cursor: default; }
-.btn-secondary { cursor: pointer; }
-.btn-secondary:hover { background: rgba(255, 255, 255, .12); }
+.btn-soon { color: #fff; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); cursor: default; }
 .status { font-size: .8rem; line-height: 1.45; color: rgba(255, 255, 255, .72); margin: 0; max-width: 25rem; }
 .status a { color: #fff; }
 
@@ -186,11 +184,10 @@ html:is(:lang(de), :lang(fr)) .stores .btn :is(span, small) { white-space: norma
 
 /* Call to action */
 .cta { margin: 2.5rem 0; padding: 2rem 1.25rem; border-radius: 28px; background: var(--grad); color: #fff; text-align: center; box-shadow: var(--shadow); }
-.cta img { margin: 0 auto 1rem; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22), 0 12px 24px -8px rgba(0, 0, 0, .5); }
+.cta > img { margin: 0 auto 1rem; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22), 0 12px 24px -8px rgba(0, 0, 0, .5); }
 .cta h2 { font-size: clamp(1.7rem, 6vw, 2.2rem); margin: 0 0 .5rem; }
 .cta > p { color: #d5e8f1; margin-bottom: 1.25rem; }
-.cta .stores { margin-inline: auto; text-align: left; }
-@media (max-width: 27rem) { .cta .stores { grid-template-columns: 1fr; max-width: 17rem; } }
+.cta .stores { justify-content: center; text-align: left; }
 .cta .status { margin-inline: auto; }
 .closing { padding-block: 2.5rem 1.5rem; }
 .closing .cta { margin-top: 0; }

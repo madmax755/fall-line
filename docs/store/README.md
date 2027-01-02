@@ -37,9 +37,8 @@ only you have.
    support@falllineapp.co.uk). The Markdown source is [`../privacy-policy.md`](../privacy-policy.md);
    the public page is [`../privacy/index.html`](../privacy/index.html), published with
    `tool/publish-privacy.sh`.
-2. **Google Play:** currently in closed testing (production release expected early January 2027).
-   Keep the forms in `google-play-forms.md` current when promoting to production or enabling
-   optional accounts.
+2. **Google Play:** [public listing](https://play.google.com/store/apps/details?id=com.maxkendall.skitracker).
+   Keep the forms in `google-play-forms.md` current for releases and when enabling optional accounts.
 3. **Apple:** live on the App Store (`https://apps.apple.com/app/id6847429282`). Keep the App Privacy
    answers and review notes in `apple-app-store-forms.md` in sync with app updates (for example,
    when optional accounts are enabled on the default server).

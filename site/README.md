@@ -88,6 +88,7 @@ site/
   src/data/slopes.mjs  Slopes prices and sources, and the shared parts of the Slopes guides
   src/llms.mjs         llms.txt and llms-full.txt
   assets/img/          screenshots (WebP, 360 and 720 px wide) and the header icon; hashed into dist/assets/
+  assets/badges/       official Google Play badge artwork in English, German and French
   public/              copied as is: favicons, og.png (share picture), app icons, the IndexNow key file
   tools/make-images.py regenerates assets/img and public/*.png from the store artwork (needs Pillow)
 ```
@@ -97,22 +98,21 @@ cached for a year. HTML is not hashed.
 
 ## When a store goes live
 
-One line each in `src/config.json`, then build, check and deploy:
+Once the public listing is reachable, set the store's state in `src/config.json`, then build and check:
 
 ```json
 "ios":     { "state": "live", ... }     // was "coming-soon"
 "android": { "state": "live", ... }     // was "testing"
 ```
 
-That changes the buttons and the small status line under them on every page, the "Where can I get
-it?" answer in the FAQ, `llms.txt` and `llms-full.txt`, and the JSON-LD (`downloadUrl` and `InStock`
-appear only for live stores). Also set `updated` to today's date (it is the default sitemap
-`lastmod` and the pages' `dateModified`). The `note` strings are the few words shown in the status
-line while a store is not live ("Android: <note>. iPhone: <note>."). Update the German and French
-entries in `notes` together with the English `note`. iOS is listed first. While Android is
-`testing`, its button is outlined ("Request Android beta") and uses `stores.android.betaRequestUrl`
-(a mailto) rather than the Play listing; when it is `live` the button is "Get it on Google Play"
-and uses `stores.android.url`.
+That updates the buttons, the FAQ answer about where to get the app, `llms.txt`, `llms-full.txt`
+and the JSON-LD. The App Store uses `downloadUrl` and Google Play uses `installUrl`. Also set
+`updated` to today's date (the default sitemap `lastmod` and page `dateModified`). The iPhone
+status note appears while iOS is `coming-soon`, with translations in `stores.ios.notes`.
+
+The live Android button links to `stores.android.url` and uses the artwork from
+[Google's badge downloads](https://play.google.com/intl/en_us/badges/). Keep the artwork intact
+and leave at least one-quarter of its height clear around it. The site hosts its own copies.
 
 ## Keeping the comparison honest
 
