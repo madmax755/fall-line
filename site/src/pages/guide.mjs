@@ -60,6 +60,7 @@ ${ctx.figure('track')}
 <li><strong>iPhone:</strong> set location to “Always” and do not swipe the app away.</li>
 <li><strong>Reopen the app within six hours</strong> and the same recording carries on.</li>
 </ul>
+<p>For the notification controls and battery settings specific to Android, see the <a href="/ski-tracker-app-for-android/">Android ski tracking guide</a>.</p>
 
 <h2 id="detection">How runs and lifts are found</h2>
 <ol>
