@@ -36,7 +36,8 @@ ${copy.features.map(([eyebrow, title, body], i) => `<div class="feature">
 <div>
 <p class="eyebrow">${eyebrow}</p>
 <h2>${title}</h2>
-<p>${body}</p>${i === 0 ? `\n<ul class="pills">${copy.pills.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}${i === 3 ? `\n<p><a class="more" href="/ski-with-friends-location-sharing/"${englishLink}>${copy.friendsLink} ${icon('arrow')}</a></p>` : ''}
+<p>${body}</p>${i === 0 ? `\n<ul class="pills">${copy.pills.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+${i === 0 && copy.androidGuideLink ? `<p><a class="more" href="/ski-tracker-app-for-android/">${copy.androidGuideLink} ${icon('arrow')}</a></p>` : ''}${i === 3 ? `<p><a class="more" href="/ski-with-friends-location-sharing/"${englishLink}>${copy.friendsLink} ${icon('arrow')}</a></p>` : ''}
 </div>
 <div class="stage">${shot(FEATURE_SHOTS[i])}</div>
 </div>`).join('\n')}
@@ -107,6 +108,7 @@ export default makeHomePage({
   lede: 'Accurate automatic run and lift tracking. Offline piste maps for resorts worldwide. Directions by piste and lift. Your friends on the map.',
   freeTitle: "And it's free.",
   badge: 'No ads, no account needed.',
+  androidGuideLink: 'How to track skiing on Android',
   features: [
     ['Tracking', 'Press start. Ski.',
       'Fall Line records from your pocket and finds every run and lift by itself, accurately. No buttons on the chairlift.'],

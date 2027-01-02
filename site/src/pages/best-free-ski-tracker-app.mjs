@@ -29,6 +29,7 @@ ${pageHead(page, 'A good ski tracker records the day from your pocket, shows you
 <li><strong>Privacy and accounts.</strong> Look for recording without a sign-up, a clear sharing switch and an explanation of where your tracks are kept.</li>
 <li><strong>Price.</strong> Check whether the free download includes the features you’ll use all week. Offline maps, per-run stats and friend sharing are worth checking individually.</li>
 </ul>
+<p>Using an Android phone? See <a href="/ski-tracker-app-for-android/">what to look for in a free ski tracker for Android</a>, including how to test a recording with the screen locked.</p>
 
 <h2>What Fall Line includes for free</h2>
 <p>Fall Line records with the screen locked and automatically separates runs, lifts and stops. You can review each run, save piste maps and get offline directions by piste and lift. Invite friends by code, link or QR code and see them on the map when you have a data connection. Your position is shared with the group only while you record with sharing switched on.</p>

@@ -35,8 +35,8 @@ const HOME_PAGES = new Map([
 ]);
 const HOME_ALTERNATES = [...HOME_PAGES].map(([path, { lang }]) => [lang, SITE + path]);
 HOME_ALTERNATES.push(['x-default', SITE + '/']);
-const FREE_TRACKER_PAGE = '/best-free-ski-tracker-app/';
-const OWN_PAGES = [...HOME_PAGES.keys(), '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/', FREE_TRACKER_PAGE];
+const FAQ_ARTICLE_PAGES = ['/best-free-ski-tracker-app/', '/ski-tracker-app-for-android/'];
+const OWN_PAGES = [...HOME_PAGES.keys(), '/how-to-track-skiing-with-your-phone/', '/ski-with-friends-location-sharing/', '/faq/', ...FAQ_ARTICLE_PAGES];
 const OTHER_APP_NAMES = new RegExp(`\\b(?:${APPS.slice(2).map((name) => name.replaceAll(' ', '[\\s-]*')).join('|')})\\b`, 'i');
 const ALTERNATIVE_CLAIM = /\b(?:slopes\s+alternatives?|alternatives?\s+to\s+slopes)\b/i;
 
@@ -175,8 +175,8 @@ for (const f of htmlFiles) {
     if (home && nodes.find((n) => n['@type'] === 'WebSite')?.inLanguage !== lang) bad(f, 'WebSite JSON-LD language does not match the page');
   }
   const faq = nodes.find((n) => n['@type'] === 'FAQPage');
-  if ((home || path === '/faq/' || path === FREE_TRACKER_PAGE) && !faq) bad(f, 'no FAQPage with questions');
-  if (path === FREE_TRACKER_PAGE) {
+  if ((home || path === '/faq/' || FAQ_ARTICLE_PAGES.includes(path)) && !faq) bad(f, 'no FAQPage with questions');
+  if (FAQ_ARTICLE_PAGES.includes(path)) {
     if (!types.includes('Article')) bad(f, 'no Article JSON-LD');
     if (!html.includes(`<link rel="alternate" hreflang="en-GB" href="${SITE + path}">`)) {
       bad(f, 'no en-GB hreflang for the guide');
@@ -258,6 +258,7 @@ for (const f of htmlFiles) {
       const claimed = [].concat(app.downloadUrl || [], app.installUrl || []);
       for (const u of claimed) if (!live.includes(u)) bad(f, `JSON-LD claims a download at ${u} but that store is not live in config.json`);
       for (const u of live) if (!claimed.includes(u)) bad(f, `store ${u} is live in config.json but missing from JSON-LD downloadUrl or installUrl`);
+      for (const u of live) if (!offers.some((offer) => offer?.url === u)) bad(f, `store ${u} is live in config.json but missing from JSON-LD offers`);
       if (!live.length && offers.some((offer) => offer?.availability === 'https://schema.org/InStock')) bad(f, 'JSON-LD says InStock but no store is live');
       for (const s of app.screenshot || []) {
         if (!s.url.startsWith(SITE) || !resolves(s.url.slice(SITE.length))) bad(f, `JSON-LD screenshot ${s.url} is not in dist`);

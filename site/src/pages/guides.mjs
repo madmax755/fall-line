@@ -11,6 +11,7 @@ const GROUPS = [
   ]],
   ['Choosing a ski tracker', [
     ['/best-free-ski-tracker-app/', 'Best free ski tracker app', 'What to look for in tracking, offline maps, friend sharing and privacy.'],
+    ['/ski-tracker-app-for-android/', 'Free ski tracker app for Android', 'Set up background recording, download piste maps and ski with friends on either platform.'],
     ['/compare/', 'Ski tracking apps compared', 'Six apps, one table.'],
     ['/apps-like-slopes/', 'Five ski trackers to compare with Slopes', 'Features, prices and accounts.'],
     ['/slopes-vs-fall-line/', 'Slopes vs Fall Line', 'Side-by-side features, watch support and export.'],

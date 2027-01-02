@@ -98,15 +98,17 @@ export function makeCtx(config, asset, locale) {
   };
   const storeNotes = () => ios.state === 'live' ? '' : stores.note('iPhone', ios.notes?.[locale?.lang] || ios.note);
 
-  const storeButtons = () => {
+  const storeButtons = ({ androidFirst = false } = {}) => {
     const status = storeNotes();
+    const appStore = `<li>${iosButton()}</li>`;
     const play = android.state === 'live' ? `<li>${androidButton()}</li>` : '';
-    return `<ul class="stores" aria-label="${esc(getApp)}"><li>${iosButton()}</li>${play}</ul>${status ? `<p class="status">${esc(status)}</p>` : ''}`;
+    const buttons = androidFirst ? play + appStore : appStore + play;
+    return `<ul class="stores" aria-label="${esc(getApp)}">${buttons}</ul>${status ? `<p class="status">${esc(status)}</p>` : ''}`;
   };
 
   /** The call to action: one per page, the target of every "Get the app" link. */
-  const cta = (heading = locale?.cta.heading || 'Get Fall Line') =>
-    `<aside class="cta" id="get" aria-label="${esc(getApp)}"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>${locale?.cta.text || 'Tracking, offline piste maps, directions and friends. Free, with no ads and no account needed.'}</p>${storeButtons()}</aside>`;
+  const cta = (heading = locale?.cta.heading || 'Get Fall Line', storeOptions) =>
+    `<aside class="cta" id="get" aria-label="${esc(getApp)}"><img src="${asset('img/icon-96.png')}" width="56" height="56" alt="" loading="lazy"><h2>${heading}</h2><p>${locale?.cta.text || 'Tracking, offline piste maps, directions and friends. Free, with no ads and no account needed.'}</p>${storeButtons(storeOptions)}</aside>`;
 
   return { config, asset, abs, shot, shots, figure, storeButtons, storeNotes, cta, esc, plain };
 }
@@ -156,7 +158,7 @@ export function appNode(config, ctx, page) {
   const availability = iosLive || androidLive
     ? 'https://schema.org/InStock'
     : (android.state === 'testing' ? 'https://schema.org/LimitedAvailability' : 'https://schema.org/PreOrder');
-  const offer = { '@type': 'Offer', price: '0', priceCurrency: 'GBP', availability };
+  const offer = { '@type': 'Offer', price: '0', priceCurrency: 'GBP', availability, ...(iosLive ? { url: ios.url } : {}) };
   const node = {
     '@type': 'MobileApplication',
     '@id': `${config.siteUrl}/#app`,
